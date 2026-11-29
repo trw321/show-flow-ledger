@@ -29,7 +29,7 @@ import { callText, explicitCalls, parseDayTimeline, withGapOnClock, COMPOSITE_LU
 import { ChevronLeft, ChevronRight, ChevronDown, Repeat, Save, Star, ArrowLeft, Copy, X, Receipt, Pencil, Trash2, Phone, Download, Plus, MapPin, Check, Loader2, Zap, Eye, AlertTriangle, Flame, PenLine, Banknote, Wallet, Flag, Undo2, Rocket, Timer, Orbit, Presentation, ClipboardCheck } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay, isToday, isPast, isWithinInterval, parseISO, isValid, differenceInCalendarDays } from 'date-fns';
 import type { Employer, Job, CalendarEvent, Income, Invoice } from '@/lib/store';
-import { matchPaymentToProject, betterProject, rankedProjectsFor, projectOf, type FoundPayment, type ProjectMatch } from '@/lib/paymentMatch';
+import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, projectOf, type FoundPayment, type ProjectMatch } from '@/lib/paymentMatch';
 import { payDueDate, payTimingTier, PAY_TIMING_LABELS, type PayTimingTier } from '@/lib/payTiming';
 import { employerCovers, paidShiftIds, periodNet, periodPayments, projectPeriods, shiftsPaidBy, type PayPeriod, type ProjectPeriod } from '@/lib/payPeriods';
 import { explainPay } from '@/lib/payExplain';
@@ -767,6 +767,11 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   const [payAmount, setPayAmount] = useState('');
   const [payDate, setPayDate] = useState(localToday());
   const [payMethod, setPayMethod] = useState<Income['paymentMethod']>('direct_deposit');
+  // Typed by hand: is the amount the gross, or the net that landed? With the
+  // gross, the net can be typed too, or is worked out from the estimate.
+  const [payBasis, setPayBasis] = useState<'net' | 'gross'>('net');
+  const [payNet, setPayNet] = useState('');
+  const [payExpected, setPayExpected] = useState({ net: 0, gross: 0 });
   const [payRain, setPayRain] = useState(false);
   // Payments taken off while this shift is open, ready to put back. Shown in
   // the panel: a toast's Undo cannot be tapped behind an open shift.
@@ -993,15 +998,21 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     const own = periods.find(p => p.jobs.some(j => j.id === job.id));
     return ((own && unpaid(own) ? own : periods.find(unpaid) ?? own)?.jobs) ?? project;
   }, [project, job.id, job.client, data.jobs, data.employers, paidIds]);
-  const pendingPayment: FoundPayment | null = (payFound || payMode === 'manual') && parseFloat(payAmount) > 0
-    ? { ...(payFound?.payment ?? {}), amount: parseFloat(payAmount), date: payDate }
+  // The payment is always saved as what landed: typed, or worked out from a typed gross.
+  const typedAmount = parseFloat(payAmount);
+  const typedNet = parseFloat(payNet);
+  const grossTyped = payMode === 'manual' && !payFound && payBasis === 'gross';
+  const workedOutNet = grossTyped && !(typedNet > 0) ? netFromGross(typedAmount, payExpected.gross, payExpected.net) : undefined;
+  const payLanded = grossTyped ? (typedNet > 0 ? typedNet : workedOutNet ?? 0) : typedAmount;
+  const pendingPayment: FoundPayment | null = (payFound || payMode === 'manual') && payLanded > 0
+    ? { ...(payFound?.payment ?? {}), amount: payLanded, date: payDate }
     : null;
   const payMatch = pendingPayment ? matchPaymentToProject(pendingPayment, payPiece, matchCtx) : null;
   const payElsewhere = pendingPayment && payFound ? betterProject(pendingPayment, job, matchCtx) : null;
   const payDuplicate = pendingPayment ? alreadyRecorded({ ...pendingPayment, client: pendingPayment.payer }, data.income) : undefined;
   const showPay = payOpen || !!editingStub || parsingStub || !!payFound || payMode !== null;
 
-  const closePay = () => { setPayOpen(false); setPayMode(null); setPayFound(null); setPayAmount(''); setEditingStub(null); };
+  const closePay = () => { setPayOpen(false); setPayMode(null); setPayFound(null); setPayAmount(''); setPayNet(''); setEditingStub(null); };
   const startPayPhoto = (kind: 'stub' | 'check') => {
     setPendingStubKind(kind);
     setPayMode(null);
@@ -1013,12 +1024,24 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     setPayMode('manual');
     setPayDate(localToday());
     // What the project's unpaid days were expected to pay, as a starting point.
-    const expected = matchPaymentToProject({ amount: 0, date: localToday() }, payPiece, matchCtx).expected;
-    setPayAmount(expected > 0 ? expected.toFixed(2) : '');
+    const { expected, expectedGross } = matchPaymentToProject({ amount: 0, date: localToday() }, payPiece, matchCtx);
+    setPayExpected({ net: expected, gross: expectedGross });
+    setPayNet('');
+    const start = payBasis === 'gross' ? expectedGross : expected;
+    setPayAmount(start > 0 ? start.toFixed(2) : '');
+  };
+  // Switching net and gross swaps the starting figure, unless one was typed.
+  const switchPayBasis = (to: 'net' | 'gross') => {
+    if (to === payBasis) return;
+    const was = payBasis === 'gross' ? payExpected.gross : payExpected.net;
+    const next = to === 'gross' ? payExpected.gross : payExpected.net;
+    if (payAmount.trim() === '' || Math.abs(typedAmount - was) < 0.005) setPayAmount(next > 0 ? next.toFixed(2) : '');
+    setPayNet('');
+    setPayBasis(to);
   };
   const savePayment = async (target: Job) => {
-    const amount = parseFloat(payAmount);
-    if (!(amount > 0)) { toast.error('Enter the amount'); return; }
+    const amount = Math.round(payLanded * 100) / 100;
+    if (!(amount > 0)) { toast.error(grossTyped && typedAmount > 0 ? 'Type the net that landed too' : 'Enter the amount'); return; }
     const kind = payFound?.kind;
     // The proof goes with it: the photo, what the photo said, and every
     // reason it was matched to the project it was saved on.
@@ -1034,7 +1057,8 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
       paymentMethod: kind === 'check' ? 'check' : kind ? undefined : payMethod,
       enteredByHand: kind ? undefined : true,
       proofRef: kind && isStoredRef(payStub) ? payStub : undefined,
-      matchProof: proofFromMatch(proofKind, match, payFound ? { amount: payFound.payment.amount, payer: payFound.payment.payer, date: payFound.payment.date } : undefined),
+      matchProof: proofFromMatch(proofKind, match, payFound ? { amount: payFound.payment.amount, payer: payFound.payment.payer, date: payFound.payment.date } : undefined,
+        kind ? undefined : grossTyped ? { as: 'gross', gross: Math.round(typedAmount * 100) / 100, ...(workedOutNet ? { netWorkedOut: true } : {}) } : { as: 'net' }),
     });
     if (kind === 'stub') {
       toast.success(`Stub in — $${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} on its way for ${target.name}. Tap Money in when it lands.`);
@@ -1301,7 +1325,8 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     return unpaid.length > 0 ? unpaid : worked;
   })();
   const payExplanation = pendingPayment
-    ? explainPay({ ...worth, stub: payFound?.kind === 'stub' ? stubParsed : null, received: pendingPayment.amount, jobs: payCovers })
+    ? explainPay({ ...worth, stub: payFound?.kind === 'stub' ? stubParsed : null, received: pendingPayment.amount, jobs: payCovers,
+      ...(grossTyped ? { typedGross: typedAmount, netWorkedOut: !!workedOutNet } : {}) })
     : null;
   const stubExplanation = stubParsed && stubMatch ? explainPay({ ...worth, stub: stubParsed, jobs: stubMatch.jobs }) : null;
   // What this day is worth and whether it's been paid, and the project in a line.
@@ -1895,9 +1920,20 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                         {payFound.payment.hoursOn?.length ? <> · hours on {[...new Set(payFound.payment.hoursOn)].sort().map(d => format(new Date(d + 'T12:00:00'), 'MMM d')).join(', ')}</> : null}
                       </p>
                     )}
+                    {payMode === 'manual' && (
+                      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="The amount is" data-testid="pay-basis">
+                        {([['net', 'Net', 'what landed'], ['gross', 'Gross', 'before deductions']] as const).map(([value, label, sub]) => (
+                          <button key={value} type="button" role="radio" aria-checked={payBasis === value} onClick={() => switchPayBasis(value)}
+                            data-testid={`pay-basis-${value}`}
+                            className={cn('pixel-button flex flex-col items-center py-1.5 text-xs font-bold', payBasis === value ? 'pick-on' : 'pick-off')}>
+                            {label}<span className="text-[10px] font-normal opacity-80">{sub}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[10px] text-mono uppercase text-muted-foreground" htmlFor={`pay-amount-${job.id}`}>Amount</label>
+                        <label className="text-[10px] text-mono uppercase text-muted-foreground" htmlFor={`pay-amount-${job.id}`}>{payMode !== 'manual' ? 'Amount' : grossTyped ? 'Gross' : 'Net (landed)'}</label>
                         <Input id={`pay-amount-${job.id}`} type="number" step="0.01" inputMode="decimal" value={payAmount} onChange={e => setPayAmount(e.target.value)} className="h-9 text-sm text-mono" placeholder="0.00" />
                       </div>
                       <div className="space-y-1">
@@ -1905,6 +1941,20 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                         <Input id={`pay-date-${job.id}`} type="date" value={payDate} onChange={e => setPayDate(e.target.value)} className="h-9 text-xs text-mono" />
                       </div>
                     </div>
+                    {grossTyped && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-mono uppercase text-muted-foreground" htmlFor={`pay-net-${job.id}`}>Net that landed, if you know it</label>
+                        <Input id={`pay-net-${job.id}`} type="number" step="0.01" inputMode="decimal" value={payNet} onChange={e => setPayNet(e.target.value)}
+                          className="h-9 text-sm text-mono" placeholder={workedOutNet ? workedOutNet.toFixed(2) : '0.00'} data-testid="pay-net" />
+                        <p className="text-[11px] text-muted-foreground" data-testid="pay-net-note">
+                          {typedNet > 0
+                            ? <>Saved as <span className="text-foreground font-medium">${typedNet.toFixed(2)}</span> landed, ${(typedAmount > 0 ? typedAmount : 0).toFixed(2)} gross.</>
+                            : workedOutNet
+                              ? <>About <span className="text-foreground font-medium">${workedOutNet.toFixed(2)}</span> landed, worked out with this shift's dues and taxes. Type the real net if you have it.</>
+                              : typedAmount > 0 ? <span className="text-warning">No estimate here to work the net out from: type the net too.</span> : null}
+                        </p>
+                      </div>
+                    )}
                     {payMode === 'manual' && (
                       <select value={payMethod} onChange={e => setPayMethod(e.target.value as Income['paymentMethod'])} aria-label="How it was paid"
                         className="h-9 w-full border border-border bg-background px-2 text-xs">
@@ -1946,8 +1996,8 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                       <p className="text-[11px] text-warning">Already in your payments ({payDuplicate.date}) — adding it again counts it twice.</p>
                     )}
 
-                    <Button size="sm" className="w-full" disabled={!(parseFloat(payAmount) > 0)} onClick={() => void savePayment(job)}>
-                      Add {parseFloat(payAmount) > 0 ? `$${parseFloat(payAmount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'payment'} to this project
+                    <Button size="sm" className="w-full" disabled={!(payLanded > 0)} onClick={() => void savePayment(job)} data-testid="save-payment">
+                      Add {payLanded > 0 ? `$${payLanded.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${grossTyped ? ' landed' : ''}` : 'payment'} to this project
                     </Button>
                     {payElsewhere && (
                       <Button size="sm" variant="outline" className="w-full" onClick={() => void savePayment(payElsewhere.project[0])}>

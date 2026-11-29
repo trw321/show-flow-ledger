@@ -50,6 +50,8 @@ export interface ProjectMatch {
   reasons: MatchReason[];
   /** Expected take-home for the project's worked days the payment would cover. */
   expected: number;
+  /** The same days' expected gross, before dues, taxes and the rest. */
+  expectedGross: number;
   /** The score, kind by kind, so it can be read instead of trusted. */
   parts: MatchPart[];
   /** Every shift in the project, by date. */
@@ -119,8 +121,10 @@ export function matchPaymentToProject(payment: FoundPayment, project: Job[], ctx
   // A stub's pay period says exactly which days it paid for, so those are what
   // the amount is checked against; without one, the days still owed.
   const basis = workedInPeriod.length > 0 ? workedInPeriod : unpaid.length > 0 ? unpaid : worked;
-  const shiftPay = new Map(worked.map(j => [j.id, jobPayBreakdown(j, ctx.allJobs, ctx.employers, ctx.payer ?? EMPTY_PROFILE).net]));
+  const figures = new Map(worked.map(j => [j.id, jobPayBreakdown(j, ctx.allJobs, ctx.employers, ctx.payer ?? EMPTY_PROFILE)]));
+  const shiftPay = new Map([...figures].map(([id, b]) => [id, b.net]));
   const expected = basis.reduce((sum, j) => sum + (shiftPay.get(j.id) ?? 0), 0);
+  const expectedGross = basis.reduce((sum, j) => sum + (figures.get(j.id)?.gross ?? 0), 0);
 
   // 0. The pay period, against the days this project was worked.
   begin();
@@ -232,7 +236,18 @@ export function matchPaymentToProject(payment: FoundPayment, project: Job[], ctx
   }));
 
   const percent = possible > 0 ? Math.max(0, Math.min(100, Math.round((score / possible) * 100))) : 0;
-  return { percent, level: percent >= 70 ? 'high' : percent >= 40 ? 'medium' : 'low', reasons, expected, parts, shifts };
+  return { percent, level: percent >= 70 ? 'high' : percent >= 40 ? 'medium' : 'low', reasons, expected, expectedGross, parts, shifts };
+}
+
+/**
+ * A gross typed in by hand, as the take-home it most likely landed as: the
+ * same share of it that the app's own estimate for those days keeps after
+ * dues, taxes and the rest. Undefined when there's no estimate to take the
+ * share from, or nothing sensible was typed.
+ */
+export function netFromGross(gross: number, expectedGross: number, expectedNet: number): number | undefined {
+  if (!(gross > 0) || !(expectedGross > 0) || !(expectedNet > 0) || !Number.isFinite(gross)) return undefined;
+  return Math.round(gross * (expectedNet / expectedGross) * 100) / 100;
 }
 
 /**

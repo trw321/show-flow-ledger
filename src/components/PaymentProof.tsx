@@ -253,7 +253,16 @@ export default function PaymentProof({ income, onClose }: { income: Income; onCl
               <p className="text-[11px] text-muted-foreground">
                 {kind === 'marked'
                   ? 'Marked paid by you, at the estimate. Nothing was checked against a stub or a check.'
-                  : kind === 'manual' ? 'Typed in by you. No stub or check photo with it.'
+                  : kind === 'manual' ? (() => {
+                    const typed = live.matchProof?.typed;
+                    const gross = Number(typed?.gross);
+                    if (typed?.as === 'gross' && gross > 0) {
+                      return typed.netWorkedOut
+                        ? `Typed in by you as ${money(gross)} gross. The ${money(live.amount)} that landed was worked out from it with the shift's dues and taxes. No stub or check photo with it.`
+                        : `Typed in by you: ${money(gross)} gross, ${money(live.amount)} landed. No stub or check photo with it.`;
+                    }
+                    return typed?.as === 'net' ? 'Typed in by you as the net that landed. No stub or check photo with it.' : 'Typed in by you. No stub or check photo with it.';
+                  })()
                   : 'No photo of this one was kept.'}
               </p>
               {busy ? (

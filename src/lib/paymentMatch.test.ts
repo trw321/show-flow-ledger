@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchPaymentToProject, betterProject, bestProjectFor, projectOf, settleReadYear, payPeriodIn, rankedProjectsFor, type MatchContext } from './paymentMatch';
+import { netFromGross, matchPaymentToProject, betterProject, bestProjectFor, projectOf, settleReadYear, payPeriodIn, rankedProjectsFor, type MatchContext } from './paymentMatch';
 import type { Job } from './store';
 
 const shift = (id: string, date: string, extra: Partial<Job> = {}): Job => ({
@@ -152,5 +152,27 @@ describe('a stub that prints its pay period', () => {
     const other = ranked.find(r => r.project.some(j => j.name.startsWith('PHL')));
     expect(other!.match.percent).toBeLessThan(ranked[0].match.percent);
     expect(other!.match.parts[0]).toMatchObject({ label: 'Pay period', points: 0 });
+  });
+});
+
+describe('a gross typed by hand', () => {
+  it('lands as the share the estimate keeps', () => {
+    expect(netFromGross(1000, 800, 600)).toBe(750);
+    expect(netFromGross(1234.56, 1000, 812.34)).toBe(1002.88);
+  });
+
+  it('has nothing to say without an estimate or a sensible gross', () => {
+    expect(netFromGross(1000, 0, 0)).toBeUndefined();
+    expect(netFromGross(1000, 800, 0)).toBeUndefined();
+    expect(netFromGross(0, 800, 600)).toBeUndefined();
+    expect(netFromGross(NaN, 800, 600)).toBeUndefined();
+    expect(netFromGross(-50, 800, 600)).toBeUndefined();
+    expect(netFromGross(Infinity, 800, 600)).toBeUndefined();
+  });
+
+  it('is checked against the gross the days were expected to pay', () => {
+    const m = matchPaymentToProject({ amount: 0, date: '2026-10-16' }, gala, ctx(gala));
+    expect(m.expectedGross).toBe(800);
+    expect(m.expectedGross).toBeGreaterThanOrEqual(m.expected);
   });
 });

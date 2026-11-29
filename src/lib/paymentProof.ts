@@ -22,6 +22,12 @@ export interface MatchProof {
   read?: { amount?: number; payer?: string; date?: string };
   /** The days it paid, when you picked them: they win over anything worked out. */
   covers?: string[];
+  /**
+   * Typed in by hand: whether the figure typed was the gross or the net that
+   * landed, and the gross when it was. The payment's amount is always the
+   * net; netWorkedOut says it came from the gross, not from you.
+   */
+  typed?: { as: 'gross' | 'net'; gross?: number; netWorkedOut?: boolean };
   /** When it was matched. */
   at: string;
 }
@@ -63,12 +69,13 @@ export function proofKindOf(i: Income): ProofKind {
 }
 
 /** The match, kept as it was scored. */
-export function proofFromMatch(kind: ProofKind, match?: Pick<ProjectMatch, 'percent' | 'level' | 'reasons'> & Partial<ProjectMatch> | null, read?: MatchProof['read']): MatchProof {
+export function proofFromMatch(kind: ProofKind, match?: Pick<ProjectMatch, 'percent' | 'level' | 'reasons'> & Partial<ProjectMatch> | null, read?: MatchProof['read'], typed?: MatchProof['typed']): MatchProof {
   return {
     kind,
     at: new Date().toISOString(),
     ...(match ? { percent: match.percent, level: match.level, reasons: match.reasons.map(r => ({ text: r.text, good: r.good })) } : {}),
     ...(read ? { read } : {}),
+    ...(typed ? { typed } : {}),
   };
 }
 

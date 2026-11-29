@@ -58,11 +58,15 @@ function paidHours(job: Job, employers: Employer[]): number {
   return Math.max(rounded, job.minimumHours ?? 0);
 }
 
-export function explainPay({ stub, received, jobs, allJobs, employers, payer = EMPTY_PROFILE }: {
+export function explainPay({ stub, received, typedGross, netWorkedOut, jobs, allJobs, employers, payer = EMPTY_PROFILE }: {
   /** The stub, when there is one. */
   stub?: StubParsed | null;
   /** What came in, when it's known: a check, or typed in. Beats the stub's net. */
   received?: number;
+  /** A gross typed in by hand, with no stub: shown against the estimate's gross. */
+  typedGross?: number;
+  /** The net was worked out from that gross, not typed. */
+  netWorkedOut?: boolean;
   /** The shifts it covers. */
   jobs: Job[];
   allJobs: Job[];
@@ -79,6 +83,7 @@ export function explainPay({ stub, received, jobs, allJobs, employers, payer = E
 
   const actualNet = received ?? stub?.netPay;
   const stubGross = stub?.grossPay ?? undefined;
+  const typed = !stub && typedGross != null && typedGross > 0 ? typedGross : undefined;
 
   // Some stubs count vacation inside gross; the estimate keeps it apart. Only
   // the same thing can be compared with itself.
@@ -93,7 +98,7 @@ export function explainPay({ stub, received, jobs, allJobs, employers, payer = E
     delta: actual != null ? round2(actual - estimated) : undefined,
     status: actual != null ? statusOf(actual - estimated, estimated) : 'missing',
   });
-  const lines = [line('Gross', estGrossShown, stubGross), line('Net', est.net, actualNet)];
+  const lines = [line('Gross', estGrossShown, stubGross ?? typed), line('Net', est.net, actualNet)];
 
   if (est.net <= 0) {
     return { lines, verdict: 'none', headline: 'Nothing to compare yet: these shifts need hours and a rate.', reasons: [] };
@@ -159,7 +164,10 @@ export function explainPay({ stub, received, jobs, allJobs, employers, payer = E
     const unexplained = round2(netDelta - known);
     if (Math.abs(unexplained) >= 1) add('something not on the stub', `${money(unexplained)} isn't explained by anything the stub shows.`, unexplained);
   } else if (status !== 'match') {
-    add('no breakdown', stub ? "The stub's lines couldn't be read, so this can't say why." : 'A check only shows what arrived, not why. Add the stub to see it line by line.');
+    add('no breakdown', stub ? "The stub's lines couldn't be read, so this can't say why."
+      : typed != null && netWorkedOut ? "The net is worked out from the gross you typed, at the estimate's dues and taxes, so the difference is all in the gross: hours, rate or premiums."
+      : typed != null ? "Typed in: the gross and net show the difference, but not why. Add the stub to see it line by line."
+      : 'A check only shows what arrived, not why. Add the stub to see it line by line.');
   }
 
   reasons.sort((a, b) => Math.abs(b.effect ?? 0) - Math.abs(a.effect ?? 0));

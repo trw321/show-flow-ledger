@@ -111,3 +111,37 @@ describe('with less to go on', () => {
     expect(e.headline).toMatch(/need hours and a rate/);
   });
 });
+
+describe('a gross typed by hand', () => {
+  const typed = (typedGross: number, received: number, netWorkedOut?: boolean) => {
+    const job = shift();
+    return explainPay({ typedGross, received, netWorkedOut, jobs: [job], allJobs: [job], employers: [terms] });
+  };
+
+  it("shows beside the estimate's gross", () => {
+    const e = typed(500, 467.5, true);
+    expect(e.lines[0]).toMatchObject({ label: 'Gross', estimated: 400, actual: 500, delta: 100 });
+    expect(e.lines[1]).toMatchObject({ label: 'Net', actual: 467.5 });
+  });
+
+  it('says a worked-out net is only the gross again', () => {
+    expect(typed(500, 467.5, true).reasons[0].text).toMatch(/worked out from the gross you typed/);
+  });
+
+  it('does not call typed figures a check', () => {
+    const text = typed(500, 420).reasons[0].text;
+    expect(text).toMatch(/^Typed in/);
+    expect(text).not.toMatch(/check/i);
+  });
+
+  it("leaves a stub's own gross alone", () => {
+    const job = shift();
+    const e = explainPay({ stub: exact, typedGross: 999, jobs: [job], allJobs: [job], employers: [terms] });
+    expect(e.lines[0].actual).toBe(400);
+  });
+
+  it('ignores a gross that is not a sensible number', () => {
+    expect(typed(0, 374).lines[0].actual).toBeUndefined();
+    expect(typed(-20, 374).lines[0].actual).toBeUndefined();
+  });
+});
