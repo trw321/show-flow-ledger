@@ -6,6 +6,8 @@ import {
 } from '@/components/ui/alert-dialog';
 import { roundHours } from '@/lib/hoursFormat';
 import { netHoursWorked } from '@/lib/payCalc';
+import { FIRE_EMOJIS } from '@/lib/burstEmojis';
+import NightBurst from '@/components/NightBurst';
 import type { Job } from '@/lib/store';
 
 /** "the 5:30 PM call": one call of a split day, by its start. */
@@ -25,10 +27,20 @@ export default function DeleteCallButton({ call, others, dateText, onDelete }: {
   onDelete: () => void;
 }) {
   const [asking, setAsking] = useState(false);
+  // Deleted, it goes up in flames from the button, then the call is gone.
+  const [buttonEl, setButtonEl] = useState<HTMLElement | null>(null);
+  const [flames, setFlames] = useState(0);
+  const burnAndDelete = () => {
+    let still = false;
+    try { still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false; } catch { /* animate */ }
+    if (still) { onDelete(); return; }
+    setFlames(f => f + 1);
+    window.setTimeout(onDelete, 500);
+  };
   const hours = netHoursWorked(call);
   return (
     <>
-      <button type="button" aria-label={`Delete ${callLabel(call)} on ${dateText}`} data-testid="delete-call"
+      <button ref={setButtonEl} type="button" aria-label={`Delete ${callLabel(call)} on ${dateText}`} data-testid="delete-call"
         onClick={e => { e.stopPropagation(); setAsking(true); }}
         onKeyDown={e => e.stopPropagation()}
         className="shrink-0 p-1.5 text-muted-foreground transition-colors hover:text-destructive active:opacity-70">
@@ -46,12 +58,13 @@ export default function DeleteCallButton({ call, others, dateText, onDelete }: {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction onClick={onDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" data-testid="delete-call-confirm">
+            <AlertDialogAction onClick={burnAndDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" data-testid="delete-call-confirm">
               Delete this call
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <NightBurst from={buttonEl} burst={flames} emojis={FIRE_EMOJIS} testId="delete-call-flames" />
     </>
   );
 }

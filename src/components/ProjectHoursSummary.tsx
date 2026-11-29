@@ -53,11 +53,6 @@ export function ProjectHoursSummary({ hours, title = 'Hours', className }: { hou
           <span className="text-dot-pending">{h(hours.owed)} still owed</span>
         </p>
       )}
-      {hours.longest && hours.days > 1 && (
-        <p className="text-muted-foreground">
-          Longest {showDay(hours.longest.date, 'EEE MMM d')} · {h(hours.longest.hours)} · about {Math.round((hours.worked / hours.days) * 10) / 10}h a day
-        </p>
-      )}
       {hours.needHours > 0 && (
         <p className="text-warning">{hours.needHours === 1 ? '1 day still needs' : `${hours.needHours} days still need`} hours, so this is short</p>
       )}

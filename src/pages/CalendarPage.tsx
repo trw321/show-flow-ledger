@@ -1,11 +1,11 @@
-import { useState, useMemo, useEffect, useRef, Fragment } from 'react';
+import { useState, useMemo, useEffect, useRef, Fragment, type ReactNode } from 'react';
 import { isCallback, sameProject, projectKeysFor, projectOf as projectDays, splitShifts } from '@/lib/projectGrouping';
 import { projectSiblingsToRelabel } from '@/lib/projectGrouping';
 import StubEditor from '@/components/StubEditor';
 import MoneyRain from '@/components/MoneyRain';
 import NightBurst from '@/components/NightBurst';
 import DeleteCallButton, { callLabel } from '@/components/DeleteCallButton';
-import { HOLIDAY_EMOJIS } from '@/lib/burstEmojis';
+import { FIRE_EMOJIS, HOLIDAY_EMOJIS } from '@/lib/burstEmojis';
 import PickList from '@/components/PickList';
 import { isUnclearEmployer } from '@/lib/unemployment';
 import { knownEmployers, knownPayrolls, payrollFor } from '@/lib/whoSuggest';
@@ -328,12 +328,56 @@ function PremiumDayBanner({ day, pays, who, onSetUp }: PremiumDay & { onSetUp?: 
   );
 }
 
+/** The neon Save: the same pink pill as the one that floats on a long shift. */
+function NeonSaveButton({ onClick, disabled, label = 'Save' }: { onClick: () => void; disabled?: boolean; label?: string }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} data-testid="neon-save"
+      className="flex w-full items-center justify-center gap-1.5 rounded-full border-2 border-[hsl(312_100%_80%)] bg-[hsl(312_95%_62%)] px-5 py-2.5 font-mono text-sm font-bold uppercase tracking-wider text-[hsl(312_70%_8%)] shadow-[0_0_14px_hsl(312_100%_65%/0.8),0_0_30px_hsl(188_100%_55%/0.35)] transition-transform active:scale-95 disabled:opacity-40 disabled:shadow-none">
+      <Save size={16} strokeWidth={2.5} aria-hidden /> {label}
+    </button>
+  );
+}
+
+/**
+ * A symbol for something about a shift (🌙 premium hours, 🦃 a holiday):
+ * small, and its details open on a tap, or while a mouse is over it.
+ */
+function SymbolChip({ emoji, label, tone, testId, chipRef, onOpen, children }: {
+  emoji: string;
+  label: string;
+  tone: string;
+  testId: string;
+  chipRef?: (el: HTMLElement | null) => void;
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  // Opened by a mouse resting on it: a click then keeps it open rather than shutting it.
+  const byHover = useRef(false);
+  return (
+    <span className="relative inline-flex">
+      <button ref={chipRef} type="button" data-testid={testId} aria-expanded={open}
+        onClick={() => { const keep = byHover.current; byHover.current = false; setOpen(o => (keep ? true : !o)); onOpen?.(); }}
+        onPointerEnter={e => { if (e.pointerType === 'mouse') { byHover.current = true; setOpen(true); } }}
+        onPointerLeave={e => { if (e.pointerType === 'mouse') { byHover.current = false; setOpen(false); } }}
+        className={cn('flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold text-mono active:scale-95 transition-transform', tone)}>
+        <span aria-hidden className="text-sm leading-none">{emoji}</span>{label}
+      </button>
+      {open && (
+        <div className={cn('absolute left-0 top-full z-30 mt-1 w-[min(18rem,78vw)] space-y-1 rounded-lg border px-3 py-2 text-center shadow-lg backdrop-blur', tone, 'bg-background/95')} data-testid={`${testId}-info`}>
+          {children}
+        </div>
+      )}
+    </span>
+  );
+}
+
 /**
  * Premium hours on a call: an early call (starts between midnight and 7 AM)
  * or work past midnight. Says so up top, like a 6th day, and when the
  * contract hasn't said how its early premium runs, asks.
  */
-function PremiumHoursBanner({ job, allJobs, employer, payer, onTap }: { job: Job; allJobs: Job[]; employer?: Employer; payer: PayerProfile; onTap?: () => void }) {
+function PremiumHoursBanner({ job, allJobs, employer, payer, onTap, onTapLabel, compact }: { job: Job; allJobs: Job[]; employer?: Employer; payer: PayerProfile; onTap?: () => void; onTapLabel?: string; compact?: boolean }) {
   const early = isEarlyCall(job);
   // Night and early morning are one premium, stopping where the contract says.
   const window = premiumWindow(job, employer, payer);
@@ -363,6 +407,24 @@ function PremiumHoursBanner({ job, allJobs, employer, payer, onTap }: { job: Job
       <p className="text-xs font-semibold leading-snug">{line}</p>
     </>
   );
+  // The symbol: 🌙 or 🌅, its details on a tap, with the burst.
+  if (compact) {
+    return (
+      <>
+        <SymbolChip emoji={early ? '🌅' : '🌙'} label={early ? 'early' : `${Math.round(premium * 100) / 100}h`} testId="premium-hours" chipRef={setBannerEl}
+          tone={!window.set ? 'border-warning/60 text-warning' : 'border-primary/50 text-primary'}
+          onOpen={() => { if (isNight) setBurst(b => b + 1); }}>
+          {body}
+          {onTap && (
+            <button type="button" onClick={onTap} className="text-[11px] font-bold text-[hsl(312_95%_75%)] active:opacity-70" data-testid="premium-hours-more">
+              {onTapLabel ?? (window.set ? 'Open →' : "Set this contract's premium →")}
+            </button>
+          )}
+        </SymbolChip>
+        {isNight && <NightBurst from={bannerEl} burst={burst} />}
+      </>
+    );
+  }
   return (
     <>
       {onTap
@@ -378,7 +440,7 @@ function PremiumHoursBanner({ job, allJobs, employer, payer, onTap }: { job: Job
  * Civic Auditorium's: half time on top of every hour). Says so up top, like
  * premium hours, with the same hours the pay is worked out on.
  */
-function HolidayBanner({ job, employer, payer }: { job: Job; employer?: Employer; payer?: PayerProfile }) {
+function HolidayBanner({ job, employer, payer, compact }: { job: Job; employer?: Employer; payer?: PayerProfile; compact?: boolean }) {
   const terms = holidayTermsFor(job, employer, payer);
   const step = billingStepHours(job, employer);
   // Logged: exactly what the pay counts. Not yet: the call's clock times.
@@ -394,6 +456,21 @@ function HolidayBanner({ job, employer, payer }: { job: Job; employer?: Employer
   useEffect(() => { if (name) setBurst(b => b + 1); }, [name]);
   if (!terms || !name) return null;
   const extra = terms.extra === 0.5 ? '½' : `${terms.extra}×`;
+  // The symbol: 🦃 (or 🎉), its details on a tap, with the feast.
+  if (compact) {
+    return (
+      <>
+        <SymbolChip emoji={name === 'Thanksgiving' ? '🦃' : '🎉'} label={name} testId="holiday-hours" chipRef={setBannerEl}
+          tone="border-[hsl(188_95%_62%/0.6)] text-[hsl(188_95%_72%)]" onOpen={() => setBurst(b => b + 1)}>
+          <p className="text-sm font-black tracking-tight text-foreground">{name.toUpperCase()} · HOLIDAY PAY</p>
+          <p className="text-xs font-semibold leading-snug text-foreground">
+            {found.hours > 0 ? `${roundHours(found.hours)}h on the holiday` : 'On the holiday'} · {extra} straight time on top of every hour, so 2× pays {2 + terms.extra}×
+          </p>
+        </SymbolChip>
+        <NightBurst from={bannerEl} burst={burst} emojis={HOLIDAY_EMOJIS} testId="holiday-burst" />
+      </>
+    );
+  }
   return (
     <>
       <button ref={setBannerEl} type="button" onClick={() => setBurst(b => b + 1)}
@@ -861,6 +938,31 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   };
 
   const handleDelete = () => setConfirmingDelete(true);
+  // The pay rules section, folded unless wanted; the premium symbol can open it.
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const startEditing = () => {
+    setEditing(true);
+    window.setTimeout(() => document.querySelector('[data-testid=shift-editor]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  };
+  const openRules = () => {
+    setEditing(true);
+    setRulesOpen(true);
+    window.setTimeout(() => document.querySelector('[data-testid=early-call]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+  };
+  // Deleted, the shift goes up in flames: it scorches and lifts away, fire
+  // bursts from the button, and then it's gone. Straight away for anyone
+  // who has asked their phone for less motion.
+  const [burning, setBurning] = useState(false);
+  const [fireBurst, setFireBurst] = useState(0);
+  const [deleteEl, setDeleteEl] = useState<HTMLElement | null>(null);
+  const burnAndDelete = () => {
+    let still = false;
+    try { still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false; } catch { /* animate */ }
+    if (still) { onDelete(); return; }
+    setBurning(true);
+    setFireBurst(b => b + 1);
+    window.setTimeout(onDelete, 900);
+  };
 
   const paidIncomeForJob = data.income.filter(i => i.jobId === job.id && i.status === 'paid');
 
@@ -1493,7 +1595,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   );
 
   return (
-    <>
+    <div className={cn('grid min-w-0 gap-4', burning && 'burn-away')} data-testid="shift-card">
       <DialogHeader>
         {/* One toolbar row: back on the left, destructive and close on the
             right, all the same size on the same baseline. Previously back and
@@ -1515,10 +1617,12 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             )}
             {isCallback(job, data.jobs, data.employers) && <Phone size={13} className="self-center text-destructive shrink-0" aria-label="Callback" />}
           </p>
-          <button onClick={handleDelete} aria-label="Delete shift" className="shrink-0 text-muted-foreground hover:text-destructive transition-colors p-2 rounded-lg hover:bg-destructive/10">
-            <Trash2 size={18} />
+          {/* Edit, in neon, up top: it opens the shift up below. Delete is at the bottom. */}
+          <button type="button" onClick={editing ? handleCancelEdit : startEditing} aria-pressed={editing} data-testid="shift-edit"
+            className={cn('mr-2 flex shrink-0 items-center gap-1 rounded-full border-2 px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider transition-transform active:scale-95',
+              editing ? 'border-border text-muted-foreground' : 'border-[hsl(188_95%_62%)] text-[hsl(188_95%_72%)] shadow-[0_0_10px_hsl(188_100%_55%/0.5)]')}>
+            {editing ? <><X size={12} aria-hidden /> Done</> : <><Pencil size={12} aria-hidden /> Edit</>}
           </button>
-          <span className="w-5 shrink-0" />
           <DialogClose asChild>
             <button aria-label="Close" className="shrink-0 text-muted-foreground hover:text-foreground transition-colors p-2 rounded-lg hover:bg-secondary">
               <X size={18} />
@@ -1532,6 +1636,11 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           <span className={cn("shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-mono uppercase tracking-wider border", isOverdueUpcoming(job) ? "bg-warning/20 text-warning border-warning/30" : statusColors[job.status])}>
             {isOverdueUpcoming(job) ? 'Needs Hours' : statusLabel[job.status]}
           </span>
+        </div>
+        {/* What's special about it, as symbols: tap one (or point at it) for the details. */}
+        <div className="flex flex-wrap items-center gap-1.5 empty:hidden" data-testid="shift-symbols">
+          <PremiumHoursBanner compact job={{ ...job, startTime, endTime }} allJobs={data.jobs} employer={employer} payer={prefs.payer} onTap={openRules} />
+          <HolidayBanner compact job={{ ...job, startTime, endTime }} employer={employer} payer={prefs.payer} />
         </div>
         {/* Who you worked for and who pays you, side by side as soon as the
             shift opens: on union work they're two companies, and the check
@@ -1612,7 +1721,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={onDelete}
+              onClick={burnAndDelete}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Delete
@@ -1624,9 +1733,6 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
         {dayInARow(job, employer, data.jobs) >= 6 && (
           <PremiumDayBanner day={dayInARow(job, employer, data.jobs)} pays={dayMultiplierFor(job, employer, data.jobs)} who={job.client} onSetUp={() => setEditingEmployer(true)} />
         )}
-        <PremiumHoursBanner job={{ ...job, startTime, endTime }} allJobs={data.jobs} employer={employer} payer={prefs.payer}
-          onTap={() => document.querySelector('[data-testid=early-call]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
-        <HolidayBanner job={{ ...job, startTime, endTime }} employer={employer} payer={prefs.payer} />
 
         <MoneyRain active={payRain} />
         {proofFor && <PaymentProof income={proofFor} onClose={() => setProofFor(null)} />}
@@ -1855,16 +1961,74 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           </div>
         )}
 
+        {/* The shift at a glance; Edit, up top, opens it up below. */}
+        <div className="rounded-md border border-border bg-secondary/10 p-3 space-y-2" data-testid="shift-summary">
+          {job.name && <div className="flex justify-between gap-3"><span className="text-muted-foreground text-xs shrink-0">Project</span><span className="font-medium text-xs text-right">{job.name}</span></div>}
+          {editingEmployer && (
+            <EmployerEditor
+              employer={employer}
+              prefill={{ name: client || job.client, payrollCompany, defaultHourlyRate: hourlyRate }}
+              onClose={() => setEditingEmployer(false)}
+            />
+          )}
+          {job.local && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Client</span><span className="font-medium text-xs">{job.local}</span></div>}
+          {shiftContract(job) ? (
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground text-xs shrink-0">Contract</span>
+              {/* The contract's terms fold under its name: a tap shows them. */}
+              <details className="group min-w-0 text-right" data-testid="summary-contract">
+                <summary className="cursor-pointer list-none font-medium text-xs [&::-webkit-details-marker]:hidden">
+                  {shiftContract(job)} <ChevronDown size={11} className="inline shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+                </summary>
+                <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                  {(() => {
+                    // What the app applies under this contract, in words.
+                    const terms = holidayTermsFor(job, employer, prefs.payer);
+                    const holidays = terms ? `holiday hours (${holidayNames(terms.keys)}) get ${terms.extra === 0.5 ? '½' : `${terms.extra}×`} straight time on top` : '';
+                    if (isBgcaShift(job)) return `Civic Auditorium terms: breaks the half hour${holidays ? `, and ${holidays}` : ''}.`;
+                    if (holidays) return `Holiday pay: ${holidays}. Otherwise pay uses ${job.client}'s settings.`;
+                    return `No terms saved for it yet. Pay uses ${job.client}'s settings.`;
+                  })()}
+                </span>
+              </details>
+            </div>
+          ) : contractFor(employer)?.perEmployer ? (
+            <div className="flex justify-between gap-3"><span className="text-muted-foreground text-xs shrink-0">Terms</span><span className="font-medium text-xs text-right">{contractFor(employer)!.name} {contractFor(employer)!.version}</span></div>
+          ) : null}
+          {job.venue && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Venue</span><span className="font-medium text-xs">{job.venue}</span></div>}
+          {job.jobNumber && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Job #</span><span className="font-medium text-xs text-mono">{job.jobNumber}</span></div>}
+          {(startTime || job.startTime) && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Start</span><span className="font-medium text-xs text-mono">{startTime || job.startTime}{endTime ? ` – ${endTime}` : ''}</span></div>}
+          {actualHours > 0 && (
+            <div className="flex justify-between gap-3" data-testid="summary-hours">
+              <span className="text-muted-foreground text-xs shrink-0">Hours worked</span>
+              <span className="text-right font-medium text-xs text-mono">
+                {roundHours(paidHours)}h
+                {offClockMealMins > 0 ? <span className="text-muted-foreground"> · {offClockMealMins}m lunch off</span> : mealDuration && mealOnClock ? <span className="text-muted-foreground"> · lunch paid</span> : null}
+                {(parseFloat(mealPenalties) || 0) > 0 && <span className="text-warning"> · {parseFloat(mealPenalties)} MP</span>}
+              </span>
+            </div>
+          )}
+          {job.dayRate
+            ? <div className="flex justify-between"><span className="text-muted-foreground text-xs">Day rate</span><span className="font-medium text-xs text-mono">${job.dayRate} · covers {job.dayRateHours ?? 10}h</span></div>
+            : rate > 0 && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Rate</span><span className="font-medium text-xs text-mono">${rate}/hr</span></div>}
+        </div>
         {/* Always front-and-center — no "Edit shift" tap required to log the
             one thing this dialog usually gets opened for. Flat, accent-bordered
             while hours are still missing, stays available afterward to correct them. */}
-        <div className={cn(
-          "rounded-md border p-3 space-y-2.5",
+        {(editing || actualHours === 0) && (
+        <div data-testid="shift-editor" className={cn(
+          "scroll-mt-4 rounded-md border p-3 space-y-2.5",
           actualHours === 0 ? "border-accent/50 bg-accent/5" : "border-border bg-secondary/10"
         )}>
-          <p className={cn("text-[9px] text-mono font-bold tracking-widest uppercase", actualHours === 0 ? "text-accent" : "text-muted-foreground/50")}>
-            {actualHours === 0 ? 'Log Hours' : 'Hours & Pay'}
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className={cn('neon-heading', actualHours === 0 ? 'text-accent' : 'text-[hsl(312_95%_75%)]')}>{actualHours === 0 ? 'Log hours' : 'Hours & pay'}</p>
+            {/* The rate, up here beside the title, where there was room. */}
+            <label className="flex items-center gap-1 text-xs text-muted-foreground">
+              Rate $
+              <Input type="number" min="0" step="0.01" value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} placeholder="45" aria-label="Rate ($/hr)" data-testid="shift-rate" className="h-8 w-[5.5rem] text-sm text-mono" />
+              /hr
+            </label>
+          </div>
           {/* One box for the day, typed the way it arrives: "8a-9p" for one
               call, "8-12, 1-6, 7-9p" for several. A bare number is read near the
               start time the shift came with, so on a 10pm call "10-2" is 10pm to
@@ -1884,7 +2048,13 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             {hoursText.trim() && !hoursTextReads ? (
               <p className="text-[10px] text-warning">Can't read that yet. Try 8a-6p, or 8-12, 1-6 for calls.</p>
             ) : !timeline && startTime && endTime && calcHours(startTime, endTime) > 0 ? (
-              <p className="text-[10px] text-mono text-muted-foreground">{startTime} → {endTime} = <span className="text-accent font-semibold">{roundHours(calcHours(startTime, endTime))}h</span></p>
+              <p className="text-[10px] text-mono text-muted-foreground" data-testid="hours-subtext">
+                {startTime} → {endTime} = <span className="text-accent font-semibold">{roundHours(calcHours(startTime, endTime))}h</span>
+                {offClockMealMins > 0
+                  ? <> · {offClockMealMins}m lunch off the clock → <span className="text-accent font-semibold">{roundHours(paidHours)}h paid</span></>
+                  : mealDuration && mealOnClock ? <> · lunch on the clock, all of it paid</> : null}
+                {(parseFloat(mealPenalties) || 0) > 0 && <> · +{parseFloat(mealPenalties)} MP</>}
+              </p>
             ) : !timeline && startTime && endTime && sameClockTime(startTime, endTime) ? (
               <p className="text-[10px] text-mono text-warning" data-testid="same-start-end">{startTime} → {endTime}: the end is the start. Put in the real end, or the hours.</p>
             ) : !timeline && startTime && !endTime ? (
@@ -1984,47 +2154,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             </div>
           )}
 
-          {/* Meal break — 2nd most important question after the hours, so it
-              lives right here instead of buried in Edit shift. Break duration
-              and meal-penalty units are independent now: you can take a
-              partial break AND still be owed a penalty for it running late,
-              so picking one no longer hides the other. */}
           <div className="space-y-1.5">
-            {(() => {
-              const rule = breakTheHourLabel(job, employer);
-              return rule && (
-                <p className="rounded-md border border-primary/40 bg-primary/10 px-2.5 py-2 text-[11px] leading-tight">
-                  <span className="font-medium">{rule}</span>
-                  <span className="block text-[10px] text-muted-foreground mt-0.5">
-                    {billingStepHours(job, employer) === 0.5
-                      ? 'Any part of a half hour is paid as a whole half hour on this shift: the Civic Auditorium contract does, not the whole hour.'
-                      : `Any part of an hour is paid as a whole hour on this shift${isLocal16Shift(job) ? ': every Local 16 call does' : ''}.`}
-                  </span>
-                </p>
-              );
-            })()}
-            <CallPremiums job={{ ...job, startTime, endTime }} allJobs={data.jobs} employer={employer} />
-          </div>
-          <div className="space-y-1.5">
-            <label className="flex items-start gap-2 cursor-pointer select-none rounded-md border border-border p-2.5">
-              <input
-                type="checkbox"
-                checked={compositeTeam}
-                onChange={e => setCompositeTeam(e.target.checked)}
-                className="mt-0.5 rounded border-border shrink-0"
-              />
-              <span className="text-[11px] leading-tight">
-                <span className="font-medium">Composite team</span>
-                <span className="block text-[10px] text-muted-foreground mt-0.5">
-                  Lunch after 4 hours: a penalty past 4 unfed · Saturday 1.5× all day · Sunday 2× all day
-                </span>
-                {compositeTeam && compositeWeekendMultiplier({ ...job, compositeTeam }) > 1 && (
-                  <span className="mt-1 block text-[10px] font-bold text-dot-paid">
-                    {compositeWeekendMultiplier({ ...job, compositeTeam }) === 2 ? 'A Sunday: double time all day.' : 'A Saturday: time and a half all day.'}
-                  </span>
-                )}
-              </span>
-            </label>
             {/* The meal buttons stay the default and the right control for one
                 lunch, but once the calls already say where the meals are, setting
                 them again here would be a second source for the same fact. A
@@ -2124,22 +2254,6 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                   Pay uses the {roundHours(enteredHours)}h entered here, not the {roundHours(clockSpanHours)}h time span. Use Calls for multiple calls, or correct the hours if this is wrong.
                 </p>
               )}
-              {actualHours > 0 && (offClockMealMins > 0 || (mealDuration !== undefined && mealDuration > 0)) && (
-                <p className="text-[11px] text-mono leading-tight">
-                  {mealDeductionHours > 0 ? (
-                    <><span className="text-muted-foreground line-through">{roundHours(actualHours)}h</span>{' '}
-                      <span className="text-accent font-semibold">{roundHours(paidHours)}h worked</span>{' '}
-                      <span className="text-muted-foreground">({offClockMealMins}min off the clock)</span></>
-                  ) : (
-                    <><span className="text-accent font-semibold">{roundHours(actualHours)}h worked</span>{' '}
-                      <span className="text-muted-foreground">(meal stays on the clock)</span></>
-                  )}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <label className="h-5 text-xs text-muted-foreground flex items-center">Rate ($/hr)</label>
-              <Input type="number" min="0" step="0.01" value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} placeholder="e.g. 45" className="h-9 text-sm text-mono" />
             </div>
           </div>
           {!rate && (
@@ -2160,6 +2274,49 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
               </span>
             </button>
           )}
+
+          {/* The rules the pay follows on this shift: there when wanted, folded otherwise. */}
+          <details open={rulesOpen} onToggle={e => setRulesOpen((e.currentTarget as HTMLDetailsElement).open)} className="group rounded-md border border-border/60" data-testid="shift-rules">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-2 [&::-webkit-details-marker]:hidden">
+              <span className="neon-label text-[hsl(188_95%_72%)]">Pay rules for this shift</span>
+              <ChevronDown size={14} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="space-y-1.5 px-2.5 pb-2.5">
+            {(() => {
+              const rule = breakTheHourLabel(job, employer);
+              return rule && (
+                <p className="rounded-md border border-primary/40 bg-primary/10 px-2.5 py-2 text-[11px] leading-tight">
+                  <span className="font-medium">{rule}</span>
+                  <span className="block text-[10px] text-muted-foreground mt-0.5">
+                    {billingStepHours(job, employer) === 0.5
+                      ? 'Any part of a half hour is paid as a whole half hour on this shift: the Civic Auditorium contract does, not the whole hour.'
+                      : `Any part of an hour is paid as a whole hour on this shift${isLocal16Shift(job) ? ': every Local 16 call does' : ''}.`}
+                  </span>
+                </p>
+              );
+            })()}
+            <CallPremiums job={{ ...job, startTime, endTime }} allJobs={data.jobs} employer={employer} />
+            </div>
+          </details>
+          <label className="flex items-start gap-2 cursor-pointer select-none rounded-md border border-border p-2.5">
+            <input
+              type="checkbox"
+              checked={compositeTeam}
+              onChange={e => setCompositeTeam(e.target.checked)}
+              className="mt-0.5 rounded border-border shrink-0"
+            />
+            <span className="text-[11px] leading-tight">
+              <span className="font-medium">Composite team</span>
+              <span className="block text-[10px] text-muted-foreground mt-0.5">
+                Lunch after 4 hours: a penalty past 4 unfed · Saturday 1.5× all day · Sunday 2× all day
+              </span>
+              {compositeTeam && compositeWeekendMultiplier({ ...job, compositeTeam }) > 1 && (
+                <span className="mt-1 block text-[10px] font-bold text-dot-paid">
+                  {compositeWeekendMultiplier({ ...job, compositeTeam }) === 2 ? 'A Sunday: double time all day.' : 'A Saturday: time and a half all day.'}
+                </span>
+              )}
+            </span>
+          </label>
 
           {/* Pre-ticked when the payroll company was assumed rather than told
               to us, so an assumption is visible instead of silent. */}
@@ -2193,11 +2350,83 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
               </span>
             </label>
           )}
-          <Button size="sm" className="w-full" disabled={!hasChanges} onClick={handleSave}>
-            Save Hours
-          </Button>
+          {!editing && <NeonSaveButton onClick={handleSave} disabled={!hasChanges} />}
+        </div>
+        )}
+
+        {editing && (
+        <>
+        <div className="space-y-3">
+          <p className="neon-heading text-[hsl(312_95%_75%)]">More about the shift</p>
+          <button type="button" onClick={() => setEditingEmployer(true)} className="pixel-button pick-off px-2 py-1 text-[11px] font-bold">
+            {employer ? `${employer.name}'s settings` : 'Save the employer, with its pay settings'}
+          </button>
+          {/* This call's contract, as the dispatch names it. Never the employer's or the venue's. */}
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground">Contract</label>
+            <Input list="shift-contracts" value={contractName} onChange={e => setContractName(e.target.value)} placeholder="As the dispatch names it" className="h-9 text-sm" />
+            <datalist id="shift-contracts">{contractsWorked(data.jobs).map(c => <option key={c.name} value={c.name} />)}</datalist>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs text-muted-foreground">Min. Call</label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[4, 5, 8].map(hours => {
+                const active = minimumHours === hours.toString();
+                return (
+                  <button key={hours} type="button" onClick={() => handleMinimumClick(hours)} className={cn("rounded-md border py-2 text-center text-sm font-bold text-mono transition-colors", active ? "bg-primary/15 border-primary/50 text-primary" : "border-border bg-secondary/20 text-muted-foreground hover:border-primary/30")}>
+                    {roundHours(hours)}h
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
+        {rawNightHours > 0 && (
+          <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-2.5">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={nightPremiumConfirmed}
+                onChange={e => setNightPremiumConfirmed(e.target.checked)}
+                className="mt-0.5 rounded border-border"
+              />
+              <span className="text-xs">
+                <span className="font-medium">{roundHours(rawNightHours)}h after midnight were actually worked</span>
+                <span className="block text-[11px] text-muted-foreground mt-0.5">
+                  Paid at {employer?.nightPremiumMultiplier ?? 2}× straight rate. Uncheck if some or all of that time was minimum-call padding you didn't really work.
+                </span>
+              </span>
+            </label>
+            {!nightPremiumConfirmed && (
+              <div className="pl-6 space-y-1">
+                <label className="neon-label text-[hsl(188_95%_72%)]">
+                  Was any of it actually worked? (0 = none)
+                </label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number"
+                    min="0"
+                    max={rawNightHours}
+                    step="0.25"
+                    value={nightPremiumActualHours}
+                    onChange={e => setNightPremiumActualHours(e.target.value)}
+                    placeholder="0"
+                    className="h-8 text-sm text-mono w-24"
+                  />
+                  <span className="text-[11px] text-muted-foreground">of {roundHours(rawNightHours)}h — the rest bills straight time</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2 pt-1">
+          <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={handleCancelEdit}>Cancel</Button>
+          <NeonSaveButton onClick={() => { handleSave(); setEditing(false); }} disabled={!hasChanges} />
+        </div>
+        </>
+        )}
         {/* Saved as soon as they are picked, like the paid toggle above —
             they change what the shift pays, not what was typed into it. */}
         {(employerRoles.length > 0 || ptoHere || job.pto) && (
@@ -2238,56 +2467,6 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             )}
           </div>
         )}
-        <div className="rounded-md border border-border bg-secondary/10 p-3 space-y-2">
-          {job.name && <div className="flex justify-between gap-3"><span className="text-muted-foreground text-xs shrink-0">Project</span><span className="font-medium text-xs text-right">{job.name}</span></div>}
-          {(client || job.client) && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground text-xs">Employer</span>
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-medium text-xs">{client || job.client}</span>
-                <button type="button" onClick={() => setEditingEmployer(true)} className="pixel-button pick-off shrink-0 px-1.5 py-0.5 text-[10px] font-bold">
-                  {employer ? 'Edit employer' : 'Save as employer'}
-                </button>
-              </span>
-            </div>
-          )}
-          {editingEmployer && (
-            <EmployerEditor
-              employer={employer}
-              prefill={{ name: client || job.client, payrollCompany, defaultHourlyRate: hourlyRate }}
-              onClose={() => setEditingEmployer(false)}
-            />
-          )}
-          {job.local && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Client</span><span className="font-medium text-xs">{job.local}</span></div>}
-          {shiftContract(job) ? (
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground text-xs shrink-0">Contract</span>
-              <span className="text-right">
-                <span className="block font-medium text-xs">{shiftContract(job)}</span>
-                <span className="block text-[10px] text-muted-foreground">
-                  {(() => {
-                    // What the app applies under this contract, in words.
-                    const terms = holidayTermsFor(job, employer, prefs.payer);
-                    const holidays = terms ? `holiday hours (${holidayNames(terms.keys)}) get ${terms.extra === 0.5 ? '½' : `${terms.extra}×`} straight time on top` : '';
-                    if (isBgcaShift(job)) return `Civic Auditorium terms: breaks the half hour${holidays ? `, and ${holidays}` : ''}.`;
-                    if (holidays) return `Holiday pay: ${holidays}. Otherwise pay uses ${job.client}'s settings.`;
-                    return `No terms saved for it yet. Pay uses ${job.client}'s settings.`;
-                  })()}
-                </span>
-              </span>
-            </div>
-          ) : contractFor(employer)?.perEmployer ? (
-            <div className="flex justify-between gap-3"><span className="text-muted-foreground text-xs shrink-0">Terms</span><span className="font-medium text-xs text-right">{contractFor(employer)!.name} {contractFor(employer)!.version}</span></div>
-          ) : null}
-          {job.venue && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Venue</span><span className="font-medium text-xs">{job.venue}</span></div>}
-          {job.jobNumber && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Job #</span><span className="font-medium text-xs text-mono">{job.jobNumber}</span></div>}
-          {(startTime || job.startTime) && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Start</span><span className="font-medium text-xs text-mono">{startTime || job.startTime}{endTime ? ` – ${endTime}` : ''}</span></div>}
-          {actualHours > 0 && mealDeductionHours > 0 && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Clocked</span><span className="font-medium text-xs text-mono text-muted-foreground">{roundHours(actualHours)}h</span></div>}
-          {actualHours > 0 && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Hours Worked</span><span className="font-medium text-xs text-mono">{roundHours(paidHours)}h</span></div>}
-          {job.dayRate
-            ? <div className="flex justify-between"><span className="text-muted-foreground text-xs">Day rate</span><span className="font-medium text-xs text-mono">${job.dayRate} · covers {job.dayRateHours ?? 10}h</span></div>
-            : rate > 0 && <div className="flex justify-between"><span className="text-muted-foreground text-xs">Rate</span><span className="font-medium text-xs text-mono">${rate}/hr</span></div>}
-        </div>
         {splitCallPay ? (
           <div className="rounded-md border border-success/30 bg-success/5 p-3 space-y-1.5" data-testid="split-call-pay">
             <div className="flex items-center justify-between">
@@ -2327,16 +2506,6 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
               </div>
             )}
           </div>
-        )}
-
-        {!editing && (
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="w-full flex items-center justify-center gap-1.5 rounded-md border border-border bg-secondary/20 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors"
-          >
-            <Pencil size={12} /> Edit shift
-          </button>
         )}
 
         {payStub && (
@@ -2664,84 +2833,12 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           )}
         </div>
 
-        {editing && (
-        <>
-        <div className="space-y-3">
-          <p className="neon-heading text-[hsl(312_95%_75%)]">Update Job</p>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground">Employer</label>
-            <Input value={client} onChange={e => setClient(e.target.value)} placeholder="e.g. Live Nation" className="h-9 text-sm" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground">Payroll company</label>
-            <Input value={payrollCompany} onChange={e => setPayrollCompany(e.target.value)} placeholder="e.g. Nolan AV, Live Nation" className="h-9 text-sm" />
-          </div>
-          {/* This call's contract, as the dispatch names it. Never the employer's or the venue's. */}
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground">Contract</label>
-            <Input list="shift-contracts" value={contractName} onChange={e => setContractName(e.target.value)} placeholder="As the dispatch names it" className="h-9 text-sm" />
-            <datalist id="shift-contracts">{contractsWorked(data.jobs).map(c => <option key={c.name} value={c.name} />)}</datalist>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs text-muted-foreground">Min. Call</label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[4, 5, 8].map(hours => {
-                const active = minimumHours === hours.toString();
-                return (
-                  <button key={hours} type="button" onClick={() => handleMinimumClick(hours)} className={cn("rounded-md border py-2 text-center text-sm font-bold text-mono transition-colors", active ? "bg-primary/15 border-primary/50 text-primary" : "border-border bg-secondary/20 text-muted-foreground hover:border-primary/30")}>
-                    {roundHours(hours)}h
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {rawNightHours > 0 && (
-          <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-2.5">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={nightPremiumConfirmed}
-                onChange={e => setNightPremiumConfirmed(e.target.checked)}
-                className="mt-0.5 rounded border-border"
-              />
-              <span className="text-xs">
-                <span className="font-medium">{roundHours(rawNightHours)}h after midnight were actually worked</span>
-                <span className="block text-[11px] text-muted-foreground mt-0.5">
-                  Paid at {employer?.nightPremiumMultiplier ?? 2}× straight rate. Uncheck if some or all of that time was minimum-call padding you didn't really work.
-                </span>
-              </span>
-            </label>
-            {!nightPremiumConfirmed && (
-              <div className="pl-6 space-y-1">
-                <label className="neon-label text-[hsl(188_95%_72%)]">
-                  Was any of it actually worked? (0 = none)
-                </label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="number"
-                    min="0"
-                    max={rawNightHours}
-                    step="0.25"
-                    value={nightPremiumActualHours}
-                    onChange={e => setNightPremiumActualHours(e.target.value)}
-                    placeholder="0"
-                    className="h-8 text-sm text-mono w-24"
-                  />
-                  <span className="text-[11px] text-muted-foreground">of {roundHours(rawNightHours)}h — the rest bills straight time</span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex gap-2 pt-1">
-          <Button variant="outline" size="sm" className="flex-1" onClick={handleCancelEdit}>Cancel</Button>
-          <Button size="sm" className="flex-1" disabled={!hasChanges} onClick={() => { handleSave(); setEditing(false); }}>Save</Button>
-        </div>
-        </>
-        )}
+        {/* Delete, last and in red. It asks first; then the shift goes up in flames. */}
+        <button ref={setDeleteEl} type="button" onClick={handleDelete} data-testid="delete-shift"
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-destructive/60 bg-destructive/10 py-2.5 text-xs font-bold text-destructive transition-transform active:scale-[0.98]">
+          <Trash2 size={14} aria-hidden /> {dayCalls.length > 1 ? `Delete ${callLabel(job)}` : 'Delete shift'}
+        </button>
+        <NightBurst from={deleteEl} burst={fireBurst} emojis={FIRE_EMOJIS} testId="delete-flames" />
         {/* A long shift puts its Save buttons a long scroll away. Once
             anything's changed, a neon Save floats at the bottom of the screen
             wherever you are on the shift. It saves everything, as both of the
@@ -2760,7 +2857,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -3984,12 +4081,15 @@ export default function CalendarPage() {
                 {selectedDate && sixthSeventhDayDates[selectedDate] && (
                   <PremiumDayBanner {...sixthSeventhDayDates[selectedDate]} onSetUp={() => setEmployerForCard({ client: sixthSeventhDayDates[selectedDate].who })} />
                 )}
-                {selectedJobs.map(job => (
-                  <PremiumHoursBanner key={'premium-' + job.id} job={job} allJobs={data.jobs} employer={resolveEmployer(job.client, data.employers)} payer={prefs.payer} onTap={() => setSelectedJobId(job.id)} />
-                ))}
-                {selectedJobs.map(job => (
-                  <HolidayBanner key={'holiday-' + job.id} job={job} employer={resolveEmployer(job.client, data.employers)} payer={prefs.payer} />
-                ))}
+                {/* The day's premium hours and holidays, as symbols: tap one for the details. */}
+                <div className="flex flex-wrap items-center gap-1.5 empty:hidden" data-testid="day-symbols">
+                  {selectedJobs.map(job => (
+                    <PremiumHoursBanner compact key={'premium-' + job.id} job={job} allJobs={data.jobs} employer={resolveEmployer(job.client, data.employers)} payer={prefs.payer} onTap={() => setSelectedJobId(job.id)} onTapLabel={`Open ${job.name} →`} />
+                  ))}
+                  {selectedJobs.map(job => (
+                    <HolidayBanner compact key={'holiday-' + job.id} job={job} employer={resolveEmployer(job.client, data.employers)} payer={prefs.payer} />
+                  ))}
+                </div>
                 {/* A split day is one shift worked in two calls: one card, its
                     calls inside it, each a tap from its own details. */}
                 {splitShifts(selectedJobs).map(calls => {
