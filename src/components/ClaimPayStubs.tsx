@@ -10,6 +10,8 @@ import { aiFetch } from '@/lib/aiSwitch';
 import { readFileAsDataUrl, resizeImageForStorage } from '@/lib/imageResize';
 import { isPdf, pdfPageImages } from '@/lib/pdfImage';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
+import { useAuth } from '@/lib/AuthContext';
+import { saveClaimStubPhoto } from '@/lib/claimStubPhoto';
 import { useData } from '@/lib/DataContext';
 import { localToday } from '@/lib/today';
 import {
@@ -47,6 +49,8 @@ interface Found {
   weeks?: StubWeek[];
   /** The pay date read off it. */
   paidOn?: string;
+  /** Which of the pictures read it was on: kept with it as its proof. */
+  image?: number;
 }
 
 /** What a stub came to on the claim, in a tag and a few words. */
@@ -111,8 +115,12 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   const { prefs, setClaimStubs } = useUserPrefs();
 
   const { data, addJob, updateJob } = useData();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const stubs = prefs.claimStubs;
+  // The stubs as they are now, for saving after the photos have gone up.
+  const stubsNow = useRef(stubs);
+  stubsNow.current = stubs;
   /** A covered shift's rate, changed right here: it changes on the calendar too. */
   const setRate = async (jobId: string, text: string) => {
     const job = data.jobs.find(j => j.id === jobId);
@@ -145,6 +153,10 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   /** What the found list was read from, to say so. */
   const [readFrom, setReadFrom] = useState<'photo' | 'PDF'>('photo');
   const [found, setFound] = useState<Found[] | null>(null);
+  /** The pictures the found list was read from: the photo, or each PDF page. */
+  const [foundImages, setFoundImages] = useState<string[]>([]);
+  /** Saving the confirmed stubs and their photos. */
+  const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   /** The list of stubs, folded or open: remembered on this phone. */
@@ -215,7 +227,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       for (const [n, image] of images.entries()) {
         setReadingPage(images.length > 1 ? `page ${n + 1} of ${images.length}` : null);
         try {
-          raw.push(...await readOne(image));
+          raw.push(...(await readOne(image)).map(r => ({ ...r, __image: n })));
         } catch (err) {
           failed = err;
         }
@@ -235,7 +247,8 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         const rate = Number(r.hourlyRate) > 0 ? Number(r.hourlyRate) : undefined;
         const weeks = a && b ? stubWeeks(r.weekBreakdown, a, b) : undefined;
         const paidOn = isClaimDay(r.checkDate) ? r.checkDate : undefined;
-        return { key: `${i}`, employer, start: a, end: b, hours, gross, already, keep: complete && !already, days, rate, weeks, paidOn };
+        const image = Number.isInteger(r.__image) ? Number(r.__image) : undefined;
+        return { key: `${i}`, employer, start: a, end: b, hours, gross, already, keep: complete && !already, days, rate, weeks, paidOn, image };
       });
       // The same paycheck read twice off one image is one.
       const seen = new Set<string>();
@@ -246,6 +259,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         return true;
       });
       if (unique.length === 0) { toast.error("Couldn't find a paycheck in it. Add it by hand."); return; }
+      setFoundImages(images);
       setFound(unique);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not read the stubs');
@@ -285,23 +299,42 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     setPhoto(await readFileAsDataUrl(file));
   };
 
-  const confirmFound = () => {
-    if (!found) return;
-    const now = new Date().toISOString();
-    let list = stubs;
-    let added = 0;
-    for (const f of found) {
-      if (!f.keep || !f.employer || !f.start || !f.end || sameStub(list, { employer: f.employer, start: f.start, end: f.end, paidOn: f.paidOn })) continue;
-      list = [...list, {
-        id: crypto.randomUUID(), employer: f.employer, start: f.start, end: f.end, hours: f.hours, gross: f.gross, createdAt: now,
-        ...(f.days ? { days: f.days } : {}), ...(f.rate ? { rate: f.rate } : {}),
-        ...(f.weeks ? { weeks: f.weeks } : {}), ...(f.paidOn ? { paidOn: f.paidOn } : {}),
-      }];
-      added++;
+  const confirmFound = async () => {
+    if (!found || saving) return;
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const kept = found.filter(f => f.keep && f.employer && f.start && f.end);
+      // Each picture a kept stub was read from goes up once, private to the
+      // account, and every stub read off it keeps it as its proof.
+      const photos = new Map<number, string | null>();
+      const pictures = [...new Set(kept.map(f => f.image).filter((n): n is number => n != null && !!foundImages[n]))];
+      if (user) {
+        for (const n of pictures) photos.set(n, await saveClaimStubPhoto(foundImages[n], user.id, `claim-${n}`));
+        if ([...photos.values()].some(ref => !ref)) toast.error("Couldn't keep every photo. The stubs are added: add a photo from a stub's Stub tag.");
+      } else if (pictures.length > 0) {
+        toast.info('Sign in to keep the photos with your stubs');
+      }
+      let list = stubsNow.current;
+      let added = 0;
+      for (const f of kept) {
+        if (!f.employer || !f.start || !f.end || sameStub(list, { employer: f.employer, start: f.start, end: f.end, paidOn: f.paidOn })) continue;
+        const photo = f.image != null ? photos.get(f.image) : null;
+        list = [...list, {
+          id: crypto.randomUUID(), employer: f.employer, start: f.start, end: f.end, hours: f.hours, gross: f.gross, createdAt: now,
+          ...(f.days ? { days: f.days } : {}), ...(f.rate ? { rate: f.rate } : {}),
+          ...(f.weeks ? { weeks: f.weeks } : {}), ...(f.paidOn ? { paidOn: f.paidOn } : {}),
+          ...(photo ? { photo } : {}),
+        }];
+        added++;
+      }
+      setClaimStubs(list);
+      setFound(null);
+      setFoundImages([]);
+      toast.success(added ? `Added ${added} pay stub${added === 1 ? '' : 's'}` : 'Nothing new to add');
+    } finally {
+      setSaving(false);
     }
-    setClaimStubs(list);
-    setFound(null);
-    toast.success(added ? `Added ${added} pay stub${added === 1 ? '' : 's'}` : 'Nothing new to add');
   };
 
   // One the reader couldn't finish: into the form, to fill in the rest.
@@ -401,9 +434,9 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
           </ul>
           <div className="flex gap-2">
             <button type="button" onClick={() => setFound(null)} className="pixel-button pick-off flex-1 py-1.5 text-[11px] font-bold text-mono">Cancel</button>
-            <button type="button" onClick={confirmFound} disabled={keeping === 0} data-testid="stub-found-confirm"
+            <button type="button" onClick={() => void confirmFound()} disabled={keeping === 0 || saving} data-testid="stub-found-confirm"
               className="pixel-button pick-on flex-1 py-1.5 text-[11px] font-bold text-mono disabled:opacity-40">
-              Add {keeping} stub{keeping === 1 ? '' : 's'}
+              {saving ? 'Saving the stubs and photos…' : `Add ${keeping} stub${keeping === 1 ? '' : 's'}`}
             </button>
           </div>
         </div>

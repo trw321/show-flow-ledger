@@ -585,3 +585,21 @@ describe('two checks for the same pay period', () => {
     expect(s.gross).toBe(2647.81);
   });
 });
+
+describe('a stub kept between visits', () => {
+  const base = { id: 's1', employer: 'Hughston', start: '2026-05-18', end: '2026-05-24', hours: 11, gross: 601.78, createdAt: 'x' };
+
+  it('keeps its photo, as a stored reference', () => {
+    expect(cleanStubs([{ ...base, photo: 'storage:user/claim-0-1.jpg' }])[0].photo).toBe('storage:user/claim-0-1.jpg');
+  });
+
+  it('keeps no image itself, or anything else in its place', () => {
+    expect(cleanStubs([{ ...base, photo: 'data:image/jpeg;base64,AAAA' }])[0].photo).toBeUndefined();
+    expect(cleanStubs([{ ...base, photo: 42 }])[0].photo).toBeUndefined();
+  });
+
+  it('keeps the note written on it', () => {
+    expect(cleanStubs([{ ...base, note: '  check 1042  ' }])[0].note).toBe('check 1042');
+    expect(cleanStubs([{ ...base, note: '   ' }])[0].note).toBeUndefined();
+  });
+});

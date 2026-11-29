@@ -51,7 +51,9 @@ export interface EmployerWeek {
  * employer picked in its list (another can be picked) and the week of its
  * last day to start from.
  */
-export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = 0, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [] }: {
+export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = 0, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub }: {
+  /** A week's Stub tag, tapped: the pay stubs behind it, with their photos. */
+  onStub?: (weekEnding: string) => void;
   /** Its pay stubs standing in for more days than their hours cover, with the days each fits. */
   stubFits?: { stub: ClaimStub; fits: string[]; days: number }[];
   /** Open from the start: coming back from one of its shifts. */
@@ -288,13 +290,22 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                     <li key={w.weekEnding} className="flex flex-wrap items-baseline justify-between gap-x-2 py-1 text-[12px] text-mono">
                       <span className="min-w-0 truncate">Week ending {claimDay(w.weekEnding, false)}</span>
                       <span className="flex shrink-0 items-center gap-1.5">
-                        {w.fromStub && <span className="border border-[hsl(46_100%_58%)] px-1 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-[hsl(46_100%_58%)]">Stub</span>}
+                        {w.fromStub && (onStub ? (
+                          <button type="button" onClick={() => onStub(w.weekEnding)} data-testid="employer-week-stub"
+                            aria-label={`The pay stub for the week ending ${claimDay(w.weekEnding, false)}, with its photo`}
+                            className="border border-[hsl(46_100%_58%)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-[hsl(46_100%_58%)] active:opacity-70">
+                            Stub ›
+                          </button>
+                        ) : <span className="border border-[hsl(46_100%_58%)] px-1 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-[hsl(46_100%_58%)]">Stub</span>)}
                         <span className="text-muted-foreground">{w.hours} h ·</span>
                         <span className="neon-title font-bold">{claimMoney(w.gross)}</span>
                       </span>
-                      {w.stubSays != null && (
-                        <span className="basis-full text-right text-[11px] text-[hsl(46_100%_58%)]">pay stub says {claimMoney(w.stubSays)}</span>
-                      )}
+                      {w.stubSays != null && (onStub ? (
+                        <button type="button" onClick={() => onStub(w.weekEnding)} data-testid="employer-week-stub-says"
+                          className="basis-full text-right text-[11px] text-[hsl(46_100%_58%)] underline-offset-2 active:underline">
+                          pay stub says {claimMoney(w.stubSays)} ›
+                        </button>
+                      ) : <span className="basis-full text-right text-[11px] text-[hsl(46_100%_58%)]">pay stub says {claimMoney(w.stubSays)}</span>)}
                     </li>
                   ))}
                 </ul>

@@ -535,6 +535,13 @@ export default function UnemploymentPage() {
               <ul className="space-y-2" data-testid="claim-employers">
                 {employers.map(e => (
                   <ClaimEmployerCard key={e.name} employer={e} colour={colourOf(e.name)} onCopy={copyAmount} knownEmployers={knownEmployers} weeks={weeksOf(e.name)} weekEnd={range.weekEnd}
+                    onStub={weekEnding => {
+                      // The week's line for this employer with stubs behind it: its proof, photos and all.
+                      const week = summary.weeks.find(w => w.weekEnding === weekEnding);
+                      const line = week?.lines.find(l => l.employer === e.name && !!l.stubs?.length);
+                      if (week && line) setProof({ week, line });
+                      else toast.info('No pay stub found behind that week');
+                    }}
                     focus={focus?.name === e.name ? focus.n : 0} startOpen={backFrom?.employer === e.name}
                     unsplit={summary.unsplit.filter(u => u.employer === e.name).reduce((sum, u) => sum + u.gross, 0)}
                     linkChoices={[...new Set([...summary.employers.map(x => x.name), ...knownEmployers])].filter(n => n.toLowerCase() !== e.name.toLowerCase() && !(e.linked ?? []).some(l => l.toLowerCase() === n.toLowerCase()))}

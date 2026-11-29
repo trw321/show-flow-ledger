@@ -166,6 +166,12 @@ export interface ClaimStub {
   week?: string;
   /** Anything you wrote on it: what it was for, a check number. Never counted. */
   note?: string;
+  /**
+   * Its picture, as it was read (anything private painted out first): a
+   * reference into the account's private stub storage, shown as its proof.
+   * Never the image itself, which would fill the ledger.
+   */
+  photo?: string;
   createdAt: string;
 }
 
@@ -404,6 +410,9 @@ export function cleanStubs(raw: unknown): ClaimStub[] {
       ...(isClaimDay(r.paidOn) ? { paidOn: r.paidOn } : {}),
       ...(stubWeeks(r.weeks, start, end) ? { weeks: stubWeeks(r.weeks, start, end) } : {}),
       ...(isClaimDay(r.week) ? { week: r.week } : {}),
+      ...(typeof r.note === 'string' && r.note.trim() ? { note: r.note.trim() } : {}),
+      // A stored reference only (see stubStorage): never an image kept inline.
+      ...(typeof r.photo === 'string' && r.photo.startsWith('storage:') ? { photo: r.photo } : {}),
     });
   }
   return out;
