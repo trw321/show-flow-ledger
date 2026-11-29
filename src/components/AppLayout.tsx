@@ -101,7 +101,7 @@ function BottomTabBar() {
             to={item.to}
             className={cn(
               'flex min-w-0 flex-1 flex-col items-center gap-1 pt-3 pb-1.5 font-body transition-colors',
-              items.length > 5 ? 'text-[9px]' : 'text-[10px]',
+              items.length > 5 ? 'text-[10px]' : 'text-[11px]',
               active ? 'text-primary' : 'text-muted-foreground',
             )}
           >

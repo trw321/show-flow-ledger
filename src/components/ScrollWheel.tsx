@@ -62,7 +62,7 @@ export default function ScrollWheel({ values, value, onChange, className }: Prop
         <div style={{ height: ROW_HEIGHT }} />
         {values.map(v => {
           const dist = Math.abs(indexOf(v) - indexOf(value));
-          const opacity = dist === 0 ? 1 : dist === 1 ? 0.5 : 0.25;
+          const opacity = dist === 0 ? 1 : dist === 1 ? 0.9 : 0.75;
           return (
             <div
               key={v}

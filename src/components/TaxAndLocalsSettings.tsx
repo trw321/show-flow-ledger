@@ -259,7 +259,7 @@ export default function TaxAndLocalsSettings() {
         </p>
 
         {payer.locals.length === 0 ? (
-          <p className="text-[11px] text-muted-foreground/70 italic">
+          <p className="text-[11px] text-muted-foreground italic">
             None yet. Without one, dues and vacation fall back to whatever each employer has.
           </p>
         ) : (

@@ -126,7 +126,7 @@ export function HoursMeter({ jobs }: { jobs: Job[] }) {
         <p className="neon-label text-[hsl(188_95%_72%)]">
           Hours a day · {format(new Date(), 'MMMM')}
         </p>
-        <p className="text-[9px] text-mono text-muted-foreground/60">{worked} day{worked !== 1 ? 's' : ''} · longest {Math.round(peak)}h</p>
+        <p className="text-[9px] text-mono text-muted-foreground">{worked} day{worked !== 1 ? 's' : ''} · longest {Math.round(peak)}h</p>
       </div>
       <div className="flex items-stretch gap-[2px] h-14" role="img" aria-label={`Hours per day this month, peak ${Math.round(peak)} hours`}>
         {byDay.map((hours, i) => {
@@ -158,7 +158,7 @@ export function HoursMeter({ jobs }: { jobs: Job[] }) {
           );
         })}
       </div>
-      <div className="mt-1 flex text-[8px] text-mono text-muted-foreground/50" aria-hidden="true">
+      <div className="mt-1 flex text-[8px] text-mono text-muted-foreground" aria-hidden="true">
         {byDay.map((_, i) => (
           <span key={i} className="flex-1 text-center min-w-0">
             {(i + 1) % 7 === 0 || i === 0 ? i + 1 : ''}

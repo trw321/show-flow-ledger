@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   clearAllData();
                 }
               }}
-              className="text-xs underline text-destructive/70 hover:text-destructive mt-4"
+              className="text-xs underline text-destructive hover:text-destructive mt-4"
             >
               Reset all data (last resort, cannot be undone)
             </button>

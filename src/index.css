@@ -6,6 +6,8 @@
 
 @layer base {
   :root {
+    /* Every theme is dark: native controls (dropdowns, date pickers) draw dark too. */
+    color-scheme: dark;
     /* ─────────────────────────────────────────────────────────────────
        ONE BASE COLOUR. Everything below is derived from it.
 
@@ -43,7 +45,8 @@
 
     /* Primary is the base hue brought up into the light, so the one
        interactive colour belongs to the surface instead of fighting it. */
-    --primary: var(--base-h) calc(var(--base-s) * 1%) 62%;
+    /* Light enough to read as text on the ground (4.5:1), not only as a fill. */
+    --primary: var(--base-h) calc(var(--base-s) * 1%) 72%;
     --primary-foreground: var(--base-h) 60% 10%;
 
     --secondary: var(--base-h) calc(var(--base-s) * 0.9%) calc(var(--l-well) * 1%);
@@ -52,7 +55,8 @@
     --muted: var(--base-h) calc(var(--base-s) * 0.8%) calc(var(--l-well) * 1%);
     /* Dimmed by desaturating toward the surface rather than greying out, so
        quiet text still belongs to the colour. */
-    --muted-foreground: var(--base-h) 16% 58%;
+    /* Small print: dim, but still readable on every surface. */
+    --muted-foreground: var(--base-h) 18% 72%;
 
     /* Violet, not green. Accent sat six degrees from success, so an upcoming
        shift and a paid one were the same dot. */
@@ -157,6 +161,20 @@
   * {
     @apply border-border;
   }
+  /* Safari on the iPhone draws its own white dropdown and ignores the app's
+     colours, which left pale text on white. Drawn by the app instead. */
+  select:not([multiple]) {
+    -webkit-appearance: none;
+    appearance: none;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23c9cbe8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.55rem center;
+    background-size: 12px;
+    padding-right: 1.75rem !important;
+  }
+  select option { background-color: hsl(var(--card)); color: hsl(var(--foreground)); }
 
   html, body {
     overflow-x: hidden;

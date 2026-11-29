@@ -263,7 +263,7 @@ function IncomeMadlib({ jobs, onAdd }: {
             {listening ? <MicOff size={14} /> : <Mic size={14} />}
           </button>
         )}
-        <span className="text-[10px] text-mono text-muted-foreground/50 uppercase tracking-widest">
+        <span className="text-[10px] text-mono text-muted-foreground uppercase tracking-widest">
           {listening ? 'listening...' : 'quick add'}
         </span>
       </div>
@@ -272,7 +272,7 @@ function IncomeMadlib({ jobs, onAdd }: {
       <div className="flex flex-wrap items-end gap-x-1.5 gap-y-2 text-sm">
         <span className="text-muted-foreground">i got paid</span>
         <div className="w-20">
-          <span className="text-[9px] text-muted-foreground/40 block">amount</span>
+          <span className="text-[9px] text-muted-foreground block">amount</span>
           <div className="flex items-center">
             <span className="text-muted-foreground text-sm mr-0.5">$</span>
             <input
@@ -288,7 +288,7 @@ function IncomeMadlib({ jobs, onAdd }: {
         </div>
         <span className="text-muted-foreground">from</span>
         <div className="flex-1 min-w-[140px]">
-          <span className="text-[9px] text-muted-foreground/40 block">employer</span>
+          <span className="text-[9px] text-muted-foreground block">employer</span>
           <EmployerCombobox
             value={client}
             onChange={setClient}
@@ -298,7 +298,7 @@ function IncomeMadlib({ jobs, onAdd }: {
         </div>
         <span className="text-muted-foreground">on</span>
         <div className="w-32">
-          <span className="text-[9px] text-muted-foreground/40 block">date</span>
+          <span className="text-[9px] text-muted-foreground block">date</span>
           <input
             type="date"
             value={date}
@@ -602,8 +602,8 @@ export default function MoneyPage() {
            one. */
         <div className="flex items-center gap-2.5">
           <span className="relative shrink-0 leading-none" aria-hidden="true">
-            <span className="absolute -top-1 -left-1.5 text-[8px] text-accent/70">✦</span>
-            <span className="absolute -bottom-1 -right-1 text-[6px] text-primary/70">✦</span>
+            <span className="absolute -top-1 -left-1.5 text-[8px] text-accent">✦</span>
+            <span className="absolute -bottom-1 -right-1 text-[6px] text-primary">✦</span>
             <span className="text-2xl font-display text-success drop-shadow-[0_0_8px_hsl(var(--success)/0.5)]">$</span>
           </span>
           <h1 className="text-lg font-display tracking-wide leading-none">Money</h1>
@@ -755,7 +755,7 @@ export default function MoneyPage() {
         <div className="neon-well p-8 text-center">
           <DollarSign size={28} className="text-muted-foreground/30 mx-auto mb-3" />
           <p className="text-sm text-muted-foreground">no income recorded yet</p>
-          <p className="text-xs text-muted-foreground/50 mt-1">use the quick add above or load a statement</p>
+          <p className="text-xs text-muted-foreground mt-1">use the quick add above or load a statement</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -789,12 +789,12 @@ export default function MoneyPage() {
                 <WhoPaid employer={data.jobs.find(j => j.id === inc.jobId)?.client} payer={inc.client} className="mt-0.5" />
                 <p className="text-[10px] text-mono text-muted-foreground mt-1">
                   {format(new Date(inc.date + 'T12:00:00'), 'MMM d, yyyy')}
-                  {inc.invoiceNumber && <span className="ml-1.5 text-muted-foreground/50">· {inc.invoiceNumber}</span>}
+                  {inc.invoiceNumber && <span className="ml-1.5 text-muted-foreground">· {inc.invoiceNumber}</span>}
                 </p>
                 {inc.jobId && (() => {
                   const job = data.jobs.find(j => j.id === inc.jobId);
                   return job ? (
-                    <p className="text-[10px] text-mono text-primary/70 mt-0.5">
+                    <p className="text-[10px] text-mono text-primary mt-0.5">
                       → {job.name}{job.payrollCompany ? ` · ${job.payrollCompany}` : ''} · week of {format(new Date(job.date + 'T12:00:00'), 'MMM d')}
                     </p>
                   ) : null;

@@ -465,7 +465,7 @@ export default function CrewPage() {
           <div className="neon-well p-8 text-center">
             <Users size={28} className="text-muted-foreground/30 mx-auto mb-3" />
             <p className="text-sm text-muted-foreground">No crew yet</p>
-            <p className="text-xs text-muted-foreground/60 mt-1">Add the people who work for you, then book their days.</p>
+            <p className="text-xs text-muted-foreground mt-1">Add the people who work for you, then book their days.</p>
           </div>
         ) : (
           <div className="space-y-3">

@@ -940,7 +940,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
         </div>
         <div className="relative z-10 p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <h1 className="text-xs text-mono uppercase tracking-widest text-foreground/60 font-medium">
+            <h1 className="text-xs text-mono uppercase tracking-widest text-foreground/75 font-medium">
               Job Log
             </h1>
             {(hasContent || manualHasContent || manualOpen) && (
@@ -1204,7 +1204,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                       <ChevronsUp size={12} /> Not right? Try a smarter model
                     </button>
                   ) : (
-                    <span className="text-[10px] text-muted-foreground/60 text-mono">
+                    <span className="text-[10px] text-muted-foreground text-mono">
                       Already on the smartest model — logged so it can be looked at
                     </span>
                   )}

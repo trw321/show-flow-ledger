@@ -48,9 +48,9 @@ export function WhoPaid({ employer, payer, className }: { employer?: string; pay
   if (!employer && !payer) return null;
   return (
     <p className={cn('text-[10px] text-mono text-muted-foreground', className)} data-testid="who-paid">
-      <span className="text-foreground/50">Employer</span> {employer || '—'}
+      <span className="text-foreground/75">Employer</span> {employer || '—'}
       <span className="mx-1.5">·</span>
-      <span className="text-foreground/50">Paid by</span> {payer || '—'}
+      <span className="text-foreground/75">Paid by</span> {payer || '—'}
     </p>
   );
 }

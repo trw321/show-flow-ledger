@@ -102,7 +102,7 @@ const dollars = (n: number) =>
 const statusColors: Record<Job['status'], string> = {
   upcoming: 'bg-accent/20 text-accent border-accent/30',
   'in-progress': 'bg-accent/20 text-accent border-accent/30',
-  completed: 'bg-primary/20 text-primary border-primary/30',
+  completed: 'bg-primary/25 text-foreground border-primary/50',
   cancelled: 'bg-destructive/20 text-destructive border-destructive/30',
 };
 
@@ -161,7 +161,7 @@ const ROW_STATUS_STYLES: Record<RowStatus, string> = {
   match: 'text-success',
   close: 'text-warning',
   off: 'text-destructive',
-  missing: 'text-muted-foreground/40',
+  missing: 'text-muted-foreground',
 };
 
 const statusLabel: Record<Job['status'], string> = {
@@ -680,7 +680,7 @@ function MealChoice({ duration, onClock, onDuration, onOnClock }: {
             return (
               <button key={label} type="button" onClick={() => onOnClock(value)} className={cn("rounded-md border py-2 px-1 text-center transition-colors", active ? "bg-primary/15 border-primary/50 text-primary" : "border-border bg-secondary/20 text-muted-foreground hover:border-primary/30")}>
                 <p className={cn("text-xs font-bold", active && "text-primary")}>{label}</p>
-                <p className="text-[9px] leading-tight mt-0.5 opacity-70">{sub}</p>
+                <p className="text-[9px] leading-tight mt-0.5">{sub}</p>
               </button>
             );
           })}
@@ -1926,7 +1926,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                           <button key={value} type="button" role="radio" aria-checked={payBasis === value} onClick={() => switchPayBasis(value)}
                             data-testid={`pay-basis-${value}`}
                             className={cn('pixel-button flex flex-col items-center py-1.5 text-xs font-bold', payBasis === value ? 'pick-on' : 'pick-off')}>
-                            {label}<span className="text-[10px] font-normal opacity-80">{sub}</span>
+                            {label}<span className="text-[10px] font-normal">{sub}</span>
                           </button>
                         ))}
                       </div>
@@ -2168,7 +2168,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                           return (
                             <button key={label} type="button" onClick={() => setOnlyGapOnClock(on)} className={cn("rounded-md border py-2 px-1 text-center transition-colors", active ? "bg-primary/15 border-primary/50 text-primary" : "border-border bg-secondary/20 text-muted-foreground hover:border-primary/30")}>
                               <p className={cn("text-xs font-bold", active && "text-primary")}>{label}</p>
-                              <p className="text-[9px] leading-tight mt-0.5 opacity-70">{subLabel}</p>
+                              <p className="text-[9px] leading-tight mt-0.5">{subLabel}</p>
                             </button>
                           );
                         })}
@@ -2727,9 +2727,9 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           <div className="rounded-md border border-border bg-secondary/10 p-3 space-y-2">
             <p className="neon-heading text-[hsl(312_95%_75%)]">Stub vs Calculated</p>
             <div className="grid grid-cols-[1fr_auto_auto] gap-x-2 gap-y-1 items-baseline text-[11px] text-mono">
-              <span className="text-[9px] uppercase tracking-wider text-muted-foreground/50" />
-              <span className="text-[9px] uppercase tracking-wider text-muted-foreground/50 text-right">Stub</span>
-              <span className="text-[9px] uppercase tracking-wider text-muted-foreground/50 text-right">Calculated</span>
+              <span className="text-[9px] uppercase tracking-wider text-muted-foreground" />
+              <span className="text-[9px] uppercase tracking-wider text-muted-foreground text-right">Stub</span>
+              <span className="text-[9px] uppercase tracking-wider text-muted-foreground text-right">Calculated</span>
               {stubComparison.map(r => {
                 const fixed = (job.stubCorrections ?? []).find(c => c.field === r.key);
                 const fmt = (n: number) => (r.money ? `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : `${n}h`);
@@ -2858,7 +2858,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                             'flex h-10 flex-col items-center justify-center rounded-md border text-mono text-xs leading-none transition-colors',
                             picked ? 'border-primary bg-primary font-bold text-primary-foreground'
                               : isThis ? 'border-primary/70 text-primary'
-                              : has ? 'border-border/30 text-muted-foreground/40'
+                              : has ? 'border-border/30 text-muted-foreground'
                               : 'border-border bg-secondary/20 text-foreground hover:border-primary/40',
                           )}
                         >
@@ -2993,7 +2993,9 @@ export default function CalendarPage() {
   // The month's projects and the payments with no shift fold away under their headings, remembered on the phone.
   const [projectsOpen, toggleProjects] = useRememberedOpen('show-flow-cal-projects-open');
   const [unlinkedOpen, toggleUnlinked] = useRememberedOpen('show-flow-cal-unlinked-open');
-  const [weeksOpen, toggleWeeks] = useRememberedOpen('show-flow-cal-weeks-open');
+  // Week by week starts folded every time: a tap opens it.
+  const [weeksOpen, setWeeksOpen] = useState(false);
+  const toggleWeeks = () => setWeeksOpen(o => !o);
   const location = useLocation();
   /** The page a shift was opened from, when it was: closing the shift goes back to it. */
   const returnTo = useRef<string | null>(null);
@@ -3854,7 +3856,7 @@ export default function CalendarPage() {
                       className={cn(
                         "relative flex flex-col items-center py-1.5 transition-colors cursor-pointer active:bg-secondary/60 hover:bg-secondary/30",
                         i > 0 && 'neon-day',
-                        !isCurrentMonth && 'opacity-30',
+                        !isCurrentMonth && 'opacity-60',
                         todayFlag && 'bg-primary/10',
                         // A sheen and a lit edge, not a fill: the date and money keep their colours.
                         sixthSeventhStreak && (sixthSeventhStreak.day >= 7 ? 'sheen-7' : 'sheen-6')
@@ -3973,7 +3975,7 @@ export default function CalendarPage() {
                   className="cursor-pointer rounded-md -m-1 p-1 transition-colors hover:bg-secondary/40"
                 >
                   <div className="flex items-center justify-between mb-0.5">
-                    <p className="text-[9px] font-body font-medium uppercase tracking-wider text-foreground/60">{format(monthStart, 'MMM')}</p>
+                    <p className="text-[9px] font-body font-medium uppercase tracking-wider text-foreground/75">{format(monthStart, 'MMM')}</p>
                     {monthPay > 0 && <span className={cn("text-[7px] text-mono font-semibold", moneyTone(monthShifts, paidJobIds, latePayIds))}>${monthPay >= 1000 ? `${(monthPay / 1000).toFixed(1)}k` : monthPay.toFixed(0)}</span>}
                   </div>
                   <div className="grid grid-cols-7 gap-px">
@@ -3989,7 +3991,7 @@ export default function CalendarPage() {
                         <div
                           key={ci}
                           onClick={(e) => { if (dayJobs.length > 0) { e.stopPropagation(); setSelectedDate(dateKey); } }}
-                          className={cn('h-3 flex items-center justify-center text-[6px] text-mono rounded-[2px] transition-colors select-none', dayJobs.length > 0 && 'cursor-pointer', hasPaid && 'bg-dot-paid/30 text-dot-paid font-semibold', !hasPaid && hasCompleted && 'bg-dot-pending/25 text-dot-pending', !hasPaid && !hasCompleted && hasUpcoming && 'bg-dot-upcoming/20 text-dot-upcoming', !dayJobs.length && 'text-muted-foreground/25', todayFlag && 'ring-1 ring-inset ring-primary/70', sixthSeventhDayDates[dateKey] && cn(premiumClass(sixthSeventhDayDates[dateKey]), 'font-black'))}
+                          className={cn('h-3 flex items-center justify-center text-[6px] text-mono rounded-[2px] transition-colors select-none', dayJobs.length > 0 && 'cursor-pointer', hasPaid && 'bg-dot-paid/30 text-dot-paid font-semibold', !hasPaid && hasCompleted && 'bg-dot-pending/25 text-dot-pending', !hasPaid && !hasCompleted && hasUpcoming && 'bg-dot-upcoming/20 text-dot-upcoming', !dayJobs.length && 'text-muted-foreground', todayFlag && 'ring-1 ring-inset ring-primary/70', sixthSeventhDayDates[dateKey] && cn(premiumClass(sixthSeventhDayDates[dateKey]), 'font-black'))}
                         >
                           {day}
                         </div>
@@ -4011,11 +4013,11 @@ export default function CalendarPage() {
             </div>
           </div>
           <div className="mt-2 flex items-center gap-3 px-1">
-            <span className="text-[8px] text-muted-foreground/40 font-body uppercase tracking-wider">Legend</span>
+            <span className="text-[8px] text-muted-foreground font-body uppercase tracking-wider">Legend</span>
             {[{ color: 'bg-dot-upcoming/20', label: 'Upcoming' }, { color: 'bg-dot-pending/25', label: 'Pending' }, { color: 'bg-dot-paid/30', label: 'Paid' }].map(({ color, label }) => (
               <div key={label} className="flex items-center gap-1">
                 <div className={cn('w-3 h-3 rounded-[2px]', color)} />
-                <span className="text-[8px] text-muted-foreground/50 font-body">{label}</span>
+                <span className="text-[8px] text-muted-foreground font-body">{label}</span>
               </div>
             ))}
           </div>

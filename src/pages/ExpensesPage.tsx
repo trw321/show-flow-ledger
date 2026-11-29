@@ -115,7 +115,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
             {listening ? <MicOff size={14} /> : <Mic size={14} />}
           </button>
         )}
-        <span className="text-[10px] text-mono text-muted-foreground/50 uppercase tracking-widest">
+        <span className="text-[10px] text-mono text-muted-foreground uppercase tracking-widest">
           {listening ? 'listening...' : 'quick add'}
         </span>
       </div>
@@ -124,7 +124,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
       <div className="flex flex-wrap items-end gap-x-1.5 gap-y-2 text-sm">
         <span className="text-muted-foreground">i spent</span>
         <div className="w-20">
-          <span className="text-[9px] text-muted-foreground/40 block">amount</span>
+          <span className="text-[9px] text-muted-foreground block">amount</span>
           <div className="flex items-center">
             <span className="text-muted-foreground text-sm mr-0.5">$</span>
             <input
@@ -140,7 +140,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
         </div>
         <span className="text-muted-foreground">on</span>
         <div className="flex-1 min-w-[120px]">
-          <span className="text-[9px] text-muted-foreground/40 block">what</span>
+          <span className="text-[9px] text-muted-foreground block">what</span>
           <input
             value={description}
             onChange={e => setDescription(e.target.value)}
@@ -150,7 +150,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
         </div>
         <span className="text-muted-foreground">·</span>
         <div className="w-36">
-          <span className="text-[9px] text-muted-foreground/40 block">category</span>
+          <span className="text-[9px] text-muted-foreground block">category</span>
           <select
             value={category}
             onChange={e => setCategory(e.target.value)}
@@ -161,7 +161,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
         </div>
         <span className="text-muted-foreground">on</span>
         <div className="w-32">
-          <span className="text-[9px] text-muted-foreground/40 block">date</span>
+          <span className="text-[9px] text-muted-foreground block">date</span>
           <input
             type="date"
             value={date}
@@ -316,7 +316,7 @@ export default function ExpensesPage() {
         <div className="neon-well p-8 text-center">
           <Receipt size={28} className="text-muted-foreground/30 mx-auto mb-3" />
           <p className="text-sm text-muted-foreground">No expenses yet</p>
-          <p className="text-xs text-muted-foreground/60 mt-1">Tap Add expense to scan a receipt or type one in.</p>
+          <p className="text-xs text-muted-foreground mt-1">Tap Add expense to scan a receipt or type one in.</p>
         </div>
       ) : grouped.length === 0 ? (
         <p className="text-center text-muted-foreground py-8 text-sm">Nothing in that range.</p>

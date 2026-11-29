@@ -300,7 +300,7 @@ export default function InvoicesPage() {
           <div className="neon-well p-8 text-center">
             <FileText size={28} className="text-muted-foreground/30 mx-auto mb-3" />
             <p className="text-sm text-muted-foreground">No invoices yet</p>
-            <p className="text-xs text-muted-foreground/60 mt-1">Tap New invoice, pick the client, and tick the shifts to bill.</p>
+            <p className="text-xs text-muted-foreground mt-1">Tap New invoice, pick the client, and tick the shifts to bill.</p>
           </div>
         ) : (
           <div className="space-y-2">

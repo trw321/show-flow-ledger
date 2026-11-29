@@ -159,7 +159,7 @@ export default function PayOutsPage() {
         <div className="neon-well p-8 text-center">
           <Wallet size={28} className="text-muted-foreground/30 mx-auto mb-3" />
           <p className="text-sm text-muted-foreground">No payments recorded yet</p>
-          <p className="text-xs text-muted-foreground/60 mt-1">Tap Record a payment to log what you paid someone.</p>
+          <p className="text-xs text-muted-foreground mt-1">Tap Record a payment to log what you paid someone.</p>
         </div>
       ) : (
         <div className="space-y-6">
@@ -191,16 +191,16 @@ export default function PayOutsPage() {
                           </p>
                           {p.jobRef && <p className="text-xs text-muted-foreground">· {p.jobRef}</p>}
                           {p.periodStart && p.periodEnd && (
-                            <p className="text-xs text-muted-foreground/50 text-mono">
+                            <p className="text-xs text-muted-foreground text-mono">
                               {format(parseISO(p.periodStart + 'T12:00:00'), 'MMM d')}–{format(parseISO(p.periodEnd + 'T12:00:00'), 'MMM d')}
                             </p>
                           )}
                         </div>
-                        {p.notes && <p className="text-xs text-muted-foreground/50 mt-0.5">{p.notes}</p>}
+                        {p.notes && <p className="text-xs text-muted-foreground mt-0.5">{p.notes}</p>}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="text-sm font-bold text-mono text-success">${p.amount.toLocaleString()}</span>
-                        <button onClick={() => remove(p.id)} className="text-muted-foreground/30 hover:text-destructive transition-colors">
+                        <button onClick={() => remove(p.id)} className="text-muted-foreground hover:text-destructive transition-colors">
                           <X size={14} />
                         </button>
                       </div>

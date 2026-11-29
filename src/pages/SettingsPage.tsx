@@ -116,7 +116,7 @@ function AccountSection() {
               {sync.pending} change{sync.pending === 1 ? '' : 's'} waiting to go up.
             </p>
           )}
-          <p className="text-[10px] text-muted-foreground/70">
+          <p className="text-[10px] text-muted-foreground">
             Changes sync by themselves to every device signed in to this account — your phone and
             your computer both.
           </p>
@@ -262,7 +262,7 @@ export default function SettingsPage() {
           })}
         </div>
         {prefs.workerType === 'custom' && (
-          <div className="mt-2 flex items-center gap-2 text-[10px] text-mono text-muted-foreground/50">
+          <div className="mt-2 flex items-center gap-2 text-[10px] text-mono text-muted-foreground">
             <SlidersHorizontal size={10} />
             <span>Custom — you've manually adjusted sections below</span>
           </div>
@@ -355,17 +355,17 @@ export default function SettingsPage() {
           <div>
             <p className="font-semibold text-foreground mb-1">W2 Employee</p>
             <p className="text-success">Income only</p>
-            <p className="text-muted-foreground/50 mt-1">No expenses — employer handles taxes and payroll.</p>
+            <p className="text-muted-foreground mt-1">No expenses — employer handles taxes and payroll.</p>
           </div>
           <div>
             <p className="font-semibold text-foreground mb-1">1099 Contractor</p>
             <p className="text-success">Expenses, income, invoices</p>
-            <p className="text-muted-foreground/50 mt-1">Full financials — deductions and invoicing.</p>
+            <p className="text-muted-foreground mt-1">Full financials — deductions and invoicing.</p>
           </div>
           <div>
             <p className="font-semibold text-foreground mb-1">Boss</p>
             <p className="text-success">+ Crew, Pay Outs</p>
-            <p className="text-muted-foreground/50 mt-1">Owner/operator — your crew's schedules, and what you pay them.</p>
+            <p className="text-muted-foreground mt-1">Owner/operator — your crew's schedules, and what you pay them.</p>
           </div>
         </div>
       </section>
@@ -535,7 +535,7 @@ export default function SettingsPage() {
 
       {/* Danger zone */}
       <section className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 space-y-3">
-        <p className="text-[9px] text-mono font-bold tracking-widest text-destructive/60 uppercase">
+        <p className="text-[9px] text-mono font-bold tracking-widest text-destructive uppercase">
           Danger Zone
         </p>
         <div className="flex items-center justify-between">

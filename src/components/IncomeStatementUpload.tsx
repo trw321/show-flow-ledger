@@ -465,7 +465,7 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
         <span className={`text-sm font-medium ${dragging ? 'text-primary' : 'text-muted-foreground'}`}>
           {dragging ? 'drop to scan' : 'load screenshot'}
         </span>
-        <span className="text-xs text-muted-foreground/50">
+        <span className="text-xs text-muted-foreground">
           {dragging ? '' : 'check, pay stub, invoice or bank statement · photo or PDF · drag & drop or click'}
         </span>
       </button>
