@@ -48,12 +48,13 @@ import { alreadyRecorded } from '@/lib/paymentRepeats';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { calculateDayPay, dayInARow, dayMultiplierFor, dayPremiumLabel, compositeWeekendMultiplier, calculateWeeklyOvertimeBonus, calculateNightHours, resolveConfirmedNightHours, effectiveHoursWorked, netHoursWorked, isOverdueUpcoming, jobGross, jobPayBreakdown, jobHoursBreakdown, nightLeftAtEnd, nightWindowEnd, compareCalls, dayHoliday, dayCallsOf, orderCalls, parseTimeToMinutes } from '@/lib/payCalc';
 import { resolveEmployer } from '@/lib/employerMatch';
-import { billedHours, billingStepHours, breakTheHourLabel, isLocal16Shift } from '@/lib/local16';
+import { billedHours } from '@/lib/local16';
 import { holidayNames, holidayTermsFor } from '@/lib/holidayTerms';
 import { learnHoliday, readStubHoliday } from '@/lib/holidayLearning';
 import { isBgcaShift } from '@/lib/bgca';
 import { callHolidayHours } from '@/lib/holidays';
-import { callMinimum, isEarlyCall, premiumEndWords, premiumStartHours, premiumWindow, shiftPremiums, splitSideMinimum } from '@/lib/premiums';
+import { callMinimum, isEarlyCall, premiumEndWords, premiumStartHours, premiumWindow, roundingLabel, shiftPremiums, splitSideMinimum, stepFor } from '@/lib/premiums';
+import RoundingRule from '@/components/RoundingRule';
 import CallPremiums from '@/components/CallPremiums';
 import { useSwipe } from '@/lib/useSwipe';
 import { cn } from '@/lib/utils';
@@ -390,7 +391,7 @@ function PremiumHoursBanner({ job, allJobs, employer, payer, onTap, onTapLabel, 
   const [burst, setBurst] = useState(0);
   useEffect(() => { if (isNight) setBurst(b => b + 1); }, [isNight]);
   if (!early && night <= 0) return null;
-  const premium = early ? (window.endHour === null ? 0 : premiumStartHours(job, window.endHour, billingStepHours(job, employer))) : night;
+  const premium = early ? (window.endHour === null ? 0 : premiumStartHours(job, window.endHour, stepFor(job, employer, payer))) : night;
   const multiplier = employer?.nightPremiumMultiplier ?? 2;
   const title = early ? `🌅 EARLY CALL · ${job.startTime}` : `🌙 NIGHT HOURS · past midnight`;
   // Until the contract says how long premium runs, the least is counted: say so, and ask.
@@ -442,7 +443,7 @@ function PremiumHoursBanner({ job, allJobs, employer, payer, onTap, onTapLabel, 
  */
 function HolidayBanner({ job, employer, payer, compact }: { job: Job; employer?: Employer; payer?: PayerProfile; compact?: boolean }) {
   const terms = holidayTermsFor(job, employer, payer);
-  const step = billingStepHours(job, employer);
+  const step = stepFor(job, employer, payer);
   // Logged: exactly what the pay counts. Not yet: the call's clock times.
   const found: { hours: number; name?: string } = !terms ? { hours: 0 }
     : effectiveHoursWorked(job) > 0
@@ -1252,7 +1253,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   const previewRates = ratesForShift(job, employer, prefs.payer);
   // How the time is counted (the hour, or the half hour at the Civic
   // Auditorium), and its hours on a holiday, as jobPayBreakdown counts them.
-  const previewStep = billingStepHours(job, employer);
+  const previewStep = stepFor(job, employer, prefs.payer);
   const previewHolidayTerms = holidayTermsFor(job, employer, prefs.payer);
   const previewHoliday = previewHolidayTerms
     ? callHolidayHours({ date: job.date, startTime, endTime }, billedHours(paidHours, previewStep), previewHolidayTerms.holidayOn)
@@ -2368,19 +2369,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
               <ChevronDown size={14} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
             </summary>
             <div className="space-y-1.5 px-2.5 pb-2.5">
-            {(() => {
-              const rule = breakTheHourLabel(job, employer);
-              return rule && (
-                <p className="rounded-md border border-primary/40 bg-primary/10 px-2.5 py-2 text-[11px] leading-tight">
-                  <span className="font-medium">{rule}</span>
-                  <span className="block text-[10px] text-muted-foreground mt-0.5">
-                    {billingStepHours(job, employer) === 0.5
-                      ? 'Any part of a half hour is paid as a whole half hour on this shift: the Civic Auditorium contract does, not the whole hour.'
-                      : `Any part of an hour is paid as a whole hour on this shift${isLocal16Shift(job) ? ': every Local 16 call does' : ''}.`}
-                  </span>
-                </p>
-              );
-            })()}
+            <RoundingRule job={job} employer={employer} />
             <CallPremiums job={{ ...job, startTime, endTime }} allJobs={data.jobs} employer={employer} />
             </div>
           </details>
@@ -4214,7 +4203,7 @@ export default function CalendarPage() {
                       </div>
                       {job.venue && <p className="text-xs opacity-60">{job.venue}</p>}
                       {(() => {
-                        const rule = breakTheHourLabel(job, resolveEmployer(job.client, data.employers));
+                        const rule = roundingLabel(job, resolveEmployer(job.client, data.employers), prefs.payer);
                         return rule && <p><span className="inline-block border border-current px-1.5 py-0.5 text-[10px] font-bold text-mono uppercase tracking-wider">{rule}</span></p>;
                       })()}
                       {split ? (

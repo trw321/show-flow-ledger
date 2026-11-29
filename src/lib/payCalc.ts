@@ -6,7 +6,7 @@ import { resolveEmployer } from './employerMatch';
 import { contractFor } from './contracts';
 import { localToday } from './today';
 import { billedHours, billingStepHours, isLocal16Shift } from './local16';
-import { callMinimum, callSpan, premiumWindow, shiftPremiums, splitSideMinimum, type StartPremium } from './premiums';
+import { callMinimum, callSpan, premiumWindow, shiftPremiums, splitSideMinimum, stepFor, type StartPremium } from './premiums';
 import { sameShow } from './projectGrouping';
 import { holidayTermsFor } from './holidayTerms';
 import { callHolidayHours } from './holidays';
@@ -675,7 +675,7 @@ function priceSides(
   // Each side of a split is its own call, so each breaks the hour on its own:
   // 11:30 PM to 12:15 AM is an hour on that side, whatever the other side was.
   // (Or the half hour, at the Civic Auditorium: see billingStepHours.)
-  const step = opts.asWorked ? 0 : billingStepHours(job, employer);
+  const step = opts.asWorked ? 0 : stepFor(job, employer, payer);
   const split = isSplitDay ? splitDayHours(dayShifts, step, shape.open) : null;
   const dayHours = split ? split.clocked : hours;
   // Dues follow the local, tax follows you, and only what is left is the
@@ -1209,7 +1209,7 @@ export function calculateExpectedPay(
     otMultiplier: employer?.overtimeMultiplier ?? 1.5,
     dtMultiplier: employer?.doubletimeMultiplier ?? 2.0,
     nightMultiplier: employer?.nightPremiumMultiplier ?? 2.0,
-    billingStepHours: billingStepHours(referenceJob, employer),
+    billingStepHours: stepFor(referenceJob, employer, payer),
     unionDuesPercent: employer?.unionDuesPercent,
     // A 1099 employer withholds nothing, so nothing comes off what it sends;
     // neither does one whose W-4 says exempt.

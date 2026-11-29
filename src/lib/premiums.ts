@@ -1,7 +1,7 @@
 import type { Employer, Job } from './store';
 import type { ContractRule, PayerProfile } from './payerProfile';
 import { shiftContract } from './contracts';
-import { billedHours, billingStepHours, isLocal16Shift } from './local16';
+import { billedHours, billingStepHours, isLocal16Shift, breakTheHourLabel } from './local16';
 import { nameSimilarity, AUTO_MATCH_THRESHOLD } from './employerMatch';
 import { clockMinutes, endAfterStart } from './clock';
 import { roundHours } from './hoursFormat';
@@ -62,6 +62,22 @@ export function withContractRule(payer: PayerProfile, name: string, change: Part
     ? rules.map(r => (r === found ? { ...r, ...change } : r))
     : [...rules, { name: name.trim(), ...change }];
   return { ...payer, contractRules: next };
+}
+
+/**
+ * How a shift counts its part hours: what you set for its contract, else
+ * the usual (see billingStepHours).
+ */
+export function stepFor(job: Pick<Job, 'local' | 'jobNumber' | 'contract' | 'notes' | 'client' | 'venue'>, employer?: Employer, payer?: PayerProfile): number {
+  return (payer ? contractRuleFor(job, employer, payer)?.billingStepHours : undefined) ?? billingStepHours(job, employer);
+}
+
+/** What to show on a shift about its part hours, or null when they're paid to the minute as usual. */
+export function roundingLabel(job: Pick<Job, 'local' | 'jobNumber' | 'contract' | 'notes' | 'client' | 'venue'>, employer?: Employer, payer?: PayerProfile): string | null {
+  const set = payer ? contractRuleFor(job, employer, payer)?.billingStepHours : undefined;
+  if (set == null) return breakTheHourLabel(job, employer);
+  const under = shiftContract(job) ?? employer?.name ?? job.client ?? '';
+  return `${under} · ${set === 1 ? 'breaks the hour' : set === 0.5 ? 'breaks the half hour' : 'paid to the minute'}`;
 }
 
 /** Union work: a Local 16 dispatch, a local named on the shift or its employer, or a contract named. */
@@ -245,7 +261,7 @@ export function shiftPremiums(job: Job, allJobs: Job[], employer?: Employer, pay
   // A call that starts after midnight is premium hours, as the contract says,
   // or the least of them until it has.
   const window = premiumWindow(job, employer, payer);
-  const early = window.endHour === null ? 0 : premiumStartHours(job, window.endHour, billingStepHours(job, employer));
+  const early = window.endHour === null ? 0 : premiumStartHours(job, window.endHour, stepFor(job, employer, payer));
   if (early > 0) {
     out.push({
       hours: early,

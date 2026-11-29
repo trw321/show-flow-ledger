@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { jobHoursBreakdown, jobPayBreakdown } from './payCalc';
 import { EMPTY_PROFILE, type PayerProfile } from './payerProfile';
-import { callMinimum, earlyCallHours, forcedCallFor, headCallIn, isEarlyCall, shiftPremiums, withContractRule, type StartPremium } from './premiums';
+import { callMinimum, earlyCallHours, forcedCallFor, headCallIn, isEarlyCall, roundingLabel, shiftPremiums, stepFor, withContractRule, type StartPremium } from './premiums';
 import type { Employer, Job } from './store';
 
 const shift = (id: string, over: Partial<Job> = {}): Job => ({
@@ -315,5 +315,30 @@ describe('early-call premium hours break the hour', () => {
   it('never runs past the end of a short call', () => {
     const short = call({ startTime: '6:30 AM', endTime: '7:00 AM', hoursWorked: 0.5 });
     expect(earlyCallHours(short, 'until8', true)).toBe(1);
+  });
+});
+
+describe("a contract's part hours, set by you", () => {
+  // Local 16 breaks the hour unless its contract is set otherwise.
+  const call = shift('s', { contract: 'STANFORD 2026-2028', startTime: '6:30 PM', endTime: '1:00 AM', hoursWorked: 6.5, local: '16' });
+  const set = (step: 0 | 0.5 | 1) => withContractRule(EMPTY_PROFILE, 'STANFORD 2026-2028', { billingStepHours: step });
+
+  it('is the whole hour until set', () => {
+    expect(stepFor(call)).toBe(1);
+    expect(roundingLabel(call)).toBe('Local 16 · breaks the hour');
+  });
+
+  it('pays to the minute when set so: 6:30 PM to 1 AM is 6.5h, one of them after midnight', () => {
+    expect(stepFor(call, undefined, set(0))).toBe(0);
+    // 5.5h straight to midnight, 1h premium at 2×.
+    expect(gross(call, [call], set(0))).toBeCloseTo(5.5 * 50 + 1 * 100);
+    // Breaking the hour: the half hour more lands after midnight.
+    expect(gross(call)).toBeCloseTo(5.5 * 50 + 1.5 * 100);
+    expect(roundingLabel(call, undefined, set(0))).toBe('STANFORD 2026-2028 · paid to the minute');
+  });
+
+  it('only for that contract', () => {
+    const other = { ...call, id: 'o', contract: '2023-2028 BASIC ENTERTAINMENT' };
+    expect(stepFor(other, undefined, set(0))).toBe(1);
   });
 });

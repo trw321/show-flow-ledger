@@ -52,6 +52,13 @@ export interface ContractRule {
   /** Minimum call on each side of a split day. Unset: 4 hours a side on union work. */
   splitMinimumHours?: number;
   /**
+   * How the contract counts part hours, set by you: 1 breaks the hour, 0.5
+   * the half hour, 0 pays to the minute. Unset: the usual (every Local 16
+   * call breaks the hour, the Civic Auditorium the half hour, other work as
+   * its employer is set).
+   */
+  billingStepHours?: 0 | 0.5 | 1;
+  /**
    * Holidays this contract pays extra on, beyond any it comes with (the
    * Civic Auditorium comes with Thanksgiving). Learned from a pay stub that
    * paid holiday pay on one, or set by hand.

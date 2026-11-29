@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { explainPay } from './payExplain';
+import { jobPayBreakdown } from './payCalc';
+import { EMPTY_PROFILE } from './payerProfile';
 import type { Employer, Job } from './store';
 
 const shift = (extra: Partial<Job> = {}): Job => ({
@@ -145,3 +147,45 @@ describe('a gross typed by hand', () => {
     expect(typed(-20, 374).lines[0].actual).toBeUndefined();
   });
 });
+
+describe('breaking the hour, looked at first when the estimate is close', () => {
+  const round = (n: number) => Math.round(n * 100) / 100;
+  // Breaks the hour: 7.5h worked is paid as 8.
+  const breaks = odeum({ unionDuesPercent: 5, estimatedTaxPercent: 10, vacationPercent: 8, roundUpToWholeHours: true });
+  const job = shift({ hoursWorked: 7.5, startTime: '9:00 AM', endTime: '4:30 PM' });
+  const check = (received: number, employer = breaks, j = job) => explainPay({ received, jobs: [j], allJobs: [j], employers: [employer] });
+  const toTheMinute = jobPayBreakdown(job, [job], [breaks], EMPTY_PROFILE, { asWorked: true }).net;
+
+  it("says the contract likely doesn't break the hour when paying to the minute matches", () => {
+    const e = check(toTheMinute);
+    expect(e.reasons[0].short).toBe('breaking the hour');
+    expect(e.reasons[0].text).toMatch(/0.5h rounded up.*likely doesn't break the hour/);
+    expect(e.headline).toMatch(/breaking the hour/);
+  });
+
+  it("lists it first to check when the estimate is close but it doesn't match", () => {
+    const est = jobPayBreakdown(job, [job], [breaks], EMPTY_PROFILE).net;
+    const e = check(round(est - 8));
+    expect(e.reasons[0].short).toBe('breaking the hour');
+    expect(e.reasons[0].text).toMatch(/^Check this first/);
+  });
+
+  it('says nothing of it when the estimate is right', () => {
+    const est = jobPayBreakdown(job, [job], [breaks], EMPTY_PROFILE).net;
+    expect(check(est).reasons.some(r => r.short === 'breaking the hour')).toBe(false);
+  });
+
+  it('says nothing of it when nothing was rounded', () => {
+    const whole = shift({ hoursWorked: 8, startTime: '9:00 AM', endTime: '5:00 PM' });
+    expect(check(300, breaks, whole).reasons.some(r => r.short === 'breaking the hour')).toBe(false);
+  });
+
+  it('says nothing of it when the contract pays to the minute already', () => {
+    expect(check(300, terms).reasons.some(r => r.short === 'breaking the hour')).toBe(false);
+  });
+
+  it("says nothing of it when it's far off: that's something else", () => {
+    expect(check(150).reasons.some(r => r.short === 'breaking the hour')).toBe(false);
+  });
+});
+

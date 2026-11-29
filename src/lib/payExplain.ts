@@ -1,7 +1,8 @@
 import type { Employer, Job } from './store';
 import { resolveEmployer } from './employerMatch';
-import { billedHours, billingStepHours } from './local16';
-import { jobPayBreakdown, netHoursWorked } from './payCalc';
+import { billedHours } from './local16';
+import { stepFor } from './premiums';
+import { jobHoursBreakdown, jobPayBreakdown, netHoursWorked } from './payCalc';
 import { EMPTY_PROFILE, type PayerProfile } from './payerProfile';
 import type { RowStatus } from './stubComparison';
 import type { StubParsed } from './stubMatching';
@@ -51,10 +52,31 @@ function statusOf(delta: number, estimated: number): RowStatus {
   return off <= Math.max(5, estimated * 0.02) ? 'close' : 'off';
 }
 
+/**
+ * The same shifts paid to the minute, when the estimate rounded part hours
+ * up: how many hours that rounding added, and the gross and take-home
+ * without it. Null when nothing was rounded, or a minimum call was paid
+ * (to the minute drops that too, so it wouldn't answer the same question).
+ */
+function toTheMinute(jobs: Job[], allJobs: Job[], employers: Employer[], payer: PayerProfile): { rounded: number; gross: number; net: number } | null {
+  const hours = jobs.map(j => jobHoursBreakdown(j, allJobs, employers, payer));
+  if (hours.some(h => h.minimum > 0.005)) return null;
+  const rounded = jobs.reduce((sum, j, n) => {
+    const h = hours[n];
+    return sum + Math.max(0, h.straight + h.overtime + h.double + h.night - netHoursWorked(j));
+  }, 0);
+  if (rounded < 0.01) return null;
+  const exact = jobs.reduce((sum, j) => {
+    const b = jobPayBreakdown(j, allJobs, employers, payer, { asWorked: true });
+    return { gross: sum.gross + b.gross, net: sum.net + b.net };
+  }, { gross: 0, net: 0 });
+  return { rounded: round2(rounded), gross: round2(exact.gross), net: round2(exact.net) };
+}
+
 /** Hours a shift is paid for: broken hours (or half hours) rounded up, and never under the minimum call. */
-function paidHours(job: Job, employers: Employer[]): number {
+function paidHours(job: Job, employers: Employer[], payer?: PayerProfile): number {
   const worked = netHoursWorked(job);
-  const rounded = billedHours(worked, billingStepHours(job, resolveEmployer(job.client, employers)));
+  const rounded = billedHours(worked, stepFor(job, resolveEmployer(job.client, employers), payer));
   return Math.max(rounded, job.minimumHours ?? 0);
 }
 
@@ -77,7 +99,7 @@ export function explainPay({ stub, received, typedGross, netWorkedOut, jobs, all
     const b = jobPayBreakdown(j, allJobs, employers, payer);
     return { gross: sum.gross + b.gross, net: sum.net + b.net, dues: sum.dues + b.dues, tax: sum.tax + b.tax, vacation: sum.vacation + b.vacation };
   }, { gross: 0, net: 0, dues: 0, tax: 0, vacation: 0 });
-  const estHours = round2(jobs.reduce((sum, j) => sum + paidHours(j, employers), 0));
+  const estHours = round2(jobs.reduce((sum, j) => sum + paidHours(j, employers, payer), 0));
   const rates = [...new Set(jobs.map(j => j.hourlyRate ?? 0).filter(r => r > 0))];
   const estRate = rates.length === 1 ? rates[0] : undefined;
 
@@ -171,6 +193,38 @@ export function explainPay({ stub, received, typedGross, netWorkedOut, jobs, all
   }
 
   reasons.sort((a, b) => Math.abs(b.effect ?? 0) - Math.abs(a.effect ?? 0));
+
+  // Breaking the hour first (the owner, 2026-11-29): when the estimate is
+  // close, the part hours rounded up are the likeliest gap, and whether a
+  // contract breaks the hour is often what isn't known. So: paid to the
+  // minute instead, what would these shifts come to?
+  if (status !== 'match') {
+    const hour = toTheMinute(jobs, allJobs, employers, payer);
+    if (hour) {
+      // The gross says it plainly when the stub has one; otherwise the take-home.
+      const byGross = stubGross != null && stubGross > 0;
+      const actual = byGross ? (grossHasVacation ? stubGross - (stub?.vacationAmount ?? 0) : stubGross) : actualNet;
+      const estimated = byGross ? est.gross : est.net;
+      const exact = byGross ? hour.gross : hour.net;
+      const which = byGross ? 'gross' : 'take-home';
+      const gapExact = Math.abs(actual - exact);
+      if (gapExact <= Math.max(1, exact * 0.005) && gapExact < Math.abs(actual - estimated)) {
+        // That explains the gap: nothing is left unexplained.
+        const left = reasons.findIndex(r => r.short === 'something not on the stub');
+        if (left >= 0) reasons.splice(left, 1);
+        reasons.unshift({
+          short: 'breaking the hour',
+          text: `Paid to the minute instead of rounding each part hour up (${roundHours(hour.rounded)}h rounded up in all), These shifts come to ${money(exact)} ${which}: what came in. This contract likely doesn't break the hour: set it in the shift's Pay rules.`,
+          effect: round2(hour.net - est.net),
+        });
+      } else if (Math.abs(netDelta) <= est.net * 0.1) {
+        reasons.unshift({
+          short: 'breaking the hour',
+          text: `Check this first: the estimate rounds each call's part hour up to a whole hour (${roundHours(hour.rounded)}h in all). Paid to the minute instead, it would be ${money(exact)} ${which}.`,
+        });
+      }
+    }
+  }
   const share = `${round2((Math.abs(netDelta) / est.net) * 100)}%`;
   const direction = netDelta > 0 ? 'over' : 'under';
   const biggest = reasons.find(r => (r.effect ?? 0) !== 0);

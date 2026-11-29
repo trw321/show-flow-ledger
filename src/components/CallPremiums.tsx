@@ -9,6 +9,7 @@ import {
 import type { Employer, Job } from '@/lib/store';
 import { showDay as day } from '@/lib/today';
 import { cn } from '@/lib/utils';
+import { sameShow } from '@/lib/projectGrouping';
 
 const EARLY_CHOICES: { value: NonNullable<ContractRule['earlyCall']>; label: string }[] = [
   { value: 'until7', label: 'Until 7 AM' },
@@ -40,8 +41,8 @@ export default function CallPremiums({ job, allJobs, employer }: { job: Job; all
   const forcedOn = rule?.forcedCall ?? isUnionShift(job, employer);
   const rest = rule?.restHours ?? FORCED_CALL_REST_HOURS;
   const forced = forcedCallFor(job, allJobs, rest);
-  // A split: another call the same day for the same employer.
-  const split = allJobs.some(o => o.id !== job.id && o.date === job.date && o.client === job.client && !o.pto && o.status !== 'cancelled');
+  // A split: another call of the same show the same day (another job is its own day).
+  const split = allJobs.some(o => o.id !== job.id && o.date === job.date && sameShow(o, job) && !o.pto && o.status !== 'cancelled');
   // A head call, by what the offer says: 8 hours unless the shift says otherwise.
   const head = !split && isUnionShift(job, employer) ? headCallIn(job) : undefined;
   if (!early && !nightCall && !forced && !split && !head) return null;
