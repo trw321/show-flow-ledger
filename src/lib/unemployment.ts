@@ -221,6 +221,8 @@ export interface ClaimUnsplit {
  */
 export interface StubUse {
   stub: ClaimStub;
+  /** The employer it is under on the claim: the calendar's name for it when one matches. */
+  employer: string;
   status: 'counted' | 'calendar' | 'duplicate' | 'overlap';
   /** The stub it repeats or overlaps. */
   matchedWith?: ClaimStub;
@@ -758,7 +760,7 @@ export function claimSummary(
     if (workedAll.length > 0 && worked.length === 0) {
       const first = paidByStub.get(workedAll[0].job.id)!;
       if (!otherCheck(first, stub) || stub.useEstimate) {
-        stubUses.push({ stub, status: 'overlap', matchedWith: first, used: false, shifts: 0, estimate: 0 });
+        stubUses.push({ stub, employer: name, status: 'overlap', matchedWith: first, used: false, shifts: 0, estimate: 0 });
         continue;
       }
       // Another paycheck for the same shifts, paid another day: its pay is
@@ -771,7 +773,7 @@ export function claimSummary(
         e.hours += v.hours;
       }
       byEmployer.set(id, e);
-      stubUses.push({ stub, status: 'calendar', used: false, shifts: workedAll.length, estimate: 0, usesPay: true, placedBy: by });
+      stubUses.push({ stub, employer: name, status: 'calendar', used: false, shifts: workedAll.length, estimate: 0, usesPay: true, placedBy: by });
       continue;
     }
     if (worked.length > 0) {
@@ -794,7 +796,7 @@ export function claimSummary(
       const check = { gross: cents(grossOff), ...(hoursOff !== undefined ? { hours: roundHours(hoursOff) } : {}), farOff };
 
       if (!usesPay) {
-        stubUses.push({ stub, status: 'calendar', used: false, shifts: worked.length, estimate: cents(estimate), covered, check });
+        stubUses.push({ stub, employer: name, status: 'calendar', used: false, shifts: worked.length, estimate: cents(estimate), covered, check });
         // Not counted, but shown under its employer: what the stub says for
         // each week, by the week's share of its shifts, beside the estimate.
         const perWeek = new Map<string, { gross: number; hours: number; n: number }>();
@@ -848,7 +850,7 @@ export function claimSummary(
         e.hours += v.hours;
       }
       byEmployer.set(id, e);
-      stubUses.push({ stub, status: 'calendar', used: false, shifts: worked.length, estimate: cents(estimate), covered, usesPay: true, check, placedBy: by });
+      stubUses.push({ stub, employer: name, status: 'calendar', used: false, shifts: worked.length, estimate: cents(estimate), covered, usesPay: true, check, placedBy: by });
       continue;
     }
     // Already counted: the same pay period again, or some of its days.
@@ -856,7 +858,7 @@ export function claimSummary(
     const same = before.find(o => o.start === stub.start && o.end === stub.end && !otherCheck(o, stub));
     const overlapping = same ?? before.find(o => o.start <= stub.end && stub.start <= o.end && !otherCheck(o, stub));
     if (overlapping) {
-      stubUses.push({ stub, status: same ? 'duplicate' : 'overlap', matchedWith: overlapping, used: false, shifts: 0, estimate: 0 });
+      stubUses.push({ stub, employer: name, status: same ? 'duplicate' : 'overlap', matchedWith: overlapping, used: false, shifts: 0, estimate: 0 });
       continue;
     }
     countedStubs.set(id, [...before, stub]);
@@ -865,7 +867,7 @@ export function claimSummary(
     const first = stub.start < from ? from : stub.start;
     const last = stub.end > through ? through : stub.end;
     if (stub.noWeeks) {
-      stubUses.push({ stub, status: 'counted', used: true, shifts: 0, estimate: 0 });
+      stubUses.push({ stub, employer: name, status: 'counted', used: true, shifts: 0, estimate: 0 });
       // Not averaged: the part of it inside the dates, under its employer and in no week.
       const share = (differenceInCalendarDays(parseISO(last), parseISO(first)) + 1) / total;
       const piece = { stubId: stub.id, employer: name, start: first, end: last, hours: stub.hours * share, gross: stub.gross * share };
@@ -880,7 +882,7 @@ export function claimSummary(
       continue;
     }
     const { out, by } = placeStub(stub);
-    stubUses.push({ stub, status: 'counted', used: true, shifts: 0, estimate: 0, placedBy: by });
+    stubUses.push({ stub, employer: name, status: 'counted', used: true, shifts: 0, estimate: 0, placedBy: by });
     let inHours = 0;
     let inGross = 0;
     for (const [ending, v] of out) {
@@ -989,6 +991,28 @@ export function sortEmployers(list: ClaimEmployer[], sort: ClaimSort): ClaimEmpl
 }
 
 /** Money as a claim form takes it: "$1,234.50". */
+/**
+ * What to say when stubs were just added: which employer each went under,
+ * and any that fall outside the claim's dates, so aren't under one yet.
+ */
+export function stubsAddedText(added: ClaimStub[], uses: StubUse[]): string {
+  if (added.length === 0) return 'Nothing new to add';
+  const under = new Map<string, number>();
+  let outside = 0;
+  for (const s of added) {
+    const use = uses.find(u => u.stub.id === s.id);
+    if (!use) { outside++; continue; }
+    under.set(use.employer, (under.get(use.employer) ?? 0) + 1);
+  }
+  const stubs = (n: number) => `${n} pay stub${n === 1 ? '' : 's'}`;
+  const out = added.length === 1 ? (under.size ? `Pay stub added to ${[...under.keys()][0]}` : 'Pay stub added')
+    : under.size === 1 && outside === 0 ? `${stubs(added.length)} added to ${[...under.keys()][0]}`
+    : `${stubs(added.length)} added${under.size ? `: ${[...under].map(([name, n]) => `${n} to ${name}`).join(', ')}` : ''}`;
+  if (outside === 0) return out;
+  const them = outside === 1 ? (added.length === 1 ? 'It is' : '1 is') : `${outside} are`;
+  return `${out}. ${them} outside the claim's dates, so not under an employer here.`;
+}
+
 export const claimMoney = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** A day as a claim form shows it: "Sat, Oct 31, 2026". */
 export const claimDay = (day: string, withWeekday = true) => format(parseISO(day), withWeekday ? 'EEE, MMM d, yyyy' : 'MMM d, yyyy');

@@ -2,20 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
-import { CalendarPlus, Camera, Check, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarPlus, Camera, Check, ChevronDown, ChevronRight, FolderOpen, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import StubEditor from '@/components/StubEditor';
 import ClaimStubForm, { type StubDraft } from '@/components/ClaimStubForm';
 import { multiWeek, periodText } from '@/lib/stubPeriod';
 import { aiFetch } from '@/lib/aiSwitch';
 import { readFileAsDataUrl, resizeImageForStorage } from '@/lib/imageResize';
 import { isPdf, pdfPageImages } from '@/lib/pdfImage';
+import { canPickFolder, filesFromDrop, readableFiles } from '@/lib/pickedFiles';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { useAuth } from '@/lib/AuthContext';
 import { saveClaimStubPhoto } from '@/lib/claimStubPhoto';
 import { useData } from '@/lib/DataContext';
 import { localToday } from '@/lib/today';
 import {
-  claimDay, claimMoney, isClaimDay, OPEN_STUB_LIST_EVENT, readAmount, sameStub, stubDays, stubShifts, stubWeeks, weekEndingFor,
+  claimDay, claimMoney, isClaimDay, OPEN_STUB_LIST_EVENT, readAmount, sameStub, stubDays, stubShifts, stubsAddedText, stubWeeks, weekEndingFor,
   type ClaimStub, type StubUse, type StubWeek, type WeekEnd,
 } from '@/lib/unemployment';
 import { openShiftAndReturn } from '@/lib/returnSpot';
@@ -28,6 +29,10 @@ const CYAN = 'border-[hsl(188_95%_62%)] text-[hsl(188_95%_72%)]';
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 /** A PDF's pages read, at most: each is one read. */
 const MAX_PDF_PAGES = 10;
+/** The most pages read in one go, across every file: each page is one read. */
+const MAX_BATCH_PAGES = 60;
+/** Pages read at the same time: quicker than one by one, without crowding the reader. */
+const READ_AT_ONCE = 3;
 const STUB_LIST_OPEN_KEY = 'show-flow-claim-stubs-open';
 
 /** One paycheck the reader found in a photo, before you've confirmed it. */
@@ -151,7 +156,24 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   /** Which page of a PDF is being read, when it has more than one. */
   const [readingPage, setReadingPage] = useState<string | null>(null);
   /** What the found list was read from, to say so. */
-  const [readFrom, setReadFrom] = useState<'photo' | 'PDF'>('photo');
+  const [readFrom, setReadFrom] = useState('the photo');
+  /**
+   * Photos in a batch wait their turn to be painted over (anything private
+   * out) before everything is read together: the pages ready so far, the
+   * photos still to paint, and which one this is.
+   */
+  const [paintQueue, setPaintQueue] = useState<{ ready: string[]; photos: string[]; at: number; total: number } | null>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  const [folderOk] = useState(canPickFolder);
+  const [dropping, setDropping] = useState(false);
+  // Stubs just added: said once the claim has placed them, naming the employer each went under.
+  const [justAdded, setJustAdded] = useState<ClaimStub[] | null>(null);
+  useEffect(() => {
+    if (!justAdded) return;
+    if (!justAdded.every(a => stubs.some(s => s.id === a.id))) return;
+    setJustAdded(null);
+    toast.success(stubsAddedText(justAdded, uses), { duration: 6000 });
+  }, [justAdded, stubs, uses]);
   const [found, setFound] = useState<Found[] | null>(null);
   /** The pictures the found list was read from: the photo, or each PDF page. */
   const [foundImages, setFoundImages] = useState<string[]>([]);
@@ -221,17 +243,27 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     setEditing(null);
     setReading(true);
     try {
-      const raw: Record<string, unknown>[] = [];
-      // One page that can't be read doesn't lose the others.
+      // One page that can't be read doesn't lose the others. A few are read
+      // at once, and each keeps its place, so the list reads in page order.
       let failed: unknown = null;
-      for (const [n, image] of images.entries()) {
-        setReadingPage(images.length > 1 ? `page ${n + 1} of ${images.length}` : null);
-        try {
-          raw.push(...(await readOne(image)).map(r => ({ ...r, __image: n })));
-        } catch (err) {
-          failed = err;
+      const results: Record<string, unknown>[][] = images.map(() => []);
+      let next = 0;
+      let done = 0;
+      setReadingPage(images.length > 1 ? `0 of ${images.length} pages` : null);
+      const worker = async () => {
+        while (next < images.length) {
+          const n = next++;
+          try {
+            results[n] = (await readOne(images[n])).map(r => ({ ...r, __image: n }));
+          } catch (err) {
+            failed = err;
+          }
+          done++;
+          if (images.length > 1) setReadingPage(`${done} of ${images.length} pages`);
         }
-      }
+      };
+      await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, images.length) }, worker));
+      const raw = results.flat();
       if (raw.length === 0 && failed) throw failed;
       const list: Found[] = raw.map((r, i) => {
         const start = isClaimDay(r.payPeriodStart) ? r.payPeriodStart : undefined;
@@ -272,31 +304,89 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   // Painted over: read every paycheck in it, and list them to confirm.
   const readPhoto = (edited: string) => readImages([edited]);
 
-  const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (fileRef.current) fileRef.current.value = '';
-    if (!file) return;
-    // A PDF: every page read, one at a time. A PDF has nothing to paint
-    // out on the phone, so it goes straight to the reader, as on a shift.
-    setReadFrom(isPdf(file) ? 'PDF' : 'photo');
-    if (isPdf(file)) {
-      setReading(true);
-      setReadingPage('opening the PDF');
-      try {
-        const { pages, total } = await pdfPageImages(file, MAX_PDF_PAGES);
-        if (pages.length === 0) throw new Error('empty');
-        if (total > pages.length) toast.info(`Reading the first ${pages.length} of its ${total} pages`);
-        await readImages(pages);
-      } catch (err) {
-        console.error(err);
-        toast.error('Could not open that PDF. A screenshot of it works too.');
-        setReading(false);
-        setReadingPage(null);
-      }
+  /**
+   * Stubs in any number of files: PDFs, photos, or a whole folder. A PDF has
+   * nothing to paint out on the phone, so its pages go straight to the reader,
+   * as on a shift. Photos are painted over first, one at a time, and then
+   * everything is read together into one list to confirm.
+   */
+  const readFiles = async (picked: File[]) => {
+    if (reading || picked.length === 0) return;
+    const { files, skipped } = readableFiles(picked);
+    if (skipped > 0) toast.info(`Left out ${skipped} file${skipped === 1 ? '' : 's'} that ${skipped === 1 ? "isn't a PDF or a photo" : "aren't PDFs or photos"}`);
+    if (files.length === 0) { toast.error('A photo, screenshot or PDF of the stubs, please.'); return; }
+    // One photo: painted over, then read, as before.
+    if (files.length === 1 && !isPdf(files[0])) {
+      setReadFrom('the photo');
+      setPhoto(await readFileAsDataUrl(files[0]));
       return;
     }
-    if (!file.type.startsWith('image/')) { toast.error('A photo, screenshot or PDF of the stubs, please.'); return; }
-    setPhoto(await readFileAsDataUrl(file));
+    setReadFrom(files.length === 1 ? 'the PDF' : `${files.length} files`);
+    setFound(null);
+    setEditing(null);
+    setReading(true);
+    const ready: string[] = [];
+    const photos: string[] = [];
+    let unopened = 0;
+    let cut = false;
+    for (const [n, file] of files.entries()) {
+      const room = MAX_BATCH_PAGES - ready.length - photos.length;
+      if (room <= 0) { cut = true; break; }
+      setReadingPage(files.length > 1 ? `opening ${n + 1} of ${files.length}` : 'opening the PDF');
+      try {
+        if (isPdf(file)) {
+          const { pages, total } = await pdfPageImages(file, Math.min(MAX_PDF_PAGES, room));
+          if (pages.length === 0) throw new Error('empty');
+          if (total > pages.length) {
+            cut = true;
+            if (files.length === 1) toast.info(`Reading the first ${pages.length} of its ${total} pages`);
+          }
+          ready.push(...pages);
+        } else {
+          photos.push(await readFileAsDataUrl(file));
+        }
+      } catch (err) {
+        console.error(err);
+        unopened++;
+      }
+    }
+    setReading(false);
+    setReadingPage(null);
+    if (unopened > 0) toast.error(files.length === 1 ? 'Could not open that PDF. A screenshot of it works too.' : `Couldn't open ${unopened} of the files. A screenshot works too.`);
+    if (cut && files.length > 1) toast.info(`Reading the first ${MAX_BATCH_PAGES} pages. Add the rest after.`);
+    if (photos.length > 0) {
+      setPaintQueue({ ready, photos: photos.slice(1), at: 1, total: photos.length });
+      setPhoto(photos[0]);
+      return;
+    }
+    if (ready.length > 0) await readImages(ready);
+  };
+
+  /** A photo of the batch painted over (or skipped): on to the next, or read the lot. */
+  const nextInQueue = (edited: string | null) => {
+    if (!paintQueue) return;
+    const ready = edited ? [...paintQueue.ready, edited] : paintQueue.ready;
+    if (paintQueue.photos.length > 0) {
+      setPaintQueue({ ready, photos: paintQueue.photos.slice(1), at: paintQueue.at + 1, total: paintQueue.total });
+      setPhoto(paintQueue.photos[0]);
+      return;
+    }
+    setPaintQueue(null);
+    setPhoto(null);
+    if (ready.length > 0) void readImages(ready);
+  };
+
+  const pickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = [...(e.target.files ?? [])];
+    e.target.value = '';
+    void readFiles(picked);
+  };
+
+  /** Files or a folder dropped on the box, on a computer. */
+  const onDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setDropping(false);
+    void readFiles(await filesFromDrop(e.dataTransfer));
   };
 
   const confirmFound = async () => {
@@ -316,7 +406,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         toast.info('Sign in to keep the photos with your stubs');
       }
       let list = stubsNow.current;
-      let added = 0;
+      const added: ClaimStub[] = [];
       for (const f of kept) {
         if (!f.employer || !f.start || !f.end || sameStub(list, { employer: f.employer, start: f.start, end: f.end, paidOn: f.paidOn })) continue;
         const photo = f.image != null ? photos.get(f.image) : null;
@@ -326,12 +416,13 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
           ...(f.weeks ? { weeks: f.weeks } : {}), ...(f.paidOn ? { paidOn: f.paidOn } : {}),
           ...(photo ? { photo } : {}),
         }];
-        added++;
+        added.push(list[list.length - 1]);
       }
       setClaimStubs(list);
       setFound(null);
       setFoundImages([]);
-      toast.success(added ? `Added ${added} pay stub${added === 1 ? '' : 's'}` : 'Nothing new to add');
+      if (added.length) setJustAdded(added);
+      else toast.success('Nothing new to add');
     } finally {
       setSaving(false);
     }
@@ -359,7 +450,11 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   const keeping = found?.filter(f => f.keep).length ?? 0;
 
   return (
-    <section ref={sectionRef} className="neon-well space-y-2.5 p-3" data-testid="claim-stubs">
+    <section ref={sectionRef} data-testid="claim-stubs"
+      className={cn('neon-well space-y-2.5 p-3', dropping && 'outline outline-2 outline-dashed outline-[hsl(188_95%_62%)]')}
+      onDragOver={e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setDropping(true); } }}
+      onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false); }}
+      onDrop={e => void onDrop(e)}>
       <div className="flex items-center justify-between gap-2">
         {/* The list folds away under its heading; the count shows either way. */}
         <button type="button" onClick={() => setListOpen(o => !o)} disabled={listed.length === 0} aria-expanded={listOpen}
@@ -375,8 +470,14 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         <div className="flex shrink-0 gap-1.5">
           <button type="button" onClick={() => fileRef.current?.click()} data-testid="stub-photo" disabled={reading}
             className="pixel-button pick-off flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-mono">
-            {reading ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Camera size={13} aria-hidden />} Photo/PDF
+            {reading ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Camera size={13} aria-hidden />} Photos/PDFs
           </button>
+          {folderOk && (
+            <button type="button" onClick={() => folderRef.current?.click()} data-testid="stub-folder" disabled={reading}
+              title="Every PDF and photo in a folder" className="pixel-button pick-off flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-mono">
+              <FolderOpen size={13} aria-hidden /> Folder
+            </button>
+          )}
           {!editing && (
             <button type="button" onClick={startNew} data-testid="stub-add"
               className="pixel-button pick-off flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-mono">
@@ -384,18 +485,27 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
             </button>
           )}
         </div>
-        <input ref={fileRef} type="file" accept="image/*,application/pdf,.pdf" className="hidden" onChange={e => void pickPhoto(e)} data-testid="stub-file" />
+        <input ref={fileRef} type="file" multiple accept="image/*,application/pdf,.pdf" className="hidden" onChange={pickPhoto} data-testid="stub-file" />
+        <input ref={folderRef} type="file" multiple className="hidden" onChange={pickPhoto} data-testid="stub-folder-input"
+          {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} />
       </div>
 
       {/* Paint out anything private before it's read. */}
-      {photo && <StubEditor source={photo} onCancel={() => setPhoto(null)} onDone={edited => void readPhoto(edited)} />}
+      {photo && paintQueue && (
+        <p className="text-[11px] text-mono text-muted-foreground" data-testid="stub-paint-count">
+          Photo {paintQueue.at} of {paintQueue.total}. Paint out anything private, then tap Use. Cancel skips it.
+        </p>
+      )}
+      {photo && (paintQueue
+        ? <StubEditor key={paintQueue.at} source={photo} onCancel={() => nextInQueue(null)} onDone={edited => nextInQueue(edited)} />
+        : <StubEditor source={photo} onCancel={() => setPhoto(null)} onDone={edited => void readPhoto(edited)} />)}
       {reading && <p className="text-[11px] text-mono text-muted-foreground" data-testid="stub-reading">Reading every paycheck in it…{readingPage ? ` (${readingPage})` : ''}</p>}
 
       {/* What the reader found: every paycheck, to confirm before it's kept. */}
       {found && (
         <div className="space-y-2 border-t border-[hsl(312_95%_68%/0.3)] pt-2.5" data-testid="stub-found">
-          <p className={LABEL}>Read from the {readFrom} · {found.length} paycheck{found.length === 1 ? '' : 's'}</p>
-          <p className="text-[11px] text-mono text-muted-foreground">Check each against the {readFrom}. Ticked ones are added.</p>
+          <p className={LABEL}>Read from {readFrom} · {found.length} paycheck{found.length === 1 ? '' : 's'}</p>
+          <p className="text-[11px] text-mono text-muted-foreground">Check each against {readFrom === 'the photo' || readFrom === 'the PDF' ? readFrom : 'the stubs'}. Ticked ones are added.</p>
           <ul className="space-y-1.5">
             {found.map(f => {
               const complete = !!f.employer && !!f.start && !!f.end && (f.hours > 0 || f.gross > 0);

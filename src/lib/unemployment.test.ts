@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, cleanClaimEmployers, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, sortEmployers, sortWeeks, stubDays, stubShifts, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub } from './unemployment';
+import { claimSummary, cleanClaimEmployers, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -181,7 +181,7 @@ describe('pay stubs on a claim', () => {
     expect(s.weeks.map(w => [w.weekEnding, w.hours, w.gross, w.fromStub])).toEqual([['2026-03-07', 40, 2000, true], ['2026-03-14', 40, 2000, true]]);
     expect(plain(s.weeks[0].lines)).toEqual([{ employer: 'Odeum', hours: 40, gross: 2000, fromStub: true }]);
     expect(s.employers[0]).toMatchObject({ name: 'Odeum', firstDay: '2026-03-01', lastDay: '2026-03-14', days: 0, hours: 80, gross: 4000, fromStub: true });
-    expect(s.stubs).toEqual([{ stub: expect.objectContaining({ id: 's1' }), status: 'counted', used: true, shifts: 0, estimate: 0, placedBy: 'period' }]);
+    expect(s.stubs).toEqual([{ stub: expect.objectContaining({ id: 's1' }), employer: 'Odeum', status: 'counted', used: true, shifts: 0, estimate: 0, placedBy: 'period' }]);
     expect(weeksAsText(s.weeks)[0]).toBeDefined();
     expect(weeksAsText(s.weeks).split('\n')[0]).toBe('Week ending Sat, Mar 7, 2026: Odeum (from pay stub) 40 hours $2,000.00. Total 40 hours, $2,000.00 gross');
   });
@@ -601,5 +601,35 @@ describe('a stub kept between visits', () => {
   it('keeps the note written on it', () => {
     expect(cleanStubs([{ ...base, note: '  check 1042  ' }])[0].note).toBe('check 1042');
     expect(cleanStubs([{ ...base, note: '   ' }])[0].note).toBeUndefined();
+  });
+});
+
+describe('saying where new stubs went', () => {
+  const stub = (id: string, employer: string): ClaimStub => ({ id, employer, start: '2026-10-05', end: '2026-10-11', hours: 8, gross: 400, createdAt: 'x' });
+  const use = (s: ClaimStub, employer: string): StubUse => ({ stub: s, employer, status: 'counted', used: true, shifts: 0, estimate: 0 });
+
+  it('names the employer one went under, as the claim calls it', () => {
+    const a = stub('a', 'BLACKPOINT PRODUCTION');
+    expect(stubsAddedText([a], [use(a, 'BLACKPOINT PRODUCTION INC.')])).toBe('Pay stub added to BLACKPOINT PRODUCTION INC.');
+  });
+
+  it('counts several under one employer', () => {
+    const a = stub('a', 'Odeum'), b = stub('b', 'Odeum');
+    expect(stubsAddedText([a, b], [use(a, 'Odeum'), use(b, 'Odeum')])).toBe('2 pay stubs added to Odeum');
+  });
+
+  it('lists each employer when they differ', () => {
+    const a = stub('a', 'Odeum'), b = stub('b', 'Freeman'), c = stub('c', 'Odeum');
+    expect(stubsAddedText([a, b, c], [use(a, 'Odeum'), use(b, 'Freeman'), use(c, 'Odeum')])).toBe('3 pay stubs added: 2 to Odeum, 1 to Freeman');
+  });
+
+  it("says when one is outside the claim's dates", () => {
+    const a = stub('a', 'Odeum'), b = stub('b', 'Freeman');
+    expect(stubsAddedText([a, b], [use(a, 'Odeum')])).toBe("2 pay stubs added: 1 to Odeum. 1 is outside the claim's dates, so not under an employer here.");
+    expect(stubsAddedText([b], [])).toBe("Pay stub added. It is outside the claim's dates, so not under an employer here.");
+  });
+
+  it('has nothing to say for nothing', () => {
+    expect(stubsAddedText([], [])).toBe('Nothing new to add');
   });
 });
