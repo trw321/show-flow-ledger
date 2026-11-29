@@ -3,7 +3,7 @@ import { EMPTY_PROFILE, type PayerProfile } from '@/lib/payerProfile';
 import type { NetworkContact } from '@/lib/network';
 import { cleanConferences, type Conference } from '@/lib/conferences';
 import { cleanCertify, cleanReminders, type CertifySchedule, type ReminderKind, type Reminders } from '@/lib/reminders';
-import { cleanChecked, cleanClaimEmployers, cleanClaimRange, cleanStubs, type ClaimEmployerInfo, type ClaimStub } from '@/lib/unemployment';
+import { cleanChecked, cleanClaimEmployers, cleanClaimRange, cleanLeftOut, cleanStubs, type ClaimEmployerInfo, type ClaimStub } from '@/lib/unemployment';
 import { supabase } from '@/integrations/supabase/client';
 import { prefsKeyFor } from '@/lib/store';
 import { PREFS_CHANGED_EVENT, PREFS_SYNCED_EVENT } from '@/lib/sync';
@@ -53,6 +53,8 @@ export interface UserPrefs {
   claimEmployers: Record<string, ClaimEmployerInfo>;
   /** Weeks ticked off as checked on the claim, by the day each ends. */
   claimChecked: string[];
+  /** Shifts kept on the calendar but left off the unemployment claim, by id. */
+  claimLeftOut: string[];
   /** The unemployment claim's dates and the day its weeks end, kept so every device opens on them. */
   claimRange?: { from: string; through: string; weekEnd: number };
   /** On the claim, a pay stub's own pay for shifts already on the calendar, instead of their estimates. Off unless chosen. */
@@ -75,7 +77,7 @@ export const WORKER_PRESETS: Record<'w2' | '1099' | 'boss', Record<TabKey, boole
   boss:   { expenses: true,  income: true, payouts: true,  crew: true,  invoices: true, network: true, benefits: true },
 };
 
-const DEFAULT_PREFS: UserPrefs = { workerType: '1099', tabs: WORKER_PRESETS['1099'], payer: EMPTY_PROFILE, aiFreeMode: false, contacts: [], conferences: [], reminders: {}, claimStubs: [], claimEmployers: {}, claimChecked: [] };
+const DEFAULT_PREFS: UserPrefs = { workerType: '1099', tabs: WORKER_PRESETS['1099'], payer: EMPTY_PROFILE, aiFreeMode: false, contacts: [], conferences: [], reminders: {}, claimStubs: [], claimEmployers: {}, claimChecked: [], claimLeftOut: [] };
 
 function loadPrefs(uid?: string | null): UserPrefs {
   try {
@@ -100,6 +102,7 @@ function loadPrefs(uid?: string | null): UserPrefs {
       claimStubs: cleanStubs(parsed.claimStubs),
       claimEmployers: cleanClaimEmployers(parsed.claimEmployers),
       claimChecked: cleanChecked(parsed.claimChecked),
+      claimLeftOut: cleanLeftOut(parsed.claimLeftOut),
       claimRange: cleanClaimRange(parsed.claimRange),
       claimUseStubPay: parsed.claimUseStubPay === true,
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts.filter((c: unknown) => !!c && typeof (c as NetworkContact).id === 'string' && typeof (c as NetworkContact).name === 'string') : [],
@@ -136,6 +139,8 @@ interface UserPrefsContextValue {
   setClaimStubs: (stubs: ClaimStub[]) => void;
   setClaimEmployers: (info: Record<string, ClaimEmployerInfo>) => void;
   setClaimChecked: (weeks: string[]) => void;
+  /** Shifts left off the claim (kept on the calendar), by id. */
+  setClaimLeftOut: (ids: string[]) => void;
   setClaimRange: (range: { from: string; through: string; weekEnd: number }) => void;
   setClaimUseStubPay: (on: boolean) => void;
 }
@@ -191,6 +196,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   const setClaimStubs = (claimStubs: ClaimStub[]) => update({ ...prefs, claimStubs });
   const setClaimEmployers = (claimEmployers: Record<string, ClaimEmployerInfo>) => update({ ...prefs, claimEmployers });
   const setClaimChecked = (claimChecked: string[]) => update({ ...prefs, claimChecked });
+  const setClaimLeftOut = (claimLeftOut: string[]) => update({ ...prefs, claimLeftOut });
   const setClaimRange = (claimRange: { from: string; through: string; weekEnd: number }) => update({ ...prefs, claimRange });
   const setClaimUseStubPay = (claimUseStubPay: boolean) => update({ ...prefs, claimUseStubPay });
   const setReminder = (kind: ReminderKind, on: boolean) => update({ ...prefs, reminders: { ...prefs.reminders, [kind]: on } });
@@ -205,7 +211,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <UserPrefsContext.Provider value={{ prefs, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimRange, setClaimUseStubPay }}>
+    <UserPrefsContext.Provider value={{ prefs, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay }}>
       {children}
     </UserPrefsContext.Provider>
   );

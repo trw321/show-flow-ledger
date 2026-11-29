@@ -87,7 +87,7 @@ const WEEK_ENDS = WEEKDAYS.map((day, i) => ({ value: i, label: day.slice(0, 3).t
  */
 export default function UnemploymentPage() {
   const { data } = useData();
-  const { prefs, setClaimChecked, setClaimRange } = useUserPrefs();
+  const { prefs, setClaimChecked, setClaimRange, setClaimLeftOut } = useUserPrefs();
   const today = localToday();
   // The dates come from your synced settings, so every device opens on them;
   // this device's last ones stand in until those have loaded.
@@ -149,9 +149,18 @@ export default function UnemploymentPage() {
   }, [range]);
 
   const backwards = range.through < range.from;
+  // Shifts left off the claim stay on the calendar, and count nowhere here.
+  const leftOut = useMemo(() => new Set(prefs.claimLeftOut), [prefs.claimLeftOut]);
+  const claimJobs = useMemo(() => data.jobs.filter(j => !leftOut.has(j.id)), [data.jobs, leftOut]);
+  const leftOutShifts = useMemo(() => data.jobs.filter(j => leftOut.has(j.id)).sort((a, b) => b.date.localeCompare(a.date)), [data.jobs, leftOut]);
+  const putBack = (id: string) => {
+    const before = prefs.claimLeftOut;
+    setClaimLeftOut(before.filter(x => x !== id));
+    toast.success('Back on the claim', { action: { label: 'Undo', onClick: () => setClaimLeftOut(before) } });
+  };
   const summary = useMemo(
-    () => claimSummary(data.jobs, data.employers, prefs.payer, range.from, range.through, range.weekEnd, prefs.claimStubs, prefs.claimEmployers, !!prefs.claimUseStubPay),
-    [data.jobs, data.employers, prefs.payer, range, prefs.claimStubs, prefs.claimEmployers, prefs.claimUseStubPay],
+    () => claimSummary(claimJobs, data.employers, prefs.payer, range.from, range.through, range.weekEnd, prefs.claimStubs, prefs.claimEmployers, !!prefs.claimUseStubPay),
+    [claimJobs, data.employers, prefs.payer, range, prefs.claimStubs, prefs.claimEmployers, prefs.claimUseStubPay],
   );
 
   const weeks = useMemo(() => sortWeeks(summary.weeks, sort), [summary.weeks, sort]);
@@ -549,10 +558,35 @@ export default function UnemploymentPage() {
                     stubFits={summary.stubs
                       .filter(u => u.fits?.length && u.covered?.length && [e.name, ...(e.linked ?? [])].some(n => n.toLowerCase() === u.stub.employer.trim().toLowerCase()))
                       .map(u => ({ stub: u.stub, fits: u.fits!, days: new Set(u.covered!.map(c => c.date)).size }))}
-                    shifts={data.jobs.filter(j => j.status !== 'cancelled' && isClaimDay(j.date) && j.date >= range.from && j.date <= range.through
+                    shifts={claimJobs.filter(j => j.status !== 'cancelled' && isClaimDay(j.date) && j.date >= range.from && j.date <= range.through
                       && claimEmployerOf(j, data.employers) === e.name)} />
                 ))}
               </ul>
+            )}
+
+            {/* Deleted "only from the claim": still on the calendar, a tap from coming back. */}
+            {leftOutShifts.length > 0 && (
+              <div className="neon-well space-y-1.5 p-3" data-testid="claim-left-out">
+                <p className={LABEL}>Left off the claim · {leftOutShifts.length}</p>
+                <p className="text-[11px] text-mono text-muted-foreground">Still on the calendar, not counted here.</p>
+                <ul className="divide-y divide-[hsl(312_95%_68%/0.15)]">
+                  {leftOutShifts.map(j => (
+                    <li key={j.id} className="flex items-center justify-between gap-2 py-1.5 text-[12px] text-mono" data-testid="claim-left-out-shift">
+                      <span className="min-w-0">
+                        <span className="block truncate">
+                          <span className="font-bold">{isClaimDay(j.date) ? claimDay(j.date, false) : j.date}</span>
+                          {j.name && <span className="text-muted-foreground"> · {j.name}</span>}
+                        </span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {j.client || 'No employer'}{j.startTime ? ` · ${j.startTime}${j.endTime ? `–${j.endTime}` : ''}` : ''}
+                        </span>
+                      </span>
+                      <button type="button" onClick={() => putBack(j.id)} data-testid="claim-put-back"
+                        className="pixel-button pick-off shrink-0 px-2.5 py-1 text-[11px] font-bold text-mono">Put back</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
 
             <p className="text-[10px] text-mono leading-relaxed text-muted-foreground">

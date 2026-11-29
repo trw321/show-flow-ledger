@@ -341,6 +341,15 @@ export function cleanChecked(raw: unknown): string[] {
 }
 
 /**
+ * Shifts kept on the calendar but left off the claim, by id: each once. A
+ * shift deleted "only from the claim" goes here, and comes back with Put back.
+ */
+export function cleanLeftOut(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((x): x is string => typeof x === 'string').map(x => x.trim()).filter(Boolean))];
+}
+
+/**
  * The days a stub lists hours for, made safe: real days inside its pay
  * period, hours above nothing, one entry a day (ST, OT and DT on a day added
  * together). Undefined when there are none.

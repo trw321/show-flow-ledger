@@ -714,8 +714,10 @@ function periodDates({ start, end }: PayPeriod): string {
 
 // ── Job detail view ───────────────────────────────────────────────────────────
 
-function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOnMount, onStubOpened, onOpenCall }: {
+function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOnMount, onStubOpened, onOpenCall, onLeaveOffClaim }: {
   job: Job;
+  /** Opened from the unemployment claim: deleting can leave a call off the claim only, keeping it on the calendar. */
+  onLeaveOffClaim?: (call: Job) => void;
   onBack: () => void;
   /** Open another call of the same split day in this view. */
   onOpenCall?: (id: string) => void;
@@ -1744,7 +1746,8 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                       </span>
                       <span className="shrink-0">{roundHours(netHoursWorked(c))}h · {money(payOf(c))}</span>
                     </button>
-                    <DeleteCallButton call={c} others={dayCalls.length - 1} dateText={showDay(c.date, 'EEE, MMM d')} onDelete={() => deleteCall(c)} />
+                    <DeleteCallButton call={c} others={dayCalls.length - 1} dateText={showDay(c.date, 'EEE, MMM d')} onDelete={() => deleteCall(c)}
+                      onLeaveOffClaim={onLeaveOffClaim ? () => onLeaveOffClaim(c) : undefined} />
                   </div>
                 );
               })}
@@ -1791,16 +1794,24 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             <AlertDialogDescription>
               {dayCalls.length > 1
                 ? `${callLabel(job)[0].toUpperCase()}${callLabel(job).slice(1)} of "${job.name}" on ${showDay(job.date, 'MMM d, yyyy')} will be deleted. The other ${dayCalls.length - 1} call${dayCalls.length - 1 === 1 ? '' : 's'} of the day stay${dayCalls.length - 1 === 1 ? 's' : ''}.`
-                : `"${job.name}" on ${showDay(job.date, 'MMM d, yyyy')} will be permanently deleted. This cannot be undone.`}
+                : onLeaveOffClaim
+                  ? `"${job.name}" on ${showDay(job.date, 'MMM d, yyyy')}: delete it completely, from the calendar and everywhere, or keep it on the calendar and only leave it off your unemployment claim.`
+                  : `"${job.name}" on ${showDay(job.date, 'MMM d, yyyy')} will be deleted. Undo is offered right after.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
+            {onLeaveOffClaim && (
+              <AlertDialogAction onClick={() => onLeaveOffClaim(job)} className="border border-border bg-transparent text-foreground hover:bg-secondary" data-testid="leave-off-claim">
+                Off the claim only
+              </AlertDialogAction>
+            )}
             <AlertDialogAction
               onClick={burnAndDelete}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="delete-shift-confirm"
             >
-              Delete
+              {onLeaveOffClaim ? 'Delete completely' : 'Delete'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -3005,7 +3016,7 @@ function EventForm({ initial, onSave, onCancel }: {
 
 export default function CalendarPage() {
   const { data, authReady, updateJob, deleteJob, restoreJob, addEvent, updateEvent, deleteEvent, addJob, addIncome, updateIncome, deleteIncome } = useData();
-  const { prefs, setCalendarPay } = useUserPrefs();
+  const { prefs, setCalendarPay, setClaimLeftOut } = useUserPrefs();
   const navigate = useNavigate();
   // Which estimate the calendar and the project boxes lead with.
   const payView = prefs.calendarPay ?? 'net';
@@ -3608,6 +3619,17 @@ export default function CalendarPage() {
     setSelectedDate(null); setSelectedJobId(null); setAddingEventDate(null); setEditingEventId(null);
     // A shift opened from another page: back to that page, where it was left.
     if (returnTo.current) { returnTo.current = null; navigate(-1); }
+  };
+  // Opened from the unemployment claim, a shift or call can be left off the
+  // claim instead of deleted: it stays on the calendar, and the claim lists it
+  // with Put back.
+  const fromClaim = returnTo.current === '/benefits/unemployment';
+  const leaveOffClaim = (call: Job) => {
+    const before = prefs.claimLeftOut;
+    setClaimLeftOut([...before.filter(id => id !== call.id), call.id]);
+    closeDialog();
+    toast.success(`Left ${showDay(call.date, 'MMM d')} · ${call.name || call.client} off the claim. It stays on the calendar.`,
+      { duration: 8000, action: { label: 'Undo', onClick: () => setClaimLeftOut(before) } });
   };
 
   // Swipe left = tomorrow, right = yesterday — jumps straight into that day's
@@ -4233,7 +4255,7 @@ export default function CalendarPage() {
                               <DeleteCallButton call={c} others={calls.length - 1} dateText={showDay(c.date, 'EEE, MMM d')} onDelete={() => {
                                 void deleteJob(c.id);
                                 toast.success(`Deleted ${callLabel(c)} on ${showDay(c.date, 'MMM d')}. The rest of the day stays.`, { duration: 8000, action: { label: 'Undo', onClick: () => void restoreJob(c) } });
-                              }} />
+                              }} onLeaveOffClaim={fromClaim ? () => leaveOffClaim(c) : undefined} />
                             </div>
                           ))}
                           <div className="flex items-center gap-3 border-t border-current/20 pt-1">
@@ -4412,6 +4434,7 @@ export default function CalendarPage() {
               // Back goes where the shift came from: the day, or the page that opened it.
               onBack={() => (returnTo.current ? closeDialog() : setSelectedJobId(null))}
               onOpenCall={id => setSelectedJobId(id)}
+              onLeaveOffClaim={fromClaim ? leaveOffClaim : undefined}
               onSave={(updates) => { updateJob(selectedJob.id, updates); setSelectedJobId(null); toast.success('Job updated'); }}
               onDuplicated={(count) => { closeDialog(); toast.success(`Created ${count} shift${count !== 1 ? 's' : ''}`); }}
               onDelete={async () => {

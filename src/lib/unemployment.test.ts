@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, cleanClaimEmployers, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -631,5 +631,13 @@ describe('saying where new stubs went', () => {
 
   it('has nothing to say for nothing', () => {
     expect(stubsAddedText([], [])).toBe('Nothing new to add');
+  });
+});
+
+describe('shifts left off the claim', () => {
+  it('keeps each shift id once, and nothing else', () => {
+    expect(cleanLeftOut(['a', 'b', 'a', '', 42, null, ' c '])).toEqual(['a', 'b', 'c']);
+    expect(cleanLeftOut(undefined)).toEqual([]);
+    expect(cleanLeftOut('a')).toEqual([]);
   });
 });
