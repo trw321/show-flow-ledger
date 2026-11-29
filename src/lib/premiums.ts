@@ -5,6 +5,7 @@ import { billedHours, billingStepHours, isLocal16Shift } from './local16';
 import { nameSimilarity, AUTO_MATCH_THRESHOLD } from './employerMatch';
 import { clockMinutes, endAfterStart } from './clock';
 import { roundHours } from './hoursFormat';
+import { sameShow } from './projectGrouping';
 
 /**
  * Premiums that start a call: the early-call premium and the forced call.
@@ -202,7 +203,10 @@ export interface ForcedCall {
  * ended is a forced call. It pays double time until you've had the rest off
  * work: the whole day, however long it runs, since you're still working. The
  * next day's rest is counted from when this one ends, so it starts over.
- * Only calls on earlier days count; calls on the same day are one split day.
+ * Another job earlier the same day counts too (owner, 2026-11-29): only the
+ * same show's calls that day are one split day. Carrying straight on from the
+ * same show (a load-out the minute the show call ends) is one call, not a
+ * return, so it's never a forced call.
  */
 export function forcedCallFor(job: Job, allJobs: Job[], restHours = FORCED_CALL_REST_HOURS): ForcedCall | null {
   const span = callSpan(job);
@@ -212,9 +216,10 @@ export function forcedCallFor(job: Job, allJobs: Job[], restHours = FORCED_CALL_
   let after: Job | undefined;
   let lastEnd = -Infinity;
   for (const other of allJobs) {
-    if (other.id === job.id || other.date >= job.date) continue;
+    if (other.id === job.id || other.date > job.date) continue;
     const back = day - dayNumber(other.date);
-    if (!(back >= 1 && back <= 2)) continue;
+    if (!(back >= 0 && back <= 2)) continue;
+    if (back === 0 && sameShow(other, job)) continue;
     if (other.status === 'cancelled' || other.pto || other.hoursPlanned || !sameBooker(other, job)) continue;
     const o = callSpan(other);
     if (!o) continue;
@@ -225,6 +230,7 @@ export function forcedCallFor(job: Job, allJobs: Job[], restHours = FORCED_CALL_
   }
   if (!after) return null;
   const rest = (start - lastEnd) / 60;
+  if (rest <= 0 && sameShow(after, job)) return null;
   if (rest >= restHours) return null;
   return { restHours: roundHours(rest), after };
 }

@@ -46,7 +46,7 @@ import { ratesForShift, type PayerProfile } from '@/lib/payerProfile';
 import { contractFor, contractsWorked, shiftContract } from '@/lib/contracts';
 import { alreadyRecorded } from '@/lib/paymentRepeats';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
-import { calculateDayPay, dayInARow, dayMultiplierFor, dayPremiumLabel, compositeWeekendMultiplier, calculateWeeklyOvertimeBonus, calculateNightHours, resolveConfirmedNightHours, effectiveHoursWorked, netHoursWorked, isOverdueUpcoming, jobGross, jobPayBreakdown, jobHoursBreakdown, nightLeftAtEnd, nightWindowEnd, compareCalls, dayHoliday } from '@/lib/payCalc';
+import { calculateDayPay, dayInARow, dayMultiplierFor, dayPremiumLabel, compositeWeekendMultiplier, calculateWeeklyOvertimeBonus, calculateNightHours, resolveConfirmedNightHours, effectiveHoursWorked, netHoursWorked, isOverdueUpcoming, jobGross, jobPayBreakdown, jobHoursBreakdown, nightLeftAtEnd, nightWindowEnd, compareCalls, dayHoliday, dayCallsOf, orderCalls, parseTimeToMinutes } from '@/lib/payCalc';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { billedHours, billingStepHours, breakTheHourLabel, isLocal16Shift } from '@/lib/local16';
 import { holidayNames, holidayTermsFor } from '@/lib/holidayTerms';
@@ -1292,10 +1292,46 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
       hourlyRate: rate > 0 ? rate : job.hourlyRate,
     };
     const jobs = data.jobs.map(j => (j.id === job.id ? live : j));
-    const calls = jobs.filter(o => o.date === job.date && (o.client ?? '') === (job.client ?? '') && !o.pto && effectiveHoursWorked(o) > 0);
-    if (job.pto || calls.length < 2 || !calls.some(o => o.id === job.id)) return null;
+    // The calls paid as one day with it: the same show (see dayCallsOf).
+    const calls = dayCallsOf(live, jobs);
+    if (job.pto || calls.length < 2) return null;
     const pay = jobPayBreakdown(live, jobs, data.employers, prefs.payer);
-    return pay.gross > 0 ? { gross: pay.gross, hours: jobHoursBreakdown(live, jobs, data.employers, prefs.payer) } : null;
+    if (!(pay.gross > 0)) return null;
+    const hours = jobHoursBreakdown(live, jobs, data.employers, prefs.payer);
+    // The working, so it can be checked: each tier at its rate, in dollars.
+    const emp = resolveEmployer(live.client, data.employers);
+    const r = live.hourlyRate ?? 0;
+    const usd = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const ot = emp?.overtimeMultiplier ?? 1.5;
+    const dt = emp?.doubletimeMultiplier ?? 2;
+    const night = emp?.nightPremiumMultiplier ?? 2;
+    const tiers = ([
+      [hours.straight, 'straight', 1],
+      [hours.overtime, 'overtime', ot],
+      [hours.double, 'double time', dt],
+      [hours.night, 'night premium', night],
+      [hours.minimum, 'minimum padding, straight', 1],
+    ] as const).filter(([h]) => h > 0.005);
+    const lines = tiers.map(([h, label, x]) => `${roundHours(h)}h ${label} × ${usd(r * x)}${x !== 1 ? ` (${x}×)` : ''} = ${usd(h * r * x)}`);
+    const counted = tiers.reduce((sum, [h, , x]) => sum + h * r * x, 0);
+    if (Math.abs(pay.gross - counted) >= 0.01) lines.push(`${usd(pay.gross - counted)} other: meal penalties, 6th/7th day or holiday premiums`);
+    // Where each call falls in the day: one overtime ladder, in order.
+    const working = (h: ReturnType<typeof jobHoursBreakdown>) => h.straight + h.overtime + h.double + h.night;
+    let upTo = 0;
+    const ladder = orderCalls(calls).map(c => {
+      const w = working(jobHoursBreakdown(c, jobs, data.employers, prefs.payer));
+      const from = upTo;
+      upTo += w;
+      return { id: c.id, times: `${c.startTime ?? '?'}–${c.endTime ?? '?'}`, worked: netHoursWorked(c), billed: w, from, to: upTo };
+    });
+    const mine = ladder.find(c => c.id === job.id);
+    const rounded = mine && mine.billed > mine.worked + 0.01
+      ? `${roundHours(mine.worked)}h worked, paid as ${roundHours(mine.billed)}h: a part hour rounds up at the end of the call, so it's paid at the rate of the time it ends in`
+      : null;
+    // Two calls with the same times: likely one entered twice.
+    const key = (c: Job) => `${parseTimeToMinutes(c.startTime ?? '')}-${parseTimeToMinutes(c.endTime ?? '')}`;
+    const copies = calls.some((c, n) => c.startTime && c.endTime && calls.some((o, m) => m !== n && key(o) === key(c)));
+    return { gross: pay.gross, hours, lines, rounded, ladder, copies };
   }, [job, startTime, endTime, enteredHours, rate, data.jobs, data.employers, prefs.payer]);
 
   const stubMatch = useMemo(
@@ -1534,7 +1570,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   // meals is one call, so it never shows this.
   const dayCalls = useMemo(() => {
     const group = splitShifts(data.jobs.filter(j => j.date === job.date)).find(g => g.some(c => c.id === job.id));
-    return group && group.length > 1 ? [...group].sort((a, b) => compareCalls(a, b) || a.id.localeCompare(b.id)) : [];
+    return group && group.length > 1 ? orderCalls(group) : [];
   }, [data.jobs, job.id, job.date]);
 
   const nightActualHoursChanged = rawNightHours > 0 && !nightPremiumConfirmed &&
@@ -2523,19 +2559,26 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
               <span className="text-xs text-muted-foreground">Worked {roundHours(actualHours)}h · this call, gross</span>
               <span className="font-bold text-sm text-mono text-success">${splitCallPay.gross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </div>
-            <div className="pt-1 space-y-0.5 border-t border-border/40 mt-1">
-              {([
-                [splitCallPay.hours.straight, 'straight'],
-                [splitCallPay.hours.overtime, 'overtime'],
-                [splitCallPay.hours.double, 'double time'],
-                [splitCallPay.hours.night, 'night premium'],
-                [splitCallPay.hours.premiumDay, '6th/7th day premium'],
-                [splitCallPay.hours.holiday, 'holiday, ½ on top'],
-                [splitCallPay.hours.minimum, 'minimum padding'],
-              ] as const).filter(([h]) => h > 0.005).map(([h, label]) => (
-                <p key={label} className="text-[10px] text-mono text-muted-foreground">{roundHours(h)}h {label}</p>
+            {/* The working, so it can be checked by hand. */}
+            <div className="pt-1 space-y-0.5 border-t border-border/40 mt-1" data-testid="split-call-math">
+              {splitCallPay.lines.map(line => (
+                <p key={line} className="text-[10px] text-mono text-muted-foreground">{line}</p>
               ))}
-              <p className="text-[10px] text-mono text-muted-foreground">Split day: both calls are one day, worked in order, so overtime and night pay land on the call that worked them.</p>
+              {splitCallPay.rounded && <p className="text-[10px] text-mono text-muted-foreground">{splitCallPay.rounded}</p>}
+            </div>
+            <div className="pt-1 space-y-0.5 border-t border-border/40 mt-1" data-testid="split-day-ladder">
+              <p className="text-[10px] text-mono text-muted-foreground">This show's calls today are one day with one overtime ladder. Each call is paid as the hours of the day it covers:</p>
+              {splitCallPay.ladder.map((c, n) => (
+                <p key={c.id} className={cn('text-[10px] text-mono', c.id === job.id ? 'font-bold text-foreground' : 'text-muted-foreground')}>
+                  {n + 1}. {c.times} · {roundHours(c.billed)}h → hours {roundHours(c.from)}–{roundHours(c.to)}{c.id === job.id ? ' · this call' : ''}
+                </p>
+              ))}
+              <p className="text-[10px] text-mono text-muted-foreground">Overtime after 8 hours of the day, double time after 12.</p>
+              {splitCallPay.copies && (
+                <p className="text-[11px] font-semibold text-warning" data-testid="split-day-copies">
+                  Two calls have the same times. If one is a copy, delete it: a copy is paid as more hours of the same day.
+                </p>
+              )}
             </div>
           </div>
         ) : payPreview && (

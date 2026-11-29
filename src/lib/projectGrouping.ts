@@ -25,6 +25,14 @@ export function sameProject(a: Job, b: Job): boolean {
 }
 
 /**
+ * The same show for the same employer: what a day's calls must share to be
+ * paid as one day. Another job, even for the same employer, is its own.
+ */
+export function sameShow(a: Job, b: Job): boolean {
+  return (a.client ?? '') === (b.client ?? '') && sameProject(a, b);
+}
+
+/**
  * Shifts gathered so a split day reads as one shift: every call on the same
  * date for the same project together, each group where its first call was.
  * The calls stay separate records, because the pay rules price each side of a

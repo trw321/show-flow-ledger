@@ -6,7 +6,8 @@ import { resolveEmployer } from './employerMatch';
 import { contractFor } from './contracts';
 import { localToday } from './today';
 import { billedHours, billingStepHours, isLocal16Shift } from './local16';
-import { callMinimum, premiumWindow, shiftPremiums, splitSideMinimum, type StartPremium } from './premiums';
+import { callMinimum, callSpan, premiumWindow, shiftPremiums, splitSideMinimum, type StartPremium } from './premiums';
+import { sameShow } from './projectGrouping';
 import { holidayTermsFor } from './holidayTerms';
 import { callHolidayHours } from './holidays';
 import { clockSpanHours, endAfterStart } from './clock';
@@ -614,17 +615,13 @@ function shiftDay(
   // A split day is ONE day. Both halves share the same overtime ladder, so the
   // evening call carries on from where the morning left off — five hours and
   // five hours is a ten-hour day with two of them at time and a half, not two
-  // five-hour days at straight time.
-  const dayShifts = allJobs.filter(
-    other =>
-      other.date === job.date &&
-      (other.client ?? '') === (job.client ?? '') &&
-      !other.pto &&
-      effectiveHoursWorked(other) > 0,
-  );
-  const isSplitDay = dayShifts.length > 1 && dayShifts.some(j => j.id === job.id);
+  // five-hour days at straight time. Only the same show's calls: another job
+  // the same day is its own day (see dayCallsOf).
+  const dayShifts = dayCallsOf(job, allJobs);
+  const isSplitDay = dayShifts.length > 1;
   const employer = resolveEmployer(job.client, employers);
   const rates = ratesForShift(job, employer, payer);
+  let oneCall = false;
   if (!isSplitDay) return { dayResult: priceDay([job], false), employer, rates };
 
   // Each call is paid what it adds to the day, in the order they were worked:
@@ -633,16 +630,21 @@ function shiftDay(
   // call that worked them. Cut by hours instead, a night call's premium was
   // spread over the morning, so neither call showed what it earned. The
   // parts still add up to the day.
-  const ordered = dayShifts
-    .map(j => (j.id === job.id ? job : j))
-    .sort((a, b) => compareCalls(a, b) || a.id.localeCompare(b.id));
+  // Calls that touch (a load-out the minute the show call ends) are one call:
+  // one minimum, one part hour rounded at its end. Cut partway through one,
+  // the part so far is left open: no minimum and no rounding until it ends.
+  const ordered = orderCalls(dayShifts);
+  const calls = continuousCalls(dayShifts);
+  const callOf = new Map(calls.flatMap((c, n) => c.map(j => [j.id, n] as const)));
+  oneCall = calls.length === 1;
+  const openAt = (k: number) => k > 0 && k < ordered.length && callOf.get(ordered[k].id) === callOf.get(ordered[k - 1].id);
   const at = ordered.findIndex(j => j.id === job.id);
-  const through = priceDay(ordered.slice(0, at + 1), true);
-  return { dayResult: at === 0 ? through : dayCutMinus(through, priceDay(ordered.slice(0, at), true)), employer, rates };
+  const through = priceDay(ordered.slice(0, at + 1), true, openAt(at + 1));
+  return { dayResult: at === 0 ? through : dayCutMinus(through, priceDay(ordered.slice(0, at), true, openAt(at))), employer, rates };
 
   /** The calls given, priced as one day. `split` says the day is a split, even when only its first call is given. */
-  function priceDay(sides: Job[], split: boolean): DayCut {
-    return priceSides(job, sides, split, allJobs, employer, payer, opts, hours, rate, rates);
+  function priceDay(sides: Job[], split: boolean, open = false): DayCut {
+    return priceSides(job, sides, split, allJobs, employer, payer, opts, hours, rate, rates, { oneCall, open });
   }
 }
 
@@ -658,6 +660,8 @@ function priceSides(
   hours: number,
   rate: number,
   rates: ReturnType<typeof ratesForShift>,
+  /** oneCall: every call of the day touches the next, so it's one call. open: the last call carries on past the ones given. */
+  shape: { oneCall?: boolean; open?: boolean } = {},
 ): DayCut {
   const dayShifts = calls;
   // Each side of a split carries its own minimum call — usually four hours a
@@ -665,12 +669,14 @@ function priceSides(
   // a short morning bills its minimum rather than the hours stood there. The
   // working hours on both sides climb one ladder; what a short side is owed
   // beyond them is minimum padding, never worked, paid flat at straight time.
-  const sideMinimum = (j: Job) => (opts.asWorked ? 0 : splitSideMinimum(j, employer, payer));
+  // Calls that touch are one call, and a day that's all one call has the
+  // shift's own minimum, not a split side's.
+  const sideMinimum = (j: Job) => (opts.asWorked ? 0 : shape.oneCall ? callMinimum(j, employer) : splitSideMinimum(j, employer, payer));
   // Each side of a split is its own call, so each breaks the hour on its own:
   // 11:30 PM to 12:15 AM is an hour on that side, whatever the other side was.
   // (Or the half hour, at the Civic Auditorium: see billingStepHours.)
   const step = opts.asWorked ? 0 : billingStepHours(job, employer);
-  const split = isSplitDay ? splitDayHours(dayShifts, step) : null;
+  const split = isSplitDay ? splitDayHours(dayShifts, step, shape.open) : null;
   const dayHours = split ? split.clocked : hours;
   // Dues follow the local, tax follows you, and only what is left is the
   // employer's to say (rates, from shiftDay). See payerProfile for why.
@@ -684,10 +690,7 @@ function priceSides(
   const sides = isSplitDay ? dayShifts : [job];
   // A broken hour falls at the end of its call: on a split, the last call's
   // part hour is already rounded per side, so its night share is added here.
-  const lastNight = shiftNight(lastCall(sides), employer, payer);
-  const dayNightHours = sides.reduce((sum, j) => sum + shiftNight(j, employer, payer).hours, 0)
-    + (split && lastNight.hours > 0 ? Math.min(split.lastBroken, lastNight.leftAtEnd) : 0);
-  const dayNightLeft = split ? 0 : lastNight.leftAtEnd;
+  const { hours: dayNightHours, leftAtEnd: dayNightLeft } = dayNight(sides, split, employer, payer);
   const holiday = dayHoliday(sides, step, employer, payer);
 
   // On a split each side's minimum is settled as padding; applying the
@@ -698,7 +701,8 @@ function priceSides(
     otThresholdHours: employer?.dailyOvertimeThresholdHours,
     dtThresholdHours: employer?.dailyDoubletimeThresholdHours,
     otMultiplier: employer?.overtimeMultiplier,
-    billingStepHours: step,
+    // A call still going (cut where the next part carries on) isn't rounded yet.
+    billingStepHours: shape.open ? 0 : step,
     holidayHours: holiday.hours,
     holidayExtra: holiday.extra,
     holidayName: holiday.name,
@@ -710,7 +714,7 @@ function priceSides(
     dtMultiplier: employer?.doubletimeMultiplier,
     nightHours: dayNightHours,
     nightLeftAtEnd: dayNightLeft,
-    minimumPaddingHours: isSplitDay && !opts.asWorked ? splitMinimumPadding(dayShifts, sideMinimum, step) : 0,
+    minimumPaddingHours: isSplitDay && !opts.asWorked ? splitMinimumPadding(dayShifts, sideMinimum, step, shape.open) : 0,
     nightMultiplier: employer?.nightPremiumMultiplier,
     dayPremiumLabel: dayPremiumLabel(job, employer, allJobs),
     // The day's first call is where an early or forced call starts.
@@ -821,8 +825,9 @@ function shiftNight(job: Job, employer?: Employer, payer?: PayerProfile): { hour
 
 /** The day's first call: the one that starts earliest. */
 function firstCall(sides: Job[]): Job {
+  const times = callTimesOf(sides);
   const start = (j: Job) => {
-    const m = j.startTime ? parseTimeToMinutes(j.startTime) : NaN;
+    const m = times.get(j.id)?.start ?? (j.startTime ? parseTimeToMinutes(j.startTime) : NaN);
     return Number.isNaN(m) ? Infinity : m;
   };
   return sides.reduce((earliest, j) => (start(j) < start(earliest) ? j : earliest), sides[0]);
@@ -830,8 +835,9 @@ function firstCall(sides: Job[]): Job {
 
 /** The day's last call: the one that starts latest. */
 function lastCall(sides: Job[]): Job {
+  const times = callTimesOf(sides);
   const start = (j: Job) => {
-    const m = j.startTime ? parseTimeToMinutes(j.startTime) : NaN;
+    const m = times.get(j.id)?.start ?? (j.startTime ? parseTimeToMinutes(j.startTime) : NaN);
     return Number.isNaN(m) ? -1 : m;
   };
   return sides.reduce((latest, j) => (start(j) > start(latest) ? j : latest), sides[0]);
@@ -842,8 +848,134 @@ function lastCall(sides: Job[]): Job {
  * worked. Each side carries its own minimum, but the hours that fill it were
  * never worked, so they are paid flat rather than climbing the day's ladder.
  */
-function splitMinimumPadding(sides: Job[], minimumOf: (j: Job) => number, step = 0): number {
-  return sides.reduce((sum, j) => sum + Math.max(0, minimumOf(j) - sideWorkingHours(j, step)), 0);
+function splitMinimumPadding(sides: Job[], minimumOf: (j: Job) => number, step = 0, open = false): number {
+  // Calls that touch owe one minimum between them; one still going owes none yet.
+  const calls = continuousCalls(sides);
+  return calls.reduce((sum, c, n) => (open && n === calls.length - 1 ? sum : sum + Math.max(0, minimumOf(c[0]) - callWorkingHours(c, step))), 0);
+}
+
+/** A call's working hours, its touching parts together, rounded up once at its end. */
+function callWorkingHours(call: Job[], step: number): number {
+  return billedHours(call.reduce((sum, j) => sum + sideWorkingHours(j, 0), 0), step);
+}
+
+const MINUTES_IN_DAY = 1440;
+const dayIndex = (date: string) => Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000);
+
+/**
+ * The call this one carries straight on from: the same show, ending past
+ * midnight the minute this one starts. A load-out at 1 AM after a show call
+ * that ran to 1 AM is that night's work, whether it's dated the show's day or
+ * the next.
+ */
+function carriesOnFrom(job: Job, near: Job[]): Job | undefined {
+  const span = callSpan(job);
+  if (!span) return undefined;
+  return near.find(o => {
+    if (o.id === job.id || !sameShow(o, job)) return false;
+    const os = callSpan(o);
+    if (!os || os.end < MINUTES_IN_DAY || os.end - MINUTES_IN_DAY !== span.start) return false;
+    const back = dayIndex(job.date) - dayIndex(o.date);
+    return back === 1 || (back === 0 && os.start > span.start);
+  });
+}
+
+/**
+ * The calls paid as one day with this one: the same show for the same
+ * employer, on the same date, or carrying straight on from that date's night.
+ * They climb one overtime ladder. Another job is its own day, with its own
+ * ladder and minimum, even for the same employer, though it can still make
+ * the next call a forced call (owner, 2026-11-29).
+ */
+export function dayCallsOf(job: Job, allJobs: Job[]): Job[] {
+  if (job.pto || !(effectiveHoursWorked(job) > 0) || !allJobs.some(j => j.id === job.id)) return [job];
+  const near = allJobs
+    .map(j => (j.id === job.id ? job : j))
+    .filter(o => o.id === job.id || (!o.pto && effectiveHoursWorked(o) > 0 && sameShow(o, job)
+      && (o.date === job.date || Math.abs(dayIndex(o.date) - dayIndex(job.date)) === 1)));
+  const dateOf = (j: Job) => carriesOnFrom(j, near)?.date ?? j.date;
+  const date = dateOf(job);
+  return near.filter(o => dateOf(o) === date);
+}
+
+/**
+ * Each call's start and end on its day, in minutes from the day's first
+ * midnight: a call dated the next day, or a 1 AM call that carries on from
+ * the night before it, sits after the calls it follows.
+ */
+function callTimesOf(sides: Job[]): Map<string, { start: number; end: number }> {
+  const days = sides.map(s => dayIndex(s.date)).filter(Number.isFinite);
+  const base = days.length ? Math.min(...days) : NaN;
+  const out = new Map<string, { start: number; end: number }>();
+  for (const j of sides) {
+    const span = callSpan(j);
+    if (!span) continue;
+    const d = dayIndex(j.date);
+    const shift = Number.isFinite(base) && Number.isFinite(d) ? (d - base) * MINUTES_IN_DAY : 0;
+    out.set(j.id, { start: span.start + shift, end: span.end + shift });
+  }
+  for (const j of sides) {
+    const t = out.get(j.id);
+    if (!t || t.start >= MINUTES_IN_DAY) continue;
+    const before = sides.some(o => {
+      const ot = o.id === j.id ? undefined : out.get(o.id);
+      return !!ot && ot.start > t.start && ot.end >= MINUTES_IN_DAY && ot.end - MINUTES_IN_DAY === t.start;
+    });
+    if (before) out.set(j.id, { start: t.start + MINUTES_IN_DAY, end: t.end + MINUTES_IN_DAY });
+  }
+  return out;
+}
+
+/** A day's calls in the order they were worked. */
+export function orderCalls(sides: Job[]): Job[] {
+  const times = callTimesOf(sides);
+  const at = (j: Job) => {
+    const m = times.get(j.id)?.start ?? (j.startTime ? parseTimeToMinutes(j.startTime) : NaN);
+    return Number.isNaN(m) ? Infinity : m;
+  };
+  return [...sides].sort((a, b) => {
+    const gap = at(a) - at(b);
+    return (Number.isNaN(gap) ? 0 : gap) || a.id.localeCompare(b.id);
+  });
+}
+
+/**
+ * A day's calls as the calls they really were: one that starts the minute
+ * the one before it ends carries straight on, so the two are one call.
+ */
+export function continuousCalls(sides: Job[]): Job[][] {
+  const times = callTimesOf(sides);
+  const calls: Job[][] = [];
+  let end = -Infinity;
+  for (const j of orderCalls(sides)) {
+    const t = times.get(j.id);
+    // Touching: it starts the minute the call before it ends. Two calls over
+    // the same hours aren't one call carrying on (one is usually a copy).
+    if (calls.length > 0 && t && t.start === end) {
+      calls[calls.length - 1].push(j);
+      end = Math.max(end, t.end);
+    } else {
+      calls.push([j]);
+      end = t ? t.end : -Infinity;
+    }
+  }
+  return calls;
+}
+
+/**
+ * A day's premium (night) hours, each call taken whole: a show call and the
+ * load-out straight after it are one span past midnight. A part hour at the
+ * end of the day's last call is added here on a split (see splitDayHours).
+ * A call with night hours set by hand keeps them, part by part.
+ */
+function dayNight(sides: Job[], split: { lastBroken: number } | null, employer?: Employer, payer?: PayerProfile): { hours: number; leftAtEnd: number } {
+  const calls = continuousCalls(sides);
+  const night = (c: Job[]) => (c.length === 1 || c.some(j => j.nightPremiumActualHours != null)
+    ? c.reduce((acc, j) => { const n = shiftNight(j, employer, payer); return { hours: acc.hours + n.hours, leftAtEnd: n.leftAtEnd }; }, { hours: 0, leftAtEnd: 0 })
+    : shiftNight({ ...c[0], endTime: c[c.length - 1].endTime, nightPremiumConfirmed: undefined, nightPremiumActualHours: undefined }, employer, payer));
+  const last = night(calls[calls.length - 1]);
+  const hours = calls.reduce((sum, c) => sum + night(c).hours, 0) + (split && last.hours > 0 ? Math.min(split.lastBroken, last.leftAtEnd) : 0);
+  return { hours, leftAtEnd: split ? 0 : last.leftAtEnd };
 }
 
 /** One side's working hours: after its meals, and rounded up by its step when it breaks the hour or half hour. */
@@ -858,11 +990,14 @@ function sideWorkingHours(j: Job, step: number): number {
  * (calculateDayPay takes them off again). And how much of the last call's
  * figure is its broken part hour, for the night premium.
  */
-function splitDayHours(sides: Job[], step: number): { clocked: number; lastBroken: number } {
-  const working = sides.reduce((sum, j) => sum + sideWorkingHours(j, step), 0);
+function splitDayHours(sides: Job[], step: number, open = false): { clocked: number; lastBroken: number } {
+  // Rounded call by call, and calls that touch are one call. One still going
+  // isn't rounded yet: its part hour comes at its end.
+  const calls = continuousCalls(sides);
+  const lastN = calls.length - 1;
+  const working = calls.reduce((sum, c, n) => sum + callWorkingHours(c, open && n === lastN ? 0 : step), 0);
   const meals = sides.reduce((sum, j) => sum + offClockMealMinutes(j), 0) / 60;
-  const last = lastCall(sides);
-  const lastBroken = sideWorkingHours(last, step) - sideWorkingHours(last, 0);
+  const lastBroken = open ? 0 : callWorkingHours(calls[lastN], step) - callWorkingHours(calls[lastN], 0);
   return { clocked: working + meals, lastBroken };
 }
 
@@ -1081,8 +1216,13 @@ export function calculateExpectedPay(
     estimatedTaxPercent: withholdsNothing(employer) ? 0 : employer?.estimatedTaxPercent,
   };
 
-  // Group by date
-  const byDate = new Map<string, { hours: number; mealPenalties: number; rate: number; offClockMealMinutes: number; postMealPadding: number; dayRate?: number; dayRateHours?: number; mealDuration?: 0 | 30 | 45 | 60; mealOnClock?: boolean; sides: Job[] }>();
+  // Group by day: a show's calls on one date (see dayCallsOf). Another job
+  // the same day is its own day, the same as in a shift's own pay.
+  const byDate = new Map<string, { date: string; hours: number; mealPenalties: number; rate: number; offClockMealMinutes: number; postMealPadding: number; dayRate?: number; dayRateHours?: number; mealDuration?: 0 | 30 | 45 | 60; mealOnClock?: boolean; sides: Job[] }>();
+  const dayKeyOf = (job: Job) => {
+    const day = dayCallsOf(job, allJobs);
+    return { key: day.map(j => j.id).sort().join('|'), date: firstCall(day).date };
+  };
   let ptoPay = 0;
   for (const job of jobs) {
     const hours = effectiveHoursWorked(job);
@@ -1096,7 +1236,8 @@ export function calculateExpectedPay(
       details.push({ date: job.date, hours, pay: r.totalPay, breakdown: [`PTO ${roundHours(hours)}h × $${rate.toFixed(2)}`, ...r.breakdown] });
       continue;
     }
-    const existing = byDate.get(job.date) || { hours: 0, mealPenalties: 0, rate, offClockMealMinutes: 0, postMealPadding: 0, mealDuration: job.mealDuration, mealOnClock: job.mealOnClock, sides: [] };
+    const day = dayKeyOf(job);
+    const existing = byDate.get(day.key) || { date: day.date, hours: 0, mealPenalties: 0, rate, offClockMealMinutes: 0, postMealPadding: 0, mealDuration: job.mealDuration, mealOnClock: job.mealOnClock, sides: [] };
     existing.hours += hours;
     existing.sides.push(job);
     existing.mealPenalties += job.mealPenalties || 0;
@@ -1111,10 +1252,10 @@ export function calculateExpectedPay(
       existing.dayRateHours = job.dayRateHours ?? employer?.dayRateHours;
     }
     if (job.mealDuration !== undefined) { existing.mealDuration = job.mealDuration; existing.mealOnClock = job.mealOnClock; }
-    byDate.set(job.date, existing);
+    byDate.set(day.key, existing);
   }
 
-  for (const [date, { hours, mealPenalties, rate, offClockMealMinutes, postMealPadding, mealDuration, mealOnClock, sides }] of byDate.entries()) {
+  for (const [key, { date, hours, mealPenalties, rate, offClockMealMinutes, postMealPadding, mealDuration, mealOnClock, sides }] of byDate.entries()) {
     const representative = sides[0] ?? referenceJob;
     const dayMultiplier = dayMultiplierFor({ ...representative, date }, employer, allJobs);
     // Every call's night hours count. This used to keep only the last call
@@ -1127,13 +1268,16 @@ export function calculateExpectedPay(
     const step = overtimeOptions.billingStepHours ?? 0;
     const split = isSplit ? splitDayHours(sides, step) : null;
     const holiday = dayHoliday(sides, step, employer, payer);
-    const lastNight = shiftNight(lastCall(sides), employer, payer);
-    const nightHours = sides.reduce((sum, j) => sum + shiftNight(j, employer, payer).hours, 0)
-      + (split && lastNight.hours > 0 ? Math.min(split.lastBroken, lastNight.leftAtEnd) : 0);
-    const nightLeft = split ? 0 : lastNight.leftAtEnd;
+    const { hours: nightHours, leftAtEnd: nightLeft } = dayNight(sides, split, employer, payer);
     const dayMinimum = isSplit ? 0 : callMinimum({ ...sides[0], minimumHours: sides[0].minimumHours ?? referenceJob.minimumHours }, employer);
-    const dayEntry = byDate.get(date);
-    const result = calculateDayPay(split ? split.clocked : hours, rate, dayMinimum, mealPenalties, dayMultiplier, { duration: mealDuration, onClock: mealOnClock, offClockMinutesTotal: offClockMealMinutes }, { ...overtimeOptions, nightHours, nightLeftAtEnd: nightLeft, minimumPaddingHours: isSplit ? splitMinimumPadding(sides, j => splitSideMinimum({ ...j, minimumHours: j.minimumHours ?? referenceJob.minimumHours }, employer, payer), step) : 0, holidayHours: holiday.hours, holidayExtra: holiday.extra, holidayName: holiday.name, postMealPaddingHours: postMealPadding, dayRate: dayEntry?.dayRate, dayRateHours: dayEntry?.dayRateHours, premiums: shiftPremiums({ ...firstCall(sides), date }, allJobs, employer, payer) });
+    // Calls that all touch are one call, with the shift's own minimum.
+    const oneCall = continuousCalls(sides).length === 1;
+    const sideMinimum = (j: Job) => {
+      const withRef = { ...j, minimumHours: j.minimumHours ?? referenceJob.minimumHours };
+      return oneCall ? callMinimum(withRef, employer) : splitSideMinimum(withRef, employer, payer);
+    };
+    const dayEntry = byDate.get(key);
+    const result = calculateDayPay(split ? split.clocked : hours, rate, dayMinimum, mealPenalties, dayMultiplier, { duration: mealDuration, onClock: mealOnClock, offClockMinutesTotal: offClockMealMinutes }, { ...overtimeOptions, nightHours, nightLeftAtEnd: nightLeft, minimumPaddingHours: isSplit ? splitMinimumPadding(sides, sideMinimum, step) : 0, holidayHours: holiday.hours, holidayExtra: holiday.extra, holidayName: holiday.name, postMealPaddingHours: postMealPadding, dayRate: dayEntry?.dayRate, dayRateHours: dayEntry?.dayRateHours, premiums: shiftPremiums({ ...firstCall(sides), date }, allJobs, employer, payer) });
     total += result.totalPay;
     details.push({ date, hours, pay: result.totalPay, breakdown: result.breakdown });
   }
