@@ -35,6 +35,7 @@ import { employerCovers, paidShiftIds, periodNet, periodPayments, projectPeriods
 import { explainPay } from '@/lib/payExplain';
 import PayEstimateCard from '@/components/PayEstimateCard';
 import PaymentProof, { ProofOpen, SourceTag, WhoPaid } from '@/components/PaymentProof';
+import StubPhotoDialog from '@/components/StubPhotoDialog';
 import { ProjectHoursSummary } from '@/components/ProjectHoursSummary';
 import { projectHours } from '@/lib/projectHours';
 import { PROOF_LABELS, proofFromMatch, proofKindOf, type ProofKind } from '@/lib/paymentProof';
@@ -61,7 +62,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { matchStubToShifts, type MatchConfidence } from '@/lib/stubMatching';
 import { learnFromStubs, dismissSuggestion, type Suggestion } from '@/lib/stubLearning';
-import { uploadStub, stubViewUrl, deleteStub, isStoredRef } from '@/lib/stubStorage';
+import { uploadStub, deleteStub, isStoredRef } from '@/lib/stubStorage';
 import { useAuth } from '@/lib/AuthContext';
 import { compareStubToShifts, disagreements, type RowStatus } from '@/lib/stubComparison';
 import { resizeImageForStorage, readFileAsDataUrl } from '@/lib/imageResize';
@@ -558,15 +559,15 @@ function PayIconButton({ income, className }: { income: Income; className?: stri
   );
 }
 
-function StubMark({ job, paidByHand, openProof = false }: { job: Job; paidByHand?: boolean; openProof?: boolean }) {
+function StubMark({ job, paidByHand, openProof = false, label }: { job: Job; paidByHand?: boolean; openProof?: boolean; label?: string }) {
   const { data } = useData();
-  const [open, setOpen] = useState(false);
-  // The payment this mark is about: the one with this photo, else one paid on this shift.
-  const payment = openProof
-    ? (job.payStub ? data.income.find(i => i.proofRef === job.payStub) : undefined)
-      ?? data.income.find(i => i.jobId === job.id && i.status === 'paid' && !!i.proofRef)
-      ?? data.income.find(i => i.jobId === job.id && i.status === 'paid')
-    : undefined;
+  const [open, setOpen] = useState<'photo' | 'proof' | null>(null);
+  // The payment this photo proves: its proof shows the photo, with the payment.
+  const photoPayment = job.payStub ? data.income.find(i => i.proofRef === job.payStub) : undefined;
+  // Else one paid on this shift.
+  const shiftPayment = data.income.find(i => i.jobId === job.id && i.status === 'paid' && !!i.proofRef)
+    ?? data.income.find(i => i.jobId === job.id && i.status === 'paid');
+  const payment = photoPayment ?? shiftPayment;
   const mark = job.payStub
     ? job.payStubKind === 'check'
       ? { Icon: Banknote, label: 'Cheque photographed' }
@@ -579,14 +580,27 @@ function StubMark({ job, paidByHand, openProof = false }: { job: Job; paidByHand
   // as a real stub, which made "nothing here" and "a stub is here" look alike
   // at six pixels — the one thing the mark exists to tell apart.
   if (!mark) return null;
-  if (!payment) return <mark.Icon size={12} aria-label={mark.label} className="shrink-0 text-muted-foreground" />;
+  // A photo always opens: in the proof of the payment it proves, else on its
+  // own, its shift's payment a tap away. Marked paid by hand (no photo) opens
+  // the payment, where the mark isn't inside another button.
+  const clickable = !!job.payStub || (openProof && !!payment);
+  if (!clickable) return <mark.Icon size={12} aria-label={mark.label} className="shrink-0 text-muted-foreground" />;
   return (
     <>
-      <button type="button" onClick={e => { e.stopPropagation(); setOpen(true); }} aria-label={`${mark.label}: see the proof`} data-testid="stub-mark"
-        className="-m-1 shrink-0 p-1 text-muted-foreground active:opacity-70">
-        <mark.Icon size={12} aria-hidden />
+      <button type="button" onClick={e => { e.stopPropagation(); setOpen(photoPayment || !job.payStub ? 'proof' : 'photo'); }}
+        aria-label={`${mark.label}: see it`} data-testid="stub-mark"
+        className={cn('-m-1 flex shrink-0 items-center gap-1 p-1 active:opacity-70', !label && 'text-muted-foreground')}>
+        <mark.Icon size={12} aria-hidden />{label && <span>{label}</span>}
       </button>
-      <ProofOpen income={payment} open={open} onClose={() => setOpen(false)} />
+      {payment && <ProofOpen income={payment} open={open === 'proof'} onClose={() => setOpen(null)} />}
+      {job.payStub && !photoPayment && (
+        // React carries clicks out of a pop-up to what it was opened from: kept in.
+        <span className="contents" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+          <StubPhotoDialog open={open === 'photo'} onClose={() => setOpen(null)} photoRef={job.payStub}
+            title={job.payStubKind === 'check' ? 'Check' : 'Pay stub'} subtitle={`${job.name} · ${showDay(job.date, 'EEE, MMM d')}`}
+            payment={shiftPayment} onSeePayment={() => setOpen('proof')} />
+        </span>
+      )}
     </>
   );
 }
@@ -2612,11 +2626,9 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           {payStub && !parsingStub && (
             <button
               type="button"
-              onClick={async (e) => {
+              onClick={(e) => {
                 e.preventDefault(); e.stopPropagation();
-                const url = await stubViewUrl(payStub);
-                if (!url) { toast.error("Couldn't open that stub"); return; }
-                setViewingStub(url);
+                setViewingStub(payStub);
               }}
               className="shrink-0 p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
               aria-label="View pay stub"
@@ -2644,16 +2656,9 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
 
         {/* Storing a stub nobody can look at is just a boolean with a storage
             bill — the point of keeping it is being able to check it later. */}
-        <Dialog open={!!viewingStub} onOpenChange={o => !o && setViewingStub(null)}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle className="text-mono text-sm">Pay stub</DialogTitle>
-            </DialogHeader>
-            {viewingStub && (
-              <img src={viewingStub} alt="Pay stub" className="w-full rounded-md border border-border" />
-            )}
-          </DialogContent>
-        </Dialog>
+        {/* The same photo view the stub icon on a calendar card opens. */}
+        <StubPhotoDialog open={!!viewingStub} onClose={() => setViewingStub(null)} photoRef={viewingStub}
+          title={job.payStubKind === 'check' ? 'Check' : 'Pay stub'} subtitle={`${job.name} · ${showDay(job.date, 'EEE, MMM d')}`} />
 
         {stubParsed && (
           <div className="rounded-md border border-success/30 bg-success/5 p-3 space-y-1">
@@ -4184,17 +4189,22 @@ export default function CalendarPage() {
                   const paid = calls.every(c => paidJobIds.has(c.id));
                   const overdue = calls.some(c => isOverdueUpcoming(c));
                   const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                  const stubButton = (c: Job) => (
+                  const stubButton = (c: Job) => (c.payStub ? (
+                    // A photo is there: its icon shows it. Replacing it is on the shift itself.
+                    <span className="ml-auto flex items-center text-[10px] text-mono uppercase tracking-wider opacity-80 hover:opacity-100" data-testid="card-stub">
+                      <StubMark job={c} paidByHand={paidByHandJobIds.has(c.id)} label={c.payStubKind === 'check' ? 'check' : 'stub'} />
+                    </span>
+                  ) : (
                     <button
                       type="button"
                       onClick={e => { e.stopPropagation(); setOpenStubFor(c.id); setSelectedJobId(c.id); }}
                       className="ml-auto flex items-center gap-1 text-[10px] text-mono uppercase tracking-wider opacity-80 hover:opacity-100"
-                      aria-label={c.payStub ? 'Replace the pay stub photo' : 'Add a pay stub photo'}
+                      aria-label="Add a pay stub photo"
                     >
                       <StubMark job={c} paidByHand={paidByHandJobIds.has(c.id)} />
-                      {!c.payStub && <span>+ stub</span>}
+                      <span>+ stub</span>
                     </button>
-                  );
+                  ));
                   return (
                     <div key={job.id} onClick={() => setSelectedJobId(job.id)} data-testid={split ? 'split-shift' : undefined} className={cn("rounded-md border p-3 space-y-1 cursor-pointer hover:opacity-90 transition-opacity", paid ? "bg-success/20 text-success border-success/30" : overdue ? "bg-warning/20 text-warning border-warning/30" : statusColors[job.status])}>
                       <div className="flex items-start justify-between">
