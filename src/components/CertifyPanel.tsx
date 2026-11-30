@@ -69,10 +69,10 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
   };
 
   return (
-    <section ref={ref} className="space-y-3 border border-[hsl(188_95%_62%/0.5)] bg-[#0b0614]/70 p-3" data-testid="certify">
+    <section ref={ref} className="space-y-3 border border-[hsl(var(--sc-label)/0.5)] bg-[#0b0614]/70 p-3" data-testid="certify">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="neon-heading text-[hsl(312_95%_75%)]">Certify</p>
+          <p className="neon-heading text-[hsl(var(--sc-head))]">Certify</p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {on ? `Every ${schedule.every === 14 ? '2 weeks' : 'week'}` : 'A reminder when your update to the state is due'}
           </p>

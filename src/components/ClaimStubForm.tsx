@@ -11,7 +11,7 @@ import { isClaimDay, isUnclearEmployer, readAmount, sameStub, type ClaimStub } f
 import { multiWeek, periodText } from '@/lib/stubPeriod';
 import { cn } from '@/lib/utils';
 
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 
 export interface StubDraft { employer: string; start: string; end: string; hours: string; gross: string; noWeeks?: boolean; paidOn?: string; note?: string }
@@ -80,7 +80,7 @@ export default function ClaimStubForm({ initial, id, employerNames, onDone, clas
   };
 
   return (
-    <div className={cn('space-y-3 border-t border-[hsl(312_95%_68%/0.3)] pt-3', className)} data-testid="stub-form">
+    <div className={cn('space-y-3 border-t border-[hsl(var(--sc-head)/0.3)] pt-3', className)} data-testid="stub-form">
       {/* One employer field: typed, or picked from the names as you type. */}
       <div className="space-y-1">
         <span className={LABEL}>Employer</span>
@@ -90,7 +90,7 @@ export default function ClaimStubForm({ initial, id, employerNames, onDone, clas
         ) : (
           <p className="flex items-baseline justify-between gap-2 text-[13px] text-mono" data-testid="stub-employer-set">
             <span className="min-w-0 truncate font-bold">{draft.employer}</span>
-            <button type="button" onClick={() => setChangingEmployer(true)} className="shrink-0 text-[11px] text-[hsl(188_90%_70%)] underline">Change</button>
+            <button type="button" onClick={() => setChangingEmployer(true)} className="shrink-0 text-[11px] text-[hsl(var(--sc-label))] underline">Change</button>
           </p>
         )}
       </div>
@@ -123,7 +123,7 @@ export default function ClaimStubForm({ initial, id, employerNames, onDone, clas
       <label className="block space-y-1">
         <span className={LABEL}>Paid on · optional</span>
         <input type="date" value={draft.paidOn ?? ''} onChange={e => set({ paidOn: e.target.value })} data-testid="stub-paid-on"
-          className="w-full border border-[hsl(188_95%_62%/0.5)] bg-background p-2 text-base text-mono text-foreground" />
+          className="w-full border border-[hsl(var(--sc-label)/0.5)] bg-background p-2 text-base text-mono text-foreground" />
       </label>
       {/* Anything to remember about it: never counted. */}
       <label className="block space-y-1">

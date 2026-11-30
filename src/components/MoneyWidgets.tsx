@@ -58,7 +58,7 @@ export function PaySummaryTable({ rows, jobs, employers }: { rows: PeriodStat[];
     <div className="mb-6 neon-well overflow-x-auto">
       <table className="w-full text-xs">
         <thead>
-          <tr className="neon-label text-[hsl(188_95%_72%)]">
+          <tr className="neon-label text-[hsl(var(--sc-label))]">
             <th className="text-left font-medium py-2 px-1.5">Period</th>
             <th className="text-right font-medium py-2 px-1.5">Gross</th>
             <th className="text-right font-medium py-2 px-1.5">Net</th>
@@ -123,7 +123,7 @@ export function HoursMeter({ jobs }: { jobs: Job[] }) {
   return (
     <div className="mb-6 rounded-md border border-border bg-background/30 p-3">
       <div className="flex items-baseline justify-between mb-2">
-        <p className="neon-label text-[hsl(188_95%_72%)]">
+        <p className="neon-label text-[hsl(var(--sc-label))]">
           Hours a day · {format(new Date(), 'MMMM')}
         </p>
         <p className="text-[9px] text-mono text-muted-foreground">{worked} day{worked !== 1 ? 's' : ''} · longest {Math.round(peak)}h</p>

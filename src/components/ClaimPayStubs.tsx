@@ -22,10 +22,10 @@ import {
 import { openShiftAndReturn } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
 
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 const TAG = 'shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider';
 const GOLD = 'border-[hsl(46_100%_58%)] text-[hsl(46_100%_58%)]';
-const CYAN = 'border-[hsl(188_95%_62%)] text-[hsl(188_95%_72%)]';
+const CYAN = 'border-[hsl(var(--sc-label))] text-[hsl(var(--sc-label))]';
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 /** A PDF's pages read, at most: each is one read. */
 const MAX_PDF_PAGES = 10;
@@ -451,7 +451,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
 
   return (
     <section ref={sectionRef} data-testid="claim-stubs"
-      className={cn('neon-well space-y-2.5 p-3', dropping && 'outline outline-2 outline-dashed outline-[hsl(188_95%_62%)]')}
+      className={cn('neon-well space-y-2.5 p-3', dropping && 'outline outline-2 outline-dashed outline-[hsl(var(--sc-label))]')}
       onDragOver={e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false); }}
       onDrop={e => void onDrop(e)}>
@@ -459,7 +459,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         {/* The list folds away under its heading; the count shows either way. */}
         <button type="button" onClick={() => setListOpen(o => !o)} disabled={listed.length === 0} aria-expanded={listOpen}
           data-testid="stub-list-toggle" className="min-w-0 text-left">
-          <p className="neon-heading flex items-center gap-1 text-[hsl(312_95%_75%)]">
+          <p className="neon-heading flex items-center gap-1 text-[hsl(var(--sc-head))]">
             Pay stubs{stubs.length > 0 ? ` · ${stubs.length}` : ''}
             {listed.length > 0 && <ChevronDown size={13} className={cn('shrink-0 transition-transform', listOpen && 'rotate-180')} aria-hidden />}
           </p>
@@ -503,7 +503,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
 
       {/* What the reader found: every paycheck, to confirm before it's kept. */}
       {found && (
-        <div className="space-y-2 border-t border-[hsl(312_95%_68%/0.3)] pt-2.5" data-testid="stub-found">
+        <div className="space-y-2 border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5" data-testid="stub-found">
           <p className={LABEL}>Read from {readFrom} · {found.length} paycheck{found.length === 1 ? '' : 's'}</p>
           <p className="text-[11px] text-mono text-muted-foreground">Check each against {readFrom === 'the photo' || readFrom === 'the PDF' ? readFrom : 'the stubs'}. Ticked ones are added.</p>
           <ul className="space-y-1.5">
@@ -516,7 +516,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                     aria-label={`${f.keep ? 'Keeping' : 'Not keeping'} ${f.employer || 'this paycheck'}`}
                     onClick={() => setFound(cur => cur && cur.map(x => (x.key === f.key ? { ...x, keep: !x.keep } : x)))}
                     className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border', f.keep
-                      ? 'border-dot-paid bg-dot-paid/20 text-dot-paid' : 'border-[hsl(188_95%_62%/0.6)] text-transparent', (!complete || f.already) && 'opacity-40')}>
+                      ? 'border-dot-paid bg-dot-paid/20 text-dot-paid' : 'border-[hsl(var(--sc-label)/0.6)] text-transparent', (!complete || f.already) && 'opacity-40')}>
                     <Check size={15} strokeWidth={3} aria-hidden />
                   </button>
                   <div className="min-w-0 flex-1">
@@ -533,7 +533,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                     </p>
                     {f.already && <p className="text-[11px] text-muted-foreground"><span className={cn(TAG, 'border-border text-muted-foreground')}>Already have it</span> not added twice</p>}
                     {!complete && !f.already && (
-                      <button type="button" onClick={() => fixFound(f)} className="mt-0.5 text-[11px] text-[hsl(188_90%_70%)] underline">
+                      <button type="button" onClick={() => fixFound(f)} className="mt-0.5 text-[11px] text-[hsl(var(--sc-label))] underline">
                         Missing {[!f.employer && 'employer', !(f.start && f.end) && 'pay period', !(f.hours || f.gross) && 'hours or gross'].filter(Boolean).join(', ')}: fill in
                       </button>
                     )}
@@ -557,7 +557,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       )}
 
       {listed.length > 0 && listOpen && (
-        <ul className="divide-y divide-[hsl(312_95%_68%/0.2)] border-t border-[hsl(312_95%_68%/0.3)]" data-testid="stub-list">
+        <ul className="divide-y divide-[hsl(var(--sc-head)/0.2)] border-t border-[hsl(var(--sc-head)/0.3)]" data-testid="stub-list">
           {listed.map(s => (
             <li key={s.id} id={`claim-stub-${s.id}`} className="py-2 transition-colors">
               <div className="flex items-baseline justify-between gap-2">
@@ -613,7 +613,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                 const use = uses.find(u => u.stub.id === s.id);
                 if (!use?.left?.length) return null;
                 return (
-                  <div className="mt-1.5 space-y-1 border border-[hsl(188_95%_62%/0.25)] p-2" data-testid="stub-left">
+                  <div className="mt-1.5 space-y-1 border border-[hsl(var(--sc-label)/0.25)] p-2" data-testid="stub-left">
                     <p className={LABEL}>Not on this stub · count from the calendar</p>
                     {use.left.map(c => (
                       <div key={c.jobId} className="flex items-center justify-between gap-2 text-[12px] text-mono" data-testid="stub-left-shift">
@@ -622,7 +622,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                           const next = [...(s.shiftIds ?? []), c.jobId];
                           const all = next.length >= (use.covered?.length ?? 0) + use.left!.length;
                           setShiftIds(s, all ? undefined : next, `${claimDay(c.date, false)} is on the ${s.employer} stub again`);
-                        }} className="shrink-0 text-[11px] font-bold text-[hsl(312_95%_75%)] active:opacity-70" data-testid="stub-left-add">
+                        }} className="shrink-0 text-[11px] font-bold text-[hsl(var(--sc-head))] active:opacity-70" data-testid="stub-left-add">
                           On this stub
                         </button>
                       </div>
@@ -636,7 +636,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                 if (use?.status !== 'calendar' || !use.covered?.length) return null;
                 const diff = s.gross - use.estimate;
                 return (
-                  <details className="group mt-1.5 border border-[hsl(188_95%_62%/0.35)]" data-testid="stub-covered">
+                  <details className="group mt-1.5 border border-[hsl(var(--sc-label)/0.35)]" data-testid="stub-covered">
                     {/* Folded until tapped: which figure counts shows either way. */}
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-2 [&::-webkit-details-marker]:hidden" data-testid="stub-covered-toggle">
                       <span className="min-w-0">
@@ -645,14 +645,14 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                           Counted: {use.usesPay ? `the stub's ${claimMoney(s.gross)} (estimate ${claimMoney(use.estimate)})` : `the estimate, ${claimMoney(use.estimate)} · stub says ${claimMoney(s.gross)}`}
                         </span>
                       </span>
-                      <ChevronDown size={15} className="shrink-0 text-[hsl(188_90%_70%)] transition-transform group-open:rotate-180" aria-hidden />
+                      <ChevronDown size={15} className="shrink-0 text-[hsl(var(--sc-label))] transition-transform group-open:rotate-180" aria-hidden />
                     </summary>
                     <div className="space-y-1.5 px-2 pb-2">
-                    <ul className="divide-y divide-[hsl(188_95%_62%/0.15)]">
+                    <ul className="divide-y divide-[hsl(var(--sc-label)/0.15)]">
                       {use.covered.map(c => (
                         <li key={c.jobId} className="space-y-0.5 py-1.5 text-[12px] text-mono" data-testid="stub-covered-shift">
                           <div className="flex items-baseline justify-between gap-2">
-                            <button type="button" onClick={() => openShiftAndReturn(navigate, c.jobId, { path: '/benefits/unemployment' })} className="flex min-w-0 items-center gap-0.5 text-left font-bold text-[hsl(188_90%_70%)]"
+                            <button type="button" onClick={() => openShiftAndReturn(navigate, c.jobId, { path: '/benefits/unemployment' })} className="flex min-w-0 items-center gap-0.5 text-left font-bold text-[hsl(var(--sc-label))]"
                               aria-label={`Open the shift on ${claimDay(c.date, false)}`}>
                               <span className="truncate">{claimDay(c.date)} · {c.hours} h</span><ChevronRight size={13} className="shrink-0" aria-hidden />
                             </button>
@@ -664,20 +664,20 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                               <input key={`${c.jobId}-${c.rate ?? ''}`} defaultValue={c.rate ?? ''} inputMode="decimal" aria-label={`Rate for ${claimDay(c.date, false)}`}
                                 onBlur={e => void setRate(c.jobId, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                                 data-testid="stub-covered-rate"
-                                className="w-16 border border-[hsl(188_95%_62%/0.4)] bg-background px-1.5 py-0.5 text-base text-foreground" />
+                                className="w-16 border border-[hsl(var(--sc-label)/0.4)] bg-background px-1.5 py-0.5 text-base text-foreground" />
                               /h
                             </label>
                             <span className={cn('shrink-0', use.usesPay ? 'neon-title font-bold text-[hsl(46_100%_58%)]' : 'text-[hsl(46_100%_58%)]')}>stub {claimMoney(c.share)}</span>
                           </div>
                           <button type="button" data-testid="stub-covered-drop"
                             onClick={() => setShiftIds(s, use.covered!.map(x => x.jobId).filter(id => id !== c.jobId), `${claimDay(c.date, false)} counts from the calendar, not the ${s.employer} stub`)}
-                            className="text-[11px] font-bold text-[hsl(312_95%_75%)] active:opacity-70">
+                            className="text-[11px] font-bold text-[hsl(var(--sc-head))] active:opacity-70">
                             Not on this stub
                           </button>
                         </li>
                       ))}
                     </ul>
-                    <p className="flex flex-wrap justify-between gap-x-2 border-t border-[hsl(188_95%_62%/0.25)] pt-1 text-[11px] text-mono">
+                    <p className="flex flex-wrap justify-between gap-x-2 border-t border-[hsl(var(--sc-label)/0.25)] pt-1 text-[11px] text-mono">
                       <span>Estimate {claimMoney(use.estimate)} · stub {claimMoney(s.gross)}</span>
                       <span className={diff >= 0 ? 'text-dot-paid' : 'text-warning'}>{diff >= 0 ? '+' : '−'}{claimMoney(Math.abs(diff))}</span>
                     </p>

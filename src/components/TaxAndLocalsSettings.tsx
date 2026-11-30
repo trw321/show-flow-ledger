@@ -19,7 +19,7 @@ import { Link } from 'react-router-dom';
  */
 
 const FIELD = 'h-9 text-sm text-mono';
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 
 export default function TaxAndLocalsSettings() {
   const { prefs, setPayer } = useUserPrefs();
@@ -63,7 +63,7 @@ export default function TaxAndLocalsSettings() {
     <div className="space-y-6">
       {/* ── Your tax ──────────────────────────────────────────────────── */}
       <details className="group neon-well px-3 py-2.5">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 neon-heading text-[hsl(312_95%_75%)]">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 neon-heading text-[hsl(var(--sc-head))]">
           Tax & year-end budget
           <span className="text-[10px] font-normal normal-case tracking-normal">{budgetYear} estimate</span>
         </summary>
@@ -241,7 +241,7 @@ export default function TaxAndLocalsSettings() {
       {/* ── Your locals ───────────────────────────────────────────────── */}
       <section>
         <div className="flex items-center justify-between mb-3">
-          <p className="neon-heading text-[hsl(312_95%_75%)]">
+          <p className="neon-heading text-[hsl(var(--sc-head))]">
             Your locals
           </p>
           <button

@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils';
 const daysText = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 
 /** A label in the arcade font, small, in the cyan of the calendar's lines. */
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 
 /** A gross figure that copies itself when tapped, with a small copy mark to say so. */
 function GrossButton({ amount, onCopy, className }: { amount: number; onCopy: (n: number) => void; className?: string }) {
@@ -36,7 +36,7 @@ function GrossButton({ amount, onCopy, className }: { amount: number; onCopy: (n
     <button type="button" onClick={() => onCopy(amount)} aria-label={`Copy ${claimMoney(amount)}`} data-testid="copy-amount"
       className={cn('neon-title flex shrink-0 items-center gap-1 font-bold text-mono active:opacity-70', className)}>
       {claimMoney(amount)}
-      <Copy size={11} className="text-[hsl(188_90%_70%)]" aria-hidden />
+      <Copy size={11} className="text-[hsl(var(--sc-label))]" aria-hidden />
     </button>
   );
 }
@@ -278,7 +278,7 @@ export default function UnemploymentPage() {
       bleed
       title={
         <div className="flex items-center gap-2">
-          <Link to="/benefits" aria-label="Back to Benefits" className="-ml-1 p-1 text-[hsl(188_90%_70%)]"><ArrowLeft size={20} /></Link>
+          <Link to="/benefits" aria-label="Back to Benefits" className="-ml-1 p-1 text-[hsl(var(--sc-label))]"><ArrowLeft size={20} /></Link>
           <h1 className="neon-title text-lg font-display tracking-wide leading-none">Unemployment claim</h1>
         </div>
       }
@@ -291,26 +291,26 @@ export default function UnemploymentPage() {
         {/* The dates: one line once saved, the wheels when tapped (or when they run backwards). */}
         {!(datesOpen || backwards) ? (
           <button type="button" onClick={openDates} aria-expanded={false} data-testid="claim-dates-summary"
-            className="flex w-full items-center justify-between gap-3 border border-[hsl(312_95%_68%/0.5)] bg-[#0b0614]/70 p-3 text-left">
+            className="flex w-full items-center justify-between gap-3 border border-[hsl(var(--sc-head)/0.5)] bg-[#0b0614]/70 p-3 text-left">
             <span className="min-w-0">
-              <span className="block neon-heading text-[hsl(312_95%_75%)]">Claim dates</span>
+              <span className="block neon-heading text-[hsl(var(--sc-head))]">Claim dates</span>
               <span className="mt-1 block text-[13px] font-bold text-mono text-foreground">{claimDay(range.from, false)} to {claimDay(range.through, false)}</span>
               <span className="block text-[11px] text-mono text-muted-foreground">
                 Weeks run {weekRun(range.weekEnd)} · <span className={saveState === 'saved' ? 'text-dot-paid' : ''}>{saveState === 'saved' ? '✓ Saved' : 'Saving…'}</span>
               </span>
             </span>
-            <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-mono text-[hsl(188_90%_70%)]">
+            <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-mono text-[hsl(var(--sc-label))]">
               Change <ChevronDown size={14} aria-hidden />
             </span>
           </button>
         ) : (
-        <div className="space-y-3 border border-[hsl(312_95%_68%/0.5)] bg-[#0b0614]/70 p-3" data-testid="claim-dates">
+        <div className="space-y-3 border border-[hsl(var(--sc-head)/0.5)] bg-[#0b0614]/70 p-3" data-testid="claim-dates">
           {/* Fold it back without changing anything. */}
           {!backwards && prefs.claimRange && (
             <button type="button" onClick={() => setDatesOpen(false)} aria-expanded data-testid="claim-dates-fold"
               className="flex w-full items-center justify-between gap-2 text-left">
-              <span className="neon-heading text-[hsl(312_95%_75%)]">Claim dates</span>
-              <ChevronDown size={14} className="rotate-180 text-[hsl(188_90%_70%)]" aria-hidden />
+              <span className="neon-heading text-[hsl(var(--sc-head))]">Claim dates</span>
+              <ChevronDown size={14} className="rotate-180 text-[hsl(var(--sc-label))]" aria-hidden />
             </button>
           )}
           <DateWheels label="From" value={range.from} firstYear={firstYear} lastYear={thisYear} testId="claim-from"
@@ -320,7 +320,7 @@ export default function UnemploymentPage() {
           {/* Most states count weeks Sunday to Saturday; some don't. */}
           <div className="flex items-center gap-3" data-testid="claim-week-end">
             <div className="min-w-0 flex-1">
-              <p className="neon-heading text-[hsl(312_95%_75%)]">Weeks end on</p>
+              <p className="neon-heading text-[hsl(var(--sc-head))]">Weeks end on</p>
               <p className="mt-1 text-[11px] text-mono text-muted-foreground">{weekRun(range.weekEnd)}</p>
             </div>
             <div className="w-24 shrink-0">
@@ -454,10 +454,10 @@ export default function UnemploymentPage() {
                 <span>Checked {checkedHere} of {summary.weeks.length} weeks</span>
                 {checkedHere > 0 && (
                   <button type="button" onClick={() => setClaimChecked(prefs.claimChecked.filter(d => !summary.weeks.some(w => w.weekEnding === d)))}
-                    className="text-[hsl(188_90%_70%)] underline">Clear ticks</button>
+                    className="text-[hsl(var(--sc-label))] underline">Clear ticks</button>
                 )}
               </p>
-              <ul className="neon-well divide-y divide-[hsl(312_95%_68%/0.25)]" data-testid="claim-weeks">
+              <ul className="neon-well divide-y divide-[hsl(var(--sc-head)/0.25)]" data-testid="claim-weeks">
                 {weeks.map(w => (
                   <li key={w.weekEnding} className={cn('flex gap-2.5 px-3 py-2.5', checked.has(w.weekEnding) && 'bg-[hsl(140_100%_52%/0.06)]')}>
                     <div className="flex shrink-0 flex-col items-center gap-1.5 pt-0.5">
@@ -465,12 +465,12 @@ export default function UnemploymentPage() {
                         aria-label={`${checked.has(w.weekEnding) ? 'Checked' : 'Check'}: week ending ${claimDay(w.weekEnding, false)}`} data-testid="week-check"
                         className={cn('flex h-6 w-6 items-center justify-center border', checked.has(w.weekEnding)
                           ? 'border-dot-paid bg-dot-paid/20 text-dot-paid shadow-[0_0_6px_hsl(var(--dot-paid)/0.6)]'
-                          : 'border-[hsl(188_95%_62%/0.6)] text-transparent')}>
+                          : 'border-[hsl(var(--sc-label)/0.6)] text-transparent')}>
                         <Check size={15} strokeWidth={3} aria-hidden />
                       </button>
                       <button type="button" onClick={() => setStubRequest({ start: w.start, end: w.end, nonce: Date.now() })}
                         aria-label={`Add a pay stub for the week ending ${claimDay(w.weekEnding, false)}`} data-testid="week-add"
-                        className="flex h-6 w-6 items-center justify-center border border-[hsl(312_95%_68%/0.6)] text-[hsl(312_95%_75%)]">
+                        className="flex h-6 w-6 items-center justify-center border border-[hsl(var(--sc-head)/0.6)] text-[hsl(var(--sc-head))]">
                         <Plus size={14} aria-hidden />
                       </button>
                     </div>
@@ -569,7 +569,7 @@ export default function UnemploymentPage() {
               <div className="neon-well space-y-1.5 p-3" data-testid="claim-left-out">
                 <p className={LABEL}>Left off the claim · {leftOutShifts.length}</p>
                 <p className="text-[11px] text-mono text-muted-foreground">Still on the calendar, not counted here.</p>
-                <ul className="divide-y divide-[hsl(312_95%_68%/0.15)]">
+                <ul className="divide-y divide-[hsl(var(--sc-head)/0.15)]">
                   {leftOutShifts.map(j => (
                     <li key={j.id} className="flex items-center justify-between gap-2 py-1.5 text-[12px] text-mono" data-testid="claim-left-out-shift">
                       <span className="min-w-0">

@@ -14,7 +14,7 @@ interface Props {
 // whole background here.
 export default function LampPageWrapper({ title, description, action, children }: Props) {
   return (
-    <div className="relative rounded-lg border border-border overflow-hidden bg-[#0a0806]">
+    <div className="relative rounded-lg border border-border overflow-hidden bg-[hsl(var(--sc-page))]">
       <div className="relative z-10 p-4 md:p-5">
         {/* The lamp sits in the header row rather than floating behind the
             page. Absolutely positioned, nothing reserved space for it, so the

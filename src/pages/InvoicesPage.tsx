@@ -29,7 +29,7 @@ import { roundHours } from '@/lib/hoursFormat';
 
 const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const FIELD = 'h-9 text-sm';
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 const sameClient = (a: string, b: string) => nameSimilarity(a, b) >= 0.82;
 
 type Draft = Omit<Invoice, 'id' | 'createdAt'>;
@@ -125,7 +125,7 @@ function InvoiceForm({ initial, onSave, onCancel }: {
       {/* What to bill: the client's shifts, and your crew's on them. */}
       {d.client.trim() && (
         <div className="pixel-panel space-y-1.5 p-2.5">
-          <p className="neon-label text-[hsl(188_95%_72%)]">Not billed yet · {d.client}</p>
+          <p className="neon-label text-[hsl(var(--sc-label))]">Not billed yet · {d.client}</p>
           {notAdded.length === 0 ? (
             <p className="text-[11px] text-muted-foreground">No worked shifts for {d.client} left to bill.</p>
           ) : (
@@ -290,7 +290,7 @@ export default function InvoicesPage() {
         <Collapsible open={fromOpen} onOpenChange={setFromOpen} className="pixel-panel mb-4 p-3">
           <CollapsibleTrigger className="flex w-full items-center gap-2 text-left">
             <ChevronRight size={14} className={cn('text-muted-foreground transition-transform', fromOpen && 'rotate-90')} />
-            <span className="flex-1 neon-label text-[hsl(188_95%_72%)]">Your details on invoices</span>
+            <span className="flex-1 neon-label text-[hsl(var(--sc-label))]">Your details on invoices</span>
             <span className="truncate text-[11px] text-muted-foreground">{prefs.invoiceFrom?.business ?? prefs.invoiceFrom?.name ?? 'not set'}</span>
           </CollapsibleTrigger>
           <CollapsibleContent><FromForm /></CollapsibleContent>

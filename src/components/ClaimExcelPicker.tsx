@@ -3,7 +3,7 @@ import { Download } from 'lucide-react';
 import { CLAIM_SHEETS, EMPLOYER_COLUMNS, WEEK_COLUMNS, readExcelPicks, type ClaimExcelPicks, type ClaimSheet } from '@/lib/claimExcel';
 import { cn } from '@/lib/utils';
 
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 const PICKS_KEY = 'show-flow-claim-excel';
 const chip = (on: boolean) => cn('pixel-button px-2 py-1 text-[11px] font-bold text-mono', on ? 'pick-on' : 'pick-off');
 
@@ -72,7 +72,7 @@ export default function ClaimExcelPicker({ employers, hasStubs, onDownload }: {
         <div className="flex items-center justify-between gap-2">
           <p className={LABEL}>Employers · {included} of {employers.length}</p>
           <button type="button" onClick={() => setPicks(p => ({ ...p, leaveOut: included === employers.length ? employers.map(e => e.name) : [] }))}
-            className="text-[11px] font-bold text-mono text-[hsl(312_95%_75%)] active:opacity-70" data-testid="excel-all">
+            className="text-[11px] font-bold text-mono text-[hsl(var(--sc-head))] active:opacity-70" data-testid="excel-all">
             {included === employers.length ? 'None' : 'All'}
           </button>
         </div>

@@ -119,41 +119,72 @@
     --font-body: 'DM Sans', sans-serif;
     --font-mono: 'Space Mono', monospace;
     --font-spooky: 'Creepster', cursive;
+
+    /* The colour scheme's settings (see the schemes below). Defaults are the
+       neon the app had: pink headings, cyan labels, dark wells and page. */
+    --sc-head: 312 95% 75%;      /* headings, section titles, glows round boxes */
+    --sc-label: 188 95% 72%;     /* labels, day letters, buttons, fine lines */
+    --sc-on-head: 312 70% 8%;    /* writing on a filled heading-colour pill */
+    --sc-well: 261 54% 5%;       /* the inside of boxes */
+    --sc-page: 30 25% 3%;        /* the page behind the boxes */
+    /* Each employer's bar colour, and the writing on it. */
+    --emp-1: 170 100% 48%; --emp-1-ink: 280 60% 7%;
+    --emp-2: 312 100% 66%; --emp-2-ink: 280 60% 7%;
+    --emp-3: 84 100% 52%;  --emp-3-ink: 280 60% 7%;
+    --emp-4: 0 0% 96%;     --emp-4-ink: 280 60% 7%;
+    --emp-5: 24 100% 56%;  --emp-5-ink: 280 60% 7%;
+    --emp-6: 232 100% 72%; --emp-6-ink: 280 60% 7%;
+    /* The calendar's four quick buttons: each its own colour by default. */
+    --qb-1: var(--primary); --qb-2: var(--accent); --qb-3: var(--info); --qb-4: 46 100% 58%;
+  }
+  /* In a scheme they share its label colour. */
+  [data-scheme] { --qb-1: var(--sc-label); --qb-2: var(--sc-label); --qb-3: var(--sc-label); --qb-4: var(--sc-label); }
+
+  /* Four colour schemes, picked in Settings. The calm three keep colour for
+     money only (green paid, red late, amber needs hours; owed plain, upcoming
+     faint) and use one accent for everything else. The colourful one is the
+     owner's own palette, picked on the restyle mock-up (2026-11-29). */
+
+  /* Status only: quiet blue-greys; colour is for money. */
+  [data-scheme="status"] {
+    --base-h: 235; --base-s: 76; --base-l: 43.75; --depth: 0.52; --spread: 0.1;
+    --sc-head: 240 30% 95%; --sc-label: 232 22% 72%; --sc-on-head: 235 50% 10%;
+    --sc-well: 231 24% 6%; --sc-page: 231 24% 6%;
+    --emp-1: 232 60% 86%; --emp-2: 232 45% 78%; --emp-3: 232 70% 92%; --emp-4: 220 40% 74%; --emp-5: 240 50% 82%; --emp-6: 228 35% 88%;
+    --emp-1-ink: 235 50% 10%; --emp-2-ink: 235 50% 10%; --emp-3-ink: 235 50% 10%; --emp-4-ink: 235 50% 10%; --emp-5-ink: 235 50% 10%; --emp-6-ink: 235 50% 10%;
+    --dot-paid: 148 78% 58%; --dot-pending: 240 30% 95%; --dot-late: 354 100% 71%; --dot-overdue: 42 100% 65%; --dot-upcoming: 232 18% 62%;
   }
 
-  /* Four gels. Each sets the one base colour and its depth; every surface,
-     edge and dim text in the app follows from those. */
-
-  /* Deep violet — darker base, so it needs less depth to sit right. */
-  [data-theme="violet"] {
-    --base-h: 270;
-    --base-s: 84;
-    --base-l: 40;
-    --depth: 0.42;
-    --spread: 0.11;
+  /* One accent: the neon pink, and nothing else but the money. */
+  [data-scheme="pink"] {
+    --base-h: 235; --base-s: 76; --base-l: 43.75; --depth: 0.52; --spread: 0.1;
+    --sc-head: 319 100% 72%; --sc-label: 319 70% 80%; --sc-on-head: 320 70% 9%;
+    --sc-well: 260 23% 5%; --sc-page: 260 23% 5%;
+    --emp-1: 319 100% 72%; --emp-2: 285 100% 77%; --emp-3: 325 100% 80%; --emp-4: 305 90% 70%; --emp-5: 335 95% 76%; --emp-6: 295 80% 82%;
+    --emp-1-ink: 320 70% 9%; --emp-2-ink: 320 70% 9%; --emp-3-ink: 320 70% 9%; --emp-4-ink: 320 70% 9%; --emp-5-ink: 320 70% 9%; --emp-6-ink: 320 70% 9%;
+    --dot-paid: 148 78% 58%; --dot-pending: 300 30% 96%; --dot-late: 354 100% 71%; --dot-overdue: 42 100% 65%; --dot-upcoming: 260 12% 62%;
   }
 
-  /* Chroma green — a light yellow-green, so it takes much more depth before
-     it reads as a surface rather than a highlighter. */
-  [data-theme="green"] {
-    --base-h: 64;
-    --base-s: 70;
-    --base-l: 52;
-    --depth: 0.72;
-    --spread: 0.09;
-    --primary: var(--base-h) 70% 56%;
-    --primary-foreground: 64 60% 8%;
+  /* Ice blue: one hue, blue to cyan; employers told apart by lightness. */
+  [data-scheme="ice"] {
+    --base-h: 229; --base-s: 79; --base-l: 41.7; --depth: 0.52; --spread: 0.1;
+    --sc-head: 196 100% 75%; --sc-label: 200 70% 78%; --sc-on-head: 215 70% 10%;
+    --sc-well: 224 38% 6%; --sc-page: 224 38% 6%;
+    --emp-1: 194 100% 81%; --emp-2: 203 100% 68%; --emp-3: 197 100% 90%; --emp-4: 214 100% 62%; --emp-5: 218 100% 76%; --emp-6: 186 90% 70%;
+    --emp-1-ink: 215 70% 10%; --emp-2-ink: 215 70% 10%; --emp-3-ink: 215 70% 10%; --emp-4-ink: 215 70% 10%; --emp-5-ink: 215 70% 10%; --emp-6-ink: 215 70% 10%;
+    --dot-paid: 148 78% 58%; --dot-pending: 210 60% 96%; --dot-late: 354 100% 71%; --dot-overdue: 42 100% 65%; --dot-upcoming: 215 22% 60%;
   }
 
-  /* Gunmetal — barely saturated on purpose. The one quiet option. */
-  [data-theme="gunmetal"] {
-    --base-h: 207;
-    --base-s: 16;
-    --base-l: 46;
-    --depth: 0.56;
-    --spread: 0.13;
-    --primary: 199 70% 62%;
-    --primary-foreground: 199 50% 10%;
+  /* Colourful: the owner's palette. Late (#a41313) and owed (#2446f0) are as
+     picked, though dark on this ground; their glow helps them read. */
+  [data-scheme="mine"] {
+    --base-h: 264; --base-s: 87; --base-l: 12.5; --depth: 0.52; --spread: 0.1;
+    --primary: 318 20% 72%; --primary-foreground: 264 87% 6%;
+    --sc-head: 318 5% 48%; --sc-label: 318 10% 70%; --sc-on-head: 264 87% 6%;
+    --sc-well: 251 87% 9%; --sc-page: 251 87% 9%;
+    --emp-1: 284 63% 19%; --emp-2: 313 100% 65%; --emp-3: 84 100% 55%; --emp-4: 0 0% 100%; --emp-5: 206 100% 56%; --emp-6: 318 5% 48%;
+    --emp-1-ink: 0 0% 98%; --emp-2-ink: 264 87% 6%; --emp-3-ink: 264 87% 6%; --emp-4-ink: 264 87% 6%; --emp-5-ink: 264 87% 6%; --emp-6-ink: 0 0% 98%;
+    --dot-paid: 143 88% 52%; --dot-pending: 230 87% 54%; --dot-late: 0 79% 36%; --dot-overdue: 58 97% 36%; --dot-upcoming: 179 96% 65%;
   }
 }
 
@@ -211,12 +242,12 @@
     /* The unemployment claim's look, app-wide: a dark well with a pink neon
        tube round it and a cyan haze inside (the same as .neon-well below).
        The border stays, clear, so nothing that sits in one moves. */
-    background: #0b0614;
+    background: hsl(var(--sc-well));
     border: 1px solid transparent;
     box-shadow:
-      inset 0 0 0 1px hsl(312 95% 68% / 0.75),
-      0 0 8px hsl(312 100% 65% / 0.35),
-      inset 0 0 14px hsl(188 100% 55% / 0.18);
+      inset 0 0 0 1px hsl(var(--sc-head) / 0.75),
+      0 0 8px hsl(var(--sc-head) / 0.35),
+      inset 0 0 14px hsl(var(--sc-label) / 0.18);
   }
 
   /* The same cell pressed in rather than raised — for wells, meters and
@@ -304,8 +335,8 @@
     left: 0;
     right: 0;
     height: 1px;
-    background: hsl(312 95% 68% / 0.6);
-    box-shadow: 0 0 6px 0.5px hsl(312 100% 65% / 0.55);
+    background: hsl(var(--sc-head) / 0.6);
+    box-shadow: 0 0 6px 0.5px hsl(var(--sc-head) / 0.55);
     pointer-events: none;
   }
   .neon-grid::after { bottom: 0; }
@@ -317,23 +348,23 @@
     bottom: 0;
     left: 0;
     width: 1px;
-    background: hsl(188 95% 62% / 0.3);
-    box-shadow: 0 0 5px hsl(188 100% 60% / 0.35);
+    background: hsl(var(--sc-label) / 0.3);
+    box-shadow: 0 0 5px hsl(var(--sc-label) / 0.35);
     pointer-events: none;
   }
   /* A title in white with a pink-and-cyan halo, like a sign in a window. */
   .neon-title {
     color: hsl(0 0% 98%);
-    text-shadow: 0 0 3px hsl(312 100% 72% / 0.9), 0 0 10px hsl(312 100% 62% / 0.5), 0 0 18px hsl(188 100% 55% / 0.25);
+    text-shadow: 0 0 3px hsl(var(--sc-head) / 0.9), 0 0 10px hsl(var(--sc-head) / 0.5), 0 0 18px hsl(var(--sc-label) / 0.25);
   }
   /* A neon window: a dark well with a pink tube round it and a cyan haze in it.
      The date wheels show their one value through it. */
   .neon-well {
-    background: #0b0614;
+    background: hsl(var(--sc-well));
     box-shadow:
-      inset 0 0 0 1px hsl(312 95% 68% / 0.75),
-      0 0 8px hsl(312 100% 65% / 0.35),
-      inset 0 0 14px hsl(188 100% 55% / 0.18);
+      inset 0 0 0 1px hsl(var(--sc-head) / 0.75),
+      0 0 8px hsl(var(--sc-head) / 0.35),
+      inset 0 0 14px hsl(var(--sc-label) / 0.18);
   }
 
   /* A glow in the writing's own colour, kept faint enough to stay crisp. */

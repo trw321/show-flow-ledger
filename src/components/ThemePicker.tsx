@@ -2,38 +2,42 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * The four gels. Each is one base colour; every surface, edge and dim text in
- * the app derives from it in CSS, so switching is a single attribute on <html>
- * and nothing here needs to know what any of those surfaces are.
+ * The four colour schemes. Each is a block in index.css that sets the page
+ * and bar colours, the one accent, the employers' bar colours and the money's
+ * colours; switching is a single attribute on <html>, so nothing here needs to
+ * know what any surface is.
  *
- * swatch is only for the buttons below — the real colour comes from index.css.
+ * swatches are only for the buttons below (accent, then paid, owed, late):
+ * the real colours come from index.css.
  */
 export const THEMES = [
-  { id: '', name: 'Electric Blue', swatch: '#1a2bd4' },
-  { id: 'violet', name: 'Deep Violet', swatch: '#5c21bd' },
-  { id: 'green', name: 'Chroma Green', swatch: '#3f4714' },
-  { id: 'gunmetal', name: 'Gunmetal', swatch: '#3a434a' },
+  { id: 'mine', name: 'Colourful', note: 'Your own palette', swatches: ['#81747d', '#19f06b', '#2446f0', '#a41313'] },
+  { id: 'status', name: 'Status only', note: 'Colour just for money', swatches: ['#9aa3ff', '#4be38c', '#f1f2fa', '#ff6b7a'] },
+  { id: 'pink', name: 'Pink accent', note: 'One neon pink', swatches: ['#ff6fd2', '#4be38c', '#f6f2fb', '#ff6b7a'] },
+  { id: 'ice', name: 'Ice blue', note: 'Blue to cyan', swatches: ['#7fdcff', '#4be38c', '#eef6ff', '#ff6b7a'] },
 ] as const;
 
-const STORAGE_KEY = 'showflow-theme';
+const STORAGE_KEY = 'showflow-scheme';
+const DEFAULT = 'mine';
 
-/** The saved gel, or the default when nothing has been chosen or storage is unreadable. */
+/** The saved scheme, or the default when nothing has been chosen or storage is unreadable. */
 export function loadTheme(): string {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return THEMES.some(t => t.id === saved) ? saved! : '';
+    return THEMES.some(t => t.id === saved) ? saved! : DEFAULT;
   } catch {
-    return '';
+    return DEFAULT;
   }
 }
 
 /**
- * Put the gel on <html>. Called at startup before React paints, so the app
- * never flashes the default colour on the way to the chosen one.
+ * Put the scheme on <html>. Called at startup before React paints, so the
+ * app never flashes another colour on the way to the chosen one. The old
+ * colour gels (data-theme) are gone; one left from before is cleared.
  */
 export function applyTheme(id: string) {
-  if (id) document.documentElement.setAttribute('data-theme', id);
-  else document.documentElement.removeAttribute('data-theme');
+  document.documentElement.removeAttribute('data-theme');
+  document.documentElement.setAttribute('data-scheme', THEMES.some(t => t.id === id) ? id : DEFAULT);
 }
 
 export default function ThemePicker() {
@@ -44,38 +48,37 @@ export default function ThemePicker() {
     try {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch {
-      // Private window or storage blocked — the colour still applies for now.
+      // Private window or storage blocked: the colours still apply for now.
     }
   }, [theme]);
 
   return (
     <section>
-      <p className="neon-heading text-[hsl(312_95%_75%)] mb-3">
+      <p className="neon-heading text-[hsl(var(--sc-head))] mb-3">
         Colour
       </p>
-      <div className="grid grid-cols-2 gap-2">
-        {THEMES.map(({ id, name, swatch }) => {
+      <div className="grid grid-cols-2 gap-2" data-testid="scheme-picker">
+        {THEMES.map(({ id, name, note, swatches }) => {
           const active = theme === id;
           return (
             <button
-              key={id || 'default'}
+              key={id}
               type="button"
               aria-pressed={active}
               onClick={() => setTheme(id)}
+              data-testid={`scheme-${id}`}
               className={cn(
-                'pixel-button flex items-center gap-2.5 p-2.5 text-left',
+                'pixel-button flex flex-col items-start gap-2 rounded-xl p-2.5 text-left',
                 active ? 'bg-primary/15 border-primary' : 'bg-card hover:bg-secondary/40',
               )}
             >
-              <span
-                aria-hidden="true"
-                className="h-7 w-7 shrink-0 border border-border"
-                style={{ background: swatch }}
-              />
+              <span aria-hidden="true" className="flex gap-1">
+                {swatches.map(c => <span key={c} className="h-4 w-4 rounded-full border border-border" style={{ background: c, boxShadow: `0 0 6px ${c}88` }} />)}
+              </span>
               <span className="min-w-0">
                 <span className={cn('block text-xs font-bold truncate', active && 'text-primary')}>{name}</span>
-                <span className="block neon-label text-[hsl(188_95%_72%)]">
-                  {active ? 'In use' : 'Tap to use'}
+                <span className="block neon-label text-[hsl(var(--sc-label))]">
+                  {active ? 'In use' : note}
                 </span>
               </span>
             </button>

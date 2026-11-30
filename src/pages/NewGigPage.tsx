@@ -152,7 +152,7 @@ function ShiftCard({
       {expanded && (
         <div className="border-t border-border px-3 pb-3 pt-3 flex flex-col gap-2">
           <div className="flex flex-col gap-1">
-            <label className="neon-label text-[hsl(188_95%_72%)]">Employer</label>
+            <label className="neon-label text-[hsl(var(--sc-label))]">Employer</label>
             <EmployerCombobox
               value={job.client}
               onChange={v => onChange('client', v)}
@@ -178,7 +178,7 @@ function ShiftCard({
               { label: 'Steward', field: 'steward' as const, value: job.steward ?? '', type: 'text' },
             ].map(({ label, field, value, type, placeholder }) => (
               <div key={field} className="flex flex-col gap-1">
-                <label className="neon-label text-[hsl(188_95%_72%)]">
+                <label className="neon-label text-[hsl(var(--sc-label))]">
                   {label}
                 </label>
                 <Input
@@ -966,7 +966,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
 
               {/* Employer — full width, up top */}
               <div className="flex flex-col gap-1">
-               <label className="neon-label text-[hsl(188_95%_72%)]">Employer</label>
+               <label className="neon-label text-[hsl(var(--sc-label))]">Employer</label>
                 <EmployerCombobox
                   value={manual.client}
                   onChange={v => handleManualChange('client', v)}
@@ -991,7 +991,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
 
                 {/* Left — calendar */}
                 <div className="flex flex-col gap-1 flex-shrink-0">
-                  <label className="neon-label text-[hsl(188_95%_72%)]">
+                  <label className="neon-label text-[hsl(var(--sc-label))]">
                     Days <span className="text-lime-400">*</span> <span className="normal-case tracking-normal">— tap one or more</span>
                   </label>
                   <div
@@ -1020,7 +1020,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                 {/* Right — fields stacked */}
                 <div className="flex flex-col gap-2 flex-1 sm:pt-6">
                   <div className="flex flex-col gap-1">
-                    <label className="neon-label text-[hsl(188_95%_72%)]">Call time <span className="inline-block w-1.5 h-1.5 rounded-full bg-lime-400 mb-0.5 ml-0.5" /></label>
+                    <label className="neon-label text-[hsl(var(--sc-label))]">Call time <span className="inline-block w-1.5 h-1.5 rounded-full bg-lime-400 mb-0.5 ml-0.5" /></label>
                     <Input
                       value={manual.startTime}
                       onChange={e => handleManualChange('startTime', e.target.value)}
@@ -1029,7 +1029,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="neon-label text-[hsl(188_95%_72%)]">Rate ($/hr) <span className="inline-block w-1.5 h-1.5 rounded-full bg-lime-400 mb-0.5 ml-0.5" /></label>
+                    <label className="neon-label text-[hsl(var(--sc-label))]">Rate ($/hr) <span className="inline-block w-1.5 h-1.5 rounded-full bg-lime-400 mb-0.5 ml-0.5" /></label>
                     <Input
                       type="number"
                       step="0.01"
@@ -1041,7 +1041,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                     {manual.dayRate && <p className="text-[10px] text-mono text-muted-foreground">${manual.dayRate} a day for this role</p>}
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="neon-label text-[hsl(188_95%_72%)]">Role</label>
+                    <label className="neon-label text-[hsl(var(--sc-label))]">Role</label>
                     <Input
                       value={manual.position}
                       onChange={e => handleManualChange('position', e.target.value)}
@@ -1050,7 +1050,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="neon-label text-[hsl(188_95%_72%)]">Event name</label>
+                    <label className="neon-label text-[hsl(var(--sc-label))]">Event name</label>
                     <Input
                       value={manual.name}
                       onChange={e => handleManualChange('name', e.target.value)}
@@ -1059,7 +1059,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="neon-label text-[hsl(188_95%_72%)]">Venue</label>
+                    <label className="neon-label text-[hsl(var(--sc-label))]">Venue</label>
                     <Input
                       value={manual.venue}
                       onChange={e => handleManualChange('venue', e.target.value)}
@@ -1068,7 +1068,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="neon-label text-[hsl(188_95%_72%)]">Payroll co.</label>
+                    <label className="neon-label text-[hsl(var(--sc-label))]">Payroll co.</label>
                     <Input
                       value={manual.payrollCompany}
                       onChange={e => handleManualChange('payrollCompany', e.target.value)}
@@ -1077,7 +1077,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="neon-label text-[hsl(188_95%_72%)]">Contract</label>
+                    <label className="neon-label text-[hsl(var(--sc-label))]">Contract</label>
                     <Input
                       value={manual.contract}
                       onChange={e => handleManualChange('contract', e.target.value)}
@@ -1265,7 +1265,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                       which box was which. */}
                   <div className="grid grid-cols-2 gap-2">
                     <div className="flex flex-col gap-1 min-w-0">
-                      <label className="neon-label text-[hsl(188_95%_72%)]">Employer</label>
+                      <label className="neon-label text-[hsl(var(--sc-label))]">Employer</label>
                       <EmployerCombobox
                         value={batchEdit.client}
                         onChange={v => setBatchEdit(b => ({ ...b, client: v }))}
@@ -1282,7 +1282,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                       />
                     </div>
                     <div className="flex flex-col gap-1 min-w-0">
-                      <label className="neon-label text-[hsl(188_95%_72%)]">Payroll co.</label>
+                      <label className="neon-label text-[hsl(var(--sc-label))]">Payroll co.</label>
                       <Input
                         placeholder={sharedSelected.payrollCompany === null ? 'varies' : ''}
                         value={batchEdit.payrollCompany}
@@ -1291,7 +1291,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                       />
                     </div>
                     <div className="flex flex-col gap-1 min-w-0">
-                      <label className="neon-label text-[hsl(188_95%_72%)]">Venue</label>
+                      <label className="neon-label text-[hsl(var(--sc-label))]">Venue</label>
                       <Input
                         placeholder={sharedSelected.venue === null ? 'varies' : ''}
                         value={batchEdit.venue}
@@ -1300,7 +1300,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                       />
                     </div>
                     <div className="flex flex-col gap-1 min-w-0">
-                      <label className="neon-label text-[hsl(188_95%_72%)]">Rate ($/hr)</label>
+                      <label className="neon-label text-[hsl(var(--sc-label))]">Rate ($/hr)</label>
                       <Input
                         type="number"
                         step="0.01"
@@ -1377,14 +1377,14 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
                   const direct = !who.payrollCompany || who.payrollCompany.toLowerCase() === who.client.toLowerCase();
                   return (
                     <div className={cn('rounded-md border px-2.5 py-2 space-y-1', using ? 'border-[hsl(152_86%_56%/0.5)] bg-[hsl(152_86%_56%/0.08)]' : 'border-border')} data-testid="who-suggest">
-                      <p className="neon-label text-[hsl(188_95%_72%)]">{using ? 'Employer · from your past shifts' : 'Was it them?'}</p>
+                      <p className="neon-label text-[hsl(var(--sc-label))]">{using ? 'Employer · from your past shifts' : 'Was it them?'}</p>
                       <p className={cn('text-xs font-bold', !using && 'text-muted-foreground line-through')}>{who.client}</p>
                       <p className="text-[11px] text-muted-foreground">
                         {who.payrollCompany ? (direct ? 'Paid by them directly' : `Paid through ${who.payrollCompany}`) : 'No payroll company on file'}
                         {who.lastDate ? ` · last worked ${format(new Date(who.lastDate + 'T12:00:00'), 'MMM d')}` : ''}
                       </p>
                       <button type="button" onClick={() => setWhoDeclined(prev => ({ ...prev, [idx]: using }))} data-testid="who-toggle"
-                        className="text-[11px] font-bold text-[hsl(312_95%_75%)] active:opacity-70">
+                        className="text-[11px] font-bold text-[hsl(var(--sc-head))] active:opacity-70">
                         {using ? 'Not them' : 'Use them'}
                       </button>
                     </div>

@@ -16,7 +16,7 @@ import { claimDay, claimMoney, OPEN_STUB_LIST_EVENT, weekEndingFor, type ClaimLi
 import { openShiftAndReturn } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
 
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 
 /** The claim weeks a stub's pay period touches, oldest first: the ones it could be put in. */
@@ -188,10 +188,10 @@ export default function ClaimStubProof({ open, onClose, week, line, uses, claimW
 
                 {/* The calendar's shifts it covers, each to open. */}
                 {use?.covered && use.covered.length > 0 && (
-                  <ul className="divide-y divide-[hsl(188_95%_62%/0.15)] text-[12px] text-mono">
+                  <ul className="divide-y divide-[hsl(var(--sc-label)/0.15)] text-[12px] text-mono">
                     {use.covered.map(c => (
                       <li key={c.jobId} className="flex items-baseline justify-between gap-2 py-1">
-                        <button type="button" onClick={() => { onClose(); openShiftAndReturn(navigate, c.jobId, { path: '/benefits/unemployment' }); }} className="flex min-w-0 items-center gap-0.5 text-left text-[hsl(188_90%_70%)]">
+                        <button type="button" onClick={() => { onClose(); openShiftAndReturn(navigate, c.jobId, { path: '/benefits/unemployment' }); }} className="flex min-w-0 items-center gap-0.5 text-left text-[hsl(var(--sc-label))]">
                           <span className="truncate">{claimDay(c.date)} · {c.hours} h</span><ChevronRight size={13} className="shrink-0" aria-hidden />
                         </button>
                         <span className="shrink-0 text-muted-foreground">est. {claimMoney(c.estimate)} · stub {claimMoney(c.share)}</span>

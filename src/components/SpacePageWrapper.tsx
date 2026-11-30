@@ -17,7 +17,7 @@ interface Props {
 export default function SpacePageWrapper({ title, description, action, children, starCount, bleed }: Props) {
   return (
     <div className={cn(
-      'relative rounded-lg border border-border overflow-hidden bg-[#0a0806]',
+      'relative rounded-lg border border-border overflow-hidden bg-[hsl(var(--sc-page))]',
       bleed && '-mx-4 rounded-none border-x-0 md:mx-0 md:rounded-lg md:border-x',
     )}>
       <div className="absolute inset-0">

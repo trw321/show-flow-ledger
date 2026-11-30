@@ -103,7 +103,7 @@ export function Wheel<T extends string | number>({ items, value, onChange, label
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center">
       <button type="button" onClick={() => step(-1)} aria-label={`${label}: up`}
-        className="flex h-6 w-full items-center justify-center text-[hsl(188_90%_70%)] active:opacity-60">
+        className="flex h-6 w-full items-center justify-center text-[hsl(var(--sc-label))] active:opacity-60">
         <ChevronUp size={16} aria-hidden />
       </button>
       <div
@@ -130,9 +130,9 @@ export function Wheel<T extends string | number>({ items, value, onChange, label
           if ((e.key === 'Enter' || e.key === ' ') && onPick) { e.preventDefault(); onPick(); }
         }}
         className={cn(
-          'neon-well scrollbar-none w-full snap-y snap-mandatory overflow-y-scroll overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-[hsl(188_90%_70%)]',
+          'neon-well scrollbar-none w-full snap-y snap-mandatory overflow-y-scroll overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sc-label))]',
           onPick && 'cursor-pointer',
-          picking && 'ring-2 ring-[hsl(188_95%_65%)]',
+          picking && 'ring-2 ring-[hsl(var(--sc-label))]',
         )}
         style={{ height: ITEM }}
       >
@@ -144,7 +144,7 @@ export function Wheel<T extends string | number>({ items, value, onChange, label
         ))}
       </div>
       <button type="button" onClick={() => step(1)} aria-label={`${label}: down`}
-        className="flex h-6 w-full items-center justify-center text-[hsl(188_90%_70%)] active:opacity-60">
+        className="flex h-6 w-full items-center justify-center text-[hsl(var(--sc-label))] active:opacity-60">
         <ChevronDown size={16} aria-hidden />
       </button>
     </div>
@@ -161,8 +161,8 @@ function Pick({ chosen, onClick, label, children, testId }: { chosen: boolean; o
       className={cn(
         'flex h-10 items-center justify-center text-sm font-bold text-mono transition-colors',
         chosen
-          ? 'neon-title bg-[hsl(312_95%_68%/0.25)] shadow-[inset_0_0_0_1px_hsl(312_95%_68%)]'
-          : 'text-foreground/85 hover:bg-[hsl(188_95%_62%/0.12)] active:bg-[hsl(188_95%_62%/0.2)]',
+          ? 'neon-title bg-[hsl(var(--sc-head)/0.25)] shadow-[inset_0_0_0_1px_hsl(var(--sc-head))]'
+          : 'text-foreground/85 hover:bg-[hsl(var(--sc-label)/0.12)] active:bg-[hsl(var(--sc-label)/0.2)]',
       )}>
       {children}
     </button>
@@ -205,7 +205,7 @@ export default function DateWheels({ label, value, onChange, firstYear, lastYear
 
   return (
     <div data-testid={testId}>
-      <p className="neon-heading mb-1 text-[hsl(312_95%_75%)]">{label}</p>
+      <p className="neon-heading mb-1 text-[hsl(var(--sc-head))]">{label}</p>
       <div className="flex gap-2">
         <Wheel label={`${label} month`} items={MONTHS} value={month} onChange={m => set(year, m, day)} testId={testId && `${testId}-month`}
           onPick={() => toggle('month')} picking={picking === 'month'} />
@@ -232,7 +232,7 @@ export default function DateWheels({ label, value, onChange, firstYear, lastYear
               <p className="neon-title mb-1 text-center text-xs font-bold text-mono">{format(d, 'MMMM yyyy').toUpperCase()}</p>
               <div className="grid grid-cols-7 gap-0.5">
                 {WEEKDAY_INITIALS.map((w, i) => (
-                  <span key={i} className="py-1 text-center text-[10px] text-mono text-[hsl(188_90%_72%)]">{w}</span>
+                  <span key={i} className="py-1 text-center text-[10px] text-mono text-[hsl(var(--sc-label))]">{w}</span>
                 ))}
                 {Array.from({ length: leadingBlanks }, (_, i) => <span key={`b${i}`} />)}
                 {days.map(x => (

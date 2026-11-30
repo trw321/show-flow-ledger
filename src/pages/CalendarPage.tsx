@@ -75,7 +75,7 @@ import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, dueText, reminderOn } from '@/lib/reminders';
-import { EMPLOYER_COLOURS, employerColours, employerId } from '@/lib/employerColours';
+import { EMPLOYER_COLOURS, employerColours, employerId, employerInk } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
 import { roundHours } from '@/lib/hoursFormat';
@@ -295,7 +295,7 @@ interface PremiumDay { day: number; pays: number; who: string }
 const premiumClass = (p: { day: number }) => (p.day >= 7 ? 'premium-7' : 'premium-6');
 
 /** The headings that fold a section away under the calendar, all one look: neon pink, glowing a little. */
-const FOLD_HEADING = 'flex items-center gap-1.5 text-left text-[12px] font-body font-semibold uppercase tracking-widest text-[hsl(312_95%_75%)] neon-soft';
+const FOLD_HEADING = 'flex items-center gap-1.5 text-left text-[12px] font-body font-semibold uppercase tracking-widest text-[hsl(var(--sc-head))] neon-soft';
 
 /** The big one: the top of a 6th or 7th day. Only money that is really owed gets the money. */
 function PremiumDayBanner({ day, pays, who, onSetUp }: PremiumDay & { onSetUp?: () => void }) {
@@ -324,7 +324,7 @@ function PremiumDayBanner({ day, pays, who, onSetUp }: PremiumDay & { onSetUp?: 
 function NeonSaveButton({ onClick, disabled, label = 'Save' }: { onClick: () => void; disabled?: boolean; label?: string }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} data-testid="neon-save"
-      className="flex w-full items-center justify-center gap-1.5 rounded-full border-2 border-[hsl(312_100%_80%)] bg-[hsl(312_95%_62%)] px-5 py-2.5 font-mono text-sm font-bold uppercase tracking-wider text-[hsl(312_70%_8%)] shadow-[0_0_14px_hsl(312_100%_65%/0.8),0_0_30px_hsl(188_100%_55%/0.35)] transition-transform active:scale-95 disabled:opacity-40 disabled:shadow-none">
+      className="flex w-full items-center justify-center gap-1.5 rounded-full border-2 border-[hsl(var(--sc-head))] bg-[hsl(var(--sc-head))] px-5 py-2.5 font-mono text-sm font-bold uppercase tracking-wider text-[hsl(var(--sc-on-head))] shadow-[0_0_14px_hsl(var(--sc-head)/0.8),0_0_30px_hsl(var(--sc-label)/0.35)] transition-transform active:scale-95 disabled:opacity-40 disabled:shadow-none">
       <Save size={16} strokeWidth={2.5} aria-hidden /> {label}
     </button>
   );
@@ -408,7 +408,7 @@ function PremiumHoursBanner({ job, allJobs, employer, payer, onTap, onTapLabel, 
           onOpen={() => { if (isNight) setBurst(b => b + 1); }}>
           {body}
           {onTap && (
-            <button type="button" onClick={onTap} className="text-[11px] font-bold text-[hsl(312_95%_75%)] active:opacity-70" data-testid="premium-hours-more">
+            <button type="button" onClick={onTap} className="text-[11px] font-bold text-[hsl(var(--sc-head))] active:opacity-70" data-testid="premium-hours-more">
               {onTapLabel ?? (window.set ? 'Open →' : "Set this contract's premium →")}
             </button>
           )}
@@ -453,7 +453,7 @@ function HolidayBanner({ job, employer, payer, compact }: { job: Job; employer?:
     return (
       <>
         <SymbolChip emoji={name === 'Thanksgiving' ? '🦃' : '🎉'} label={name} testId="holiday-hours" chipRef={setBannerEl}
-          tone="border-[hsl(188_95%_62%/0.6)] text-[hsl(188_95%_72%)]" onOpen={() => setBurst(b => b + 1)}>
+          tone="border-[hsl(var(--sc-label)/0.6)] text-[hsl(var(--sc-label))]" onOpen={() => setBurst(b => b + 1)}>
           <p className="text-sm font-black tracking-tight text-foreground">{name.toUpperCase()} · HOLIDAY PAY</p>
           <p className="text-xs font-semibold leading-snug text-foreground">
             {found.hours > 0 ? `${roundHours(found.hours)}h on the holiday` : 'On the holiday'} · {extra} straight time on top of every hour, so 2× pays {2 + terms.extra}×
@@ -1699,7 +1699,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           {/* Edit, in neon, up top: it opens the shift up below. Delete is at the bottom. */}
           <button type="button" onClick={editing ? handleCancelEdit : startEditing} aria-pressed={editing} data-testid="shift-edit"
             className={cn('mr-2 flex shrink-0 items-center gap-1 rounded-full border-2 px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider transition-transform active:scale-95',
-              editing ? 'border-border text-muted-foreground' : 'border-[hsl(188_95%_62%)] text-[hsl(188_95%_72%)] shadow-[0_0_10px_hsl(188_100%_55%/0.5)]')}>
+              editing ? 'border-border text-muted-foreground' : 'border-[hsl(var(--sc-label))] text-[hsl(var(--sc-label))] shadow-[0_0_10px_hsl(var(--sc-label)/0.5)]')}>
             {editing ? <><X size={12} aria-hidden /> Done</> : <><Pencil size={12} aria-hidden /> Edit</>}
           </button>
           <DialogClose asChild>
@@ -1733,17 +1733,17 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           const dayPay = dayCalls.reduce((sum, c) => sum + payOf(c), 0);
           return (
             <div className="neon-well space-y-1.5 p-2.5 text-left" data-testid="split-day-calls">
-              <p className="neon-heading flex items-center gap-1.5 text-[hsl(312_95%_75%)]"><span aria-hidden>🤸</span> Split shift · {dayCalls.length} calls</p>
+              <p className="neon-heading flex items-center gap-1.5 text-[hsl(var(--sc-head))]"><span aria-hidden>🤸</span> Split shift · {dayCalls.length} calls</p>
               {dayCalls.map((c, i) => {
                 const here = c.id === job.id;
                 return (
-                  <div key={c.id} className={cn('flex items-stretch rounded-md border', here ? 'border-[hsl(188_95%_62%)] bg-[hsl(188_95%_62%/0.12)]' : 'border-border/60')}>
+                  <div key={c.id} className={cn('flex items-stretch rounded-md border', here ? 'border-[hsl(var(--sc-label))] bg-[hsl(var(--sc-label)/0.12)]' : 'border-border/60')}>
                     <button type="button" onClick={() => openCall(c.id)} aria-current={here ? 'true' : undefined} data-testid="split-day-call"
                       className={cn('flex min-w-0 flex-1 items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] text-mono',
                         here ? 'text-foreground' : 'text-muted-foreground active:opacity-70')}>
                       <span className="min-w-0">
                         <span className="font-bold">Call {i + 1}</span> · {c.startTime ?? '?'}{c.endTime ? ` – ${c.endTime}` : ''}{c.role ? ` · ${c.role}` : ''}
-                        {here && <span className="text-[hsl(188_95%_72%)]"> · open</span>}
+                        {here && <span className="text-[hsl(var(--sc-label))]"> · open</span>}
                       </span>
                       <span className="shrink-0">{roundHours(netHoursWorked(c))}h · {money(payOf(c))}</span>
                     </button>
@@ -1760,15 +1760,15 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
         })()}
         <div className="grid grid-cols-2 gap-2 text-left" data-testid="shift-who">
           <button type="button" onClick={() => openWho('client')} aria-label="Change the employer"
-            className={cn('min-w-0 rounded-md border bg-secondary/20 px-2.5 py-1.5 text-left active:opacity-80', whoEdit === 'client' ? 'border-[hsl(188_95%_62%)]' : 'border-border')}>
+            className={cn('min-w-0 rounded-md border bg-secondary/20 px-2.5 py-1.5 text-left active:opacity-80', whoEdit === 'client' ? 'border-[hsl(var(--sc-label))]' : 'border-border')}>
             <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-widest text-muted-foreground">Employer <Pencil size={9} aria-hidden /></p>
             <p className={cn('text-xs leading-snug break-words', isUnclearEmployer(client.trim() || job.client || '') ? 'text-warning font-semibold' : 'font-bold')} data-testid="shift-employer">
               {isUnclearEmployer(client.trim() || job.client || '') ? 'Not set: tap to pick' : client.trim() || job.client}
             </p>
           </button>
           <button type="button" onClick={() => openWho('payroll')} aria-label="Change the payroll company"
-            className={cn('min-w-0 rounded-md border bg-[hsl(312_95%_75%/0.08)] px-2.5 py-1.5 text-left active:opacity-80', whoEdit === 'payroll' ? 'border-[hsl(188_95%_62%)]' : 'border-[hsl(312_95%_75%/0.5)]')}>
-            <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-widest text-[hsl(312_95%_75%)]">Payroll <Pencil size={9} aria-hidden /></p>
+            className={cn('min-w-0 rounded-md border bg-[hsl(var(--sc-head)/0.08)] px-2.5 py-1.5 text-left active:opacity-80', whoEdit === 'payroll' ? 'border-[hsl(var(--sc-label))]' : 'border-[hsl(var(--sc-head)/0.5)]')}>
+            <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-widest text-[hsl(var(--sc-head))]">Payroll <Pencil size={9} aria-hidden /></p>
             <p className={cn('text-xs leading-snug break-words', payrollCompany.trim() ? 'font-bold' : 'text-muted-foreground')} data-testid="shift-payroll">
               {payrollCompany.trim() || 'Not on file'}
             </p>
@@ -1776,7 +1776,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
         </div>
         {whoEdit && (
           <div className="neon-well space-y-2 p-2.5 text-left" data-testid="who-editor">
-            <p className="neon-label text-[hsl(188_95%_72%)]">{whoEdit === 'client' ? 'Who you worked for' : 'Who paid you'}</p>
+            <p className="neon-label text-[hsl(var(--sc-label))]">{whoEdit === 'client' ? 'Who you worked for' : 'Who paid you'}</p>
             <PickList value={whoDraft} onChange={setWhoDraft} onPick={name => saveWho(whoEdit, name)} autoFocus testId="who-input"
               options={whoEdit === 'client' ? knownEmployers(data.jobs, data.employers).map(k => k.name) : knownPayrolls(data.jobs, data.employers)}
               placeholder={whoEdit === 'client' ? 'Type or pick an employer' : 'Type or pick a payroll company'} />
@@ -1832,7 +1832,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             {/* This day first: it's the day that was tapped. */}
             {dayPay.worked && (
               <div className="space-y-0.5" data-testid="this-day-pay">
-                <p className="neon-label text-[hsl(188_95%_72%)]">This day · {showDay(job.date, 'EEE, MMM d')}</p>
+                <p className="neon-label text-[hsl(var(--sc-label))]">This day · {showDay(job.date, 'EEE, MMM d')}</p>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-lg font-bold text-mono">{moneyText(dayPay.amount)}</span>
                   <span className={cn('text-[11px] font-bold text-mono uppercase', dayPay.paid ? 'text-dot-paid' : 'text-dot-pending')}>
@@ -1859,7 +1859,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                 <button type="button" onClick={() => setShowProjectPays(v => !v)} className="flex w-full items-start gap-1.5 text-left" aria-expanded={showProjectPays}>
                   {showProjectPays ? <ChevronDown size={14} className="mt-0.5 shrink-0 text-muted-foreground" /> : <ChevronRight size={14} className="mt-0.5 shrink-0 text-muted-foreground" />}
                   <span className="min-w-0 flex-1">
-                    <span className="block neon-label text-[hsl(188_95%_72%)]">
+                    <span className="block neon-label text-[hsl(var(--sc-label))]">
                       {project.length > 1 ? `Whole project · ${projectSpan}` : 'Payments'}
                     </span>
                     <span className="block text-xs">
@@ -1938,7 +1938,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="neon-label text-[hsl(188_95%_72%)]">Add pay</p>
+                  <p className="neon-label text-[hsl(var(--sc-label))]">Add pay</p>
                   <button type="button" onClick={closePay} aria-label="Close add pay" className="p-1 text-muted-foreground hover:text-foreground"><X size={14} /></button>
                 </div>
 
@@ -2031,7 +2031,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                     {payMatch && (
                       <div className="border border-border p-2 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="neon-label text-[hsl(188_95%_72%)] truncate">
+                          <p className="neon-label text-[hsl(var(--sc-label))] truncate">
                             Matches {job.name}{job.jobNumber ? ` #${job.jobNumber}` : ''}
                           </p>
                           <span className={cn('shrink-0 text-[10px] text-mono font-bold uppercase', payMatch.level === 'high' ? 'text-dot-paid' : payMatch.level === 'medium' ? 'text-dot-overdue' : 'text-destructive')}>
@@ -2134,7 +2134,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           actualHours === 0 ? "border-accent/50 bg-accent/5" : "border-border bg-secondary/10"
         )}>
           <div className="flex items-center justify-between gap-2">
-            <p className={cn('neon-heading', actualHours === 0 ? 'text-accent' : 'text-[hsl(312_95%_75%)]')}>{actualHours === 0 ? 'Log hours' : 'Hours & pay'}</p>
+            <p className={cn('neon-heading', actualHours === 0 ? 'text-accent' : 'text-[hsl(var(--sc-head))]')}>{actualHours === 0 ? 'Log hours' : 'Hours & pay'}</p>
             {/* The rate, up here beside the title, where there was room. */}
             <label className="flex items-center gap-1 text-xs text-muted-foreground">
               Rate $
@@ -2222,7 +2222,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                   </div>
                   {oneMealFromTimeline && (
                     <div className="space-y-1.5">
-                      <label className="neon-label text-[hsl(188_95%_72%)]">
+                      <label className="neon-label text-[hsl(var(--sc-label))]">
                         🌭 One meal — {oneMealFromTimeline.minutes}min from the gap
                       </label>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -2391,7 +2391,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           {/* The rules the pay follows on this shift: there when wanted, folded otherwise. */}
           <details open={rulesOpen} onToggle={e => setRulesOpen((e.currentTarget as HTMLDetailsElement).open)} className="group rounded-md border border-border/60" data-testid="shift-rules">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-2 [&::-webkit-details-marker]:hidden">
-              <span className="neon-label text-[hsl(188_95%_72%)]">Pay rules for this shift</span>
+              <span className="neon-label text-[hsl(var(--sc-label))]">Pay rules for this shift</span>
               <ChevronDown size={14} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
             </summary>
             <div className="space-y-1.5 px-2.5 pb-2.5">
@@ -2458,7 +2458,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
         {editing && (
         <>
         <div className="space-y-3">
-          <p className="neon-heading text-[hsl(312_95%_75%)]">More about the shift</p>
+          <p className="neon-heading text-[hsl(var(--sc-head))]">More about the shift</p>
           <button type="button" onClick={() => setEditingEmployer(true)} className="pixel-button pick-off px-2 py-1 text-[11px] font-bold">
             {employer ? `${employer.name}'s settings` : 'Save the employer, with its pay settings'}
           </button>
@@ -2501,7 +2501,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             </label>
             {!nightPremiumConfirmed && (
               <div className="pl-6 space-y-1">
-                <label className="neon-label text-[hsl(188_95%_72%)]">
+                <label className="neon-label text-[hsl(var(--sc-label))]">
                   Was any of it actually worked? (0 = none)
                 </label>
                 <div className="flex items-center gap-2">
@@ -2679,7 +2679,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             {stubComparison && (
               <details className="group border-t border-border/50 pt-2" data-testid="stub-line-by-line" open={stubLinesOff.length > 0 || undefined}>
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
-                  <span className="neon-label text-[hsl(188_95%_72%)]">Line by line{stubLinesOff.length > 0 ? ` · ${stubLinesOff.length} disagree` : ''}</span>
+                  <span className="neon-label text-[hsl(var(--sc-label))]">Line by line{stubLinesOff.length > 0 ? ` · ${stubLinesOff.length} disagree` : ''}</span>
                   <ChevronDown size={14} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
                 </summary>
                 <div className="mt-2 space-y-2">
@@ -2761,7 +2761,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           };
           return (
             <div className="neon-well space-y-2 p-3" data-testid="stub-holiday">
-              <p className="neon-heading text-[hsl(312_95%_75%)]">Holiday pay</p>
+              <p className="neon-heading text-[hsl(var(--sc-head))]">Holiday pay</p>
               {finding.kind === 'learn' ? (
                 <>
                   <p className="text-xs leading-snug">
@@ -2902,7 +2902,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             <button
               type="button"
               onClick={() => { handleSave(); setEditing(false); }}
-              className="pointer-events-auto flex items-center gap-1.5 rounded-full border-2 border-[hsl(312_100%_80%)] bg-[hsl(312_95%_62%)] px-5 py-3 font-mono text-sm font-bold uppercase tracking-wider text-[hsl(312_70%_8%)] shadow-[0_0_14px_hsl(312_100%_65%/0.8),0_0_30px_hsl(188_100%_55%/0.35)] transition-transform active:scale-95"
+              className="pointer-events-auto flex items-center gap-1.5 rounded-full border-2 border-[hsl(var(--sc-head))] bg-[hsl(var(--sc-head))] px-5 py-3 font-mono text-sm font-bold uppercase tracking-wider text-[hsl(var(--sc-on-head))] shadow-[0_0_14px_hsl(var(--sc-head)/0.8),0_0_30px_hsl(var(--sc-label)/0.35)] transition-transform active:scale-95"
               data-testid="save-bubble"
             >
               <Save size={16} strokeWidth={2.5} /> Save
@@ -3635,7 +3635,7 @@ export default function CalendarPage() {
           <button
             onClick={() => setQuickAddShiftOpen(true)}
             aria-label="Load-in: add a job or an offer" title="Add a job or an offer"
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary px-2 py-1.5 text-[11px] font-semibold transition-colors"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-[hsl(var(--qb-1)/0.4)] bg-[hsl(var(--qb-1)/0.1)] hover:bg-[hsl(var(--qb-1)/0.2)] text-[hsl(var(--qb-1))] px-2 py-1.5 text-[11px] font-semibold transition-colors"
           >
             <Rocket size={13} aria-hidden /> Load-in
           </button>
@@ -3644,14 +3644,14 @@ export default function CalendarPage() {
           <button
             onClick={() => setQuickAddHoursOpen(true)}
             aria-label="Timecode: add hours worked" title="Add hours worked"
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-accent/40 bg-accent/10 hover:bg-accent/20 text-accent px-2 py-1.5 text-[11px] font-semibold transition-colors"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-[hsl(var(--qb-2)/0.4)] bg-[hsl(var(--qb-2)/0.1)] hover:bg-[hsl(var(--qb-2)/0.2)] text-[hsl(var(--qb-2))] px-2 py-1.5 text-[11px] font-semibold transition-colors"
           >
             <Timer size={13} aria-hidden /> Timecode
           </button>
           <button
             onClick={() => setQuickAddOpen(true)}
             aria-label="Cue: make a plan" title="Make a plan"
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-info/40 bg-info/10 hover:bg-info/20 text-info px-2 py-1.5 text-[11px] font-semibold transition-colors"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-[hsl(var(--qb-3)/0.4)] bg-[hsl(var(--qb-3)/0.1)] hover:bg-[hsl(var(--qb-3)/0.2)] text-[hsl(var(--qb-3))] px-2 py-1.5 text-[11px] font-semibold transition-colors"
           >
             <Orbit size={13} aria-hidden /> Cue
           </button>
@@ -3662,8 +3662,7 @@ export default function CalendarPage() {
             onClick={() => openConferences()}
             aria-label={conferences.length > 0 ? `Again: all ${conferences.length} shows and conferences you watch` : 'Again: watch a show or conference'}
             title="Shows and conferences you watch"
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap border px-2 py-1.5 text-[11px] font-semibold transition-colors"
-            style={{ color: conferenceColour(), borderColor: conferenceColour(0.4), backgroundColor: conferenceColour(0.1) }}
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-[hsl(var(--qb-4)/0.4)] bg-[hsl(var(--qb-4)/0.1)] text-[hsl(var(--qb-4))] px-2 py-1.5 text-[11px] font-semibold transition-colors"
             data-testid="open-conferences"
           >
             <Repeat size={13} aria-hidden /> again!
@@ -3821,7 +3820,7 @@ export default function CalendarPage() {
           <div className="flex items-center gap-1.5 mb-0.5">
             <div className="grid grid-cols-7 flex-1">
               {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
-                <div key={i} className="neon-soft text-center text-[10px] text-[hsl(188_90%_72%)] text-mono py-1 font-medium">{d}</div>
+                <div key={i} className="neon-soft text-center text-[10px] text-[hsl(var(--sc-label))] text-mono py-1 font-medium">{d}</div>
               ))}
             </div>
           </div>
@@ -3871,8 +3870,8 @@ export default function CalendarPage() {
                       ) : title ? (
                         // The named bar: the same neon line, thick enough to hold its name.
                         <span data-testid="project-span-name"
-                          className={cn('block h-[10px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[7.5px] font-extrabold uppercase leading-[10px] tracking-wide text-[#10061c]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
-                          style={{ background: colour, boxShadow: `0 0 6px ${colour}` }}>
+                          className={cn('block h-[10px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[7.5px] font-extrabold uppercase leading-[10px] tracking-wide', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
+                          style={{ background: colour, color: employerInk(colour), boxShadow: `0 0 6px ${colour}` }}>
                           {title}
                         </span>
                       ) : (
@@ -3972,7 +3971,7 @@ export default function CalendarPage() {
           {(monthConfs.length > 0 || nextConference) && (
           <div className="mt-4" data-testid="month-conferences">
             <div className="flex items-center justify-between px-1 pb-1 border-b border-border/30">
-              <span className="flex items-center gap-1 neon-label text-[hsl(188_95%_72%)]">
+              <span className="flex items-center gap-1 neon-label text-[hsl(var(--sc-label))]">
                 <Presentation size={10} aria-hidden /> Conferences
               </span>
             </div>
@@ -4048,7 +4047,7 @@ export default function CalendarPage() {
             })}
           </div>
           <div className="mt-4 rounded-md border border-border/40 bg-secondary/10 p-3">
-            <p className="neon-heading text-[hsl(312_95%_75%)] mb-2">{currentYear} Total</p>
+            <p className="neon-heading text-[hsl(var(--sc-head))] mb-2">{currentYear} Total</p>
             <div className="flex items-center justify-between">
               <span className="text-xs text-muted-foreground">{yearStats.totalJobs > 0 ? `${yearStats.totalJobs} job${yearStats.totalJobs !== 1 ? 's' : ''}` : 'No jobs yet'}</span>
               <div className="flex items-center gap-3">
@@ -4075,7 +4074,7 @@ export default function CalendarPage() {
           {/* Folds under its heading, like Projects this month; the phone remembers which way. */}
           <h2>
             <button type="button" onClick={toggleWeeks} aria-expanded={weeksOpen} data-testid="week-by-week-toggle"
-              className="neon-heading flex w-full items-center justify-between gap-2 text-left text-[hsl(312_95%_75%)]">
+              className="neon-heading flex w-full items-center justify-between gap-2 text-left text-[hsl(var(--sc-head))]">
               <span>Week by week · {format(currentDate, 'MMMM')} · est. {payView === 'gross' ? 'gross' : 'net'}</span>
               <ChevronDown size={14} className={cn('shrink-0 transition-transform', weeksOpen && 'rotate-180')} aria-hidden />
             </button>
@@ -4322,7 +4321,7 @@ export default function CalendarPage() {
 
                 {selectedConferences.length > 0 && (
                   <div className="pt-2 border-t border-border space-y-2" data-testid="day-conferences">
-                    <p className="neon-label text-[hsl(188_95%_72%)]">Conferences</p>
+                    <p className="neon-label text-[hsl(var(--sc-label))]">Conferences</p>
                     {selectedConferences.map(c => {
                       const d = c.dates.find(x => x.start <= selectedDate! && x.end >= selectedDate!);
                       return (
@@ -4342,7 +4341,7 @@ export default function CalendarPage() {
                 {/* ── Personal events ─────────────────────────────────────── */}
                 {(selectedEvents.length > 0 || addingEventDate === selectedDate) && (
                   <div className="pt-2 border-t border-border space-y-2">
-                    <p className="neon-label text-[hsl(188_95%_72%)]">Plans</p>
+                    <p className="neon-label text-[hsl(var(--sc-label))]">Plans</p>
                     {selectedEvents.map(ev => (
                       editingEventId === ev.id ? (
                         <EventForm

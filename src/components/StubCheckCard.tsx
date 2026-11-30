@@ -28,7 +28,7 @@ export default function StubCheckCard({ check, children }: { check: StubCheck; c
   return (
     <div className={cn('neon-well space-y-2.5 p-3', !allOk && 'border-warning/40')} data-testid="stub-check">
       <div className="space-y-0.5">
-        <p className="neon-heading text-[hsl(312_95%_75%)]">Stub check</p>
+        <p className="neon-heading text-[hsl(var(--sc-head))]">Stub check</p>
         <p className={cn('text-xs font-semibold leading-snug', allOk ? 'text-dot-paid' : 'text-warning')} data-testid="stub-check-headline">{check.headline}</p>
       </div>
 
@@ -65,7 +65,7 @@ export default function StubCheckCard({ check, children }: { check: StubCheck; c
 
       {check.guesses.length > 0 && (
         <div className="space-y-1 border-t border-border/50 pt-2" data-testid="stub-check-guesses">
-          <p className="neon-label text-[hsl(188_95%_72%)]">Likely why, most likely first</p>
+          <p className="neon-label text-[hsl(var(--sc-label))]">Likely why, most likely first</p>
           <ol className="space-y-1">
             {check.guesses.map((g, n) => (
               <li key={g.text} className="flex items-baseline gap-2 text-[11px] leading-snug">

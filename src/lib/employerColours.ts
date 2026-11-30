@@ -1,17 +1,21 @@
 /**
- * Each employer's colour on the month grid, as an HSL triplet, neon bright.
- * Kept off the money's status hues (amber 45, blue 196, violet 278, green
- * 140, red 2) and the conference gold (46), so an employer's bar never reads
- * as paid, late or waiting.
+ * Each employer's colour on the month grid: six slots, each an HSL triplet
+ * the colour scheme sets in index.css (--emp-1 to --emp-6, with the writing
+ * on it as --emp-N-ink). By default they're today's neons, aqua, pink, lime,
+ * white, orange and periwinkle, kept off the money's status hues so a bar
+ * never reads as paid, late or waiting.
  */
 export const EMPLOYER_COLOURS = [
-  '170 100% 48%', // aqua
-  '312 100% 66%', // pink
-  '84 100% 52%', // lime
-  '0 0% 96%', // white
-  '24 100% 56%', // orange
-  '232 100% 72%', // periwinkle
+  'var(--emp-1)',
+  'var(--emp-2)',
+  'var(--emp-3)',
+  'var(--emp-4)',
+  'var(--emp-5)',
+  'var(--emp-6)',
 ] as const;
+
+/** The writing on an employer's bar: its slot's ink. */
+export const employerInk = (colour: string) => colour.replace(/var\(--emp-(\d)\)/, 'var(--emp-$1-ink)');
 
 /** How an employer is told apart: its name, ignoring case and spacing. */
 export const employerId = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();

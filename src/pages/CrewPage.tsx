@@ -25,7 +25,7 @@ import { roundHours } from '@/lib/hoursFormat';
 const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDay = (iso: string) => format(parseISO(iso), 'EEE MMM d');
 const FIELD = 'h-9 text-sm';
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 
 /** A shift's state, in the dot colours: paid, worked and owed, or still ahead. */
 function shiftTone(s: CrewShift): string {

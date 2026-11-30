@@ -100,7 +100,7 @@ function AccountSection() {
 
   return (
     <section>
-      <p className="neon-heading text-[hsl(312_95%_75%)] mb-3">
+      <p className="neon-heading text-[hsl(var(--sc-head))] mb-3">
         Sync
       </p>
       {user ? (
@@ -235,7 +235,7 @@ export default function SettingsPage() {
 
       {/* User profile */}
       <section>
-        <p className="neon-heading text-[hsl(312_95%_75%)] mb-3">
+        <p className="neon-heading text-[hsl(var(--sc-head))] mb-3">
           User
         </p>
         <div className="grid grid-cols-3 gap-3">
@@ -279,10 +279,10 @@ export default function SettingsPage() {
 
       {/* Each of Preamp's reminders, on or off. */}
       <section data-testid="reminder-settings">
-        <p className="neon-heading text-[hsl(312_95%_75%)] mb-3">
+        <p className="neon-heading text-[hsl(var(--sc-head))] mb-3">
           Reminders
         </p>
-        <div className="neon-well overflow-hidden divide-y divide-[hsl(312_95%_68%/0.25)]">
+        <div className="neon-well overflow-hidden divide-y divide-[hsl(var(--sc-head)/0.25)]">
           {REMINDER_ORDER.map(kind => {
             const { label, description } = REMINDER_LABELS[kind];
             const on = reminderOn(prefs.reminders, kind);
@@ -310,10 +310,10 @@ export default function SettingsPage() {
 
       {/* Section toggles */}
       <section>
-        <p className="neon-heading text-[hsl(312_95%_75%)] mb-3">
+        <p className="neon-heading text-[hsl(var(--sc-head))] mb-3">
           Visible Sections
         </p>
-        <div className="neon-well overflow-hidden divide-y divide-[hsl(312_95%_68%/0.25)]">
+        <div className="neon-well overflow-hidden divide-y divide-[hsl(var(--sc-head)/0.25)]">
           {TAB_ORDER.map(tab => {
             const { label, description } = TAB_LABELS[tab];
             const enabled = prefs.tabs[tab];
@@ -348,7 +348,7 @@ export default function SettingsPage() {
 
       {/* What the presets do */}
       <section className="neon-well p-4 space-y-2">
-        <p className="neon-heading text-[hsl(312_95%_75%)]">
+        <p className="neon-heading text-[hsl(var(--sc-head))]">
           Preset Differences
         </p>
         <div className="grid grid-cols-3 gap-3 text-[10px] text-muted-foreground">
@@ -373,7 +373,7 @@ export default function SettingsPage() {
       {/* Employers */}
       <section>
         <div className="flex items-center justify-between mb-3">
-          <p className="neon-heading text-[hsl(312_95%_75%)]">
+          <p className="neon-heading text-[hsl(var(--sc-head))]">
             Employers
           </p>
           {!addingEmployer && (
@@ -476,7 +476,7 @@ export default function SettingsPage() {
 
       {/* The contracts, to read and to see who is on them. */}
       <details className="neon-well px-3 py-2.5 group">
-        <summary className="cursor-pointer list-none flex items-center justify-between gap-2 neon-heading text-[hsl(312_95%_75%)]">
+        <summary className="cursor-pointer list-none flex items-center justify-between gap-2 neon-heading text-[hsl(var(--sc-head))]">
           Contracts
           <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
         </summary>

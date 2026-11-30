@@ -8,7 +8,7 @@ import { payListWeeks, readPayList, type PayList } from '@/lib/payList';
 import { claimDay, claimMoney, readAmount, sameStub, type WeekEnd } from '@/lib/unemployment';
 import { cn } from '@/lib/utils';
 
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 const TAG = 'shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider';
 const GOLD = 'border-[hsl(46_100%_58%)] text-[hsl(46_100%_58%)]';
 
@@ -109,7 +109,7 @@ export default function ClaimPastePay({ weekEnd, employerNames, colourOf, from, 
         <>
           <textarea value={text} onChange={e => setText(e.target.value)} rows={4} data-testid="paste-text"
             placeholder={'Jun 3, 2026    $595.00   8 hrs\nMay 26, 2026   $280.00'}
-            className="w-full resize-y border border-[hsl(188_95%_62%/0.5)] bg-background/60 p-2 text-[12px] text-mono text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-[hsl(188_95%_62%)]" />
+            className="w-full resize-y border border-[hsl(var(--sc-label)/0.5)] bg-background/60 p-2 text-[12px] text-mono text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-[hsl(var(--sc-label))]" />
           <button type="button" onClick={readIt} disabled={!text.trim()} data-testid="paste-read"
             className="pixel-button pick-off flex w-full items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold text-mono disabled:opacity-40">
             <ClipboardPaste size={13} aria-hidden /> Read it
@@ -118,7 +118,7 @@ export default function ClaimPastePay({ weekEnd, employerNames, colourOf, from, 
       )}
 
       {read && (
-        <div className="space-y-3 border-t border-[hsl(312_95%_68%/0.3)] pt-2.5" data-testid="paste-found">
+        <div className="space-y-3 border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5" data-testid="paste-found">
           {/* What was read, line by line. */}
           <div className="space-y-1.5">
             <p className={LABEL}>Read · {read.rows.length} payment{read.rows.length === 1 ? '' : 's'} · {claimMoney(read.rows.reduce((s, r) => s + r.amount, 0))}</p>
@@ -130,7 +130,7 @@ export default function ClaimPastePay({ weekEnd, employerNames, colourOf, from, 
                   <button type="button" aria-pressed={keep[i]} aria-label={`${keep[i] ? 'Counting' : 'Not counting'} ${claimDay(r.date, false)}`}
                     onClick={() => setKeep(cur => cur.map((k, j) => (j === i ? !k : k)))}
                     className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border', keep[i]
-                      ? 'border-dot-paid bg-dot-paid/20 text-dot-paid' : 'border-[hsl(188_95%_62%/0.6)] text-transparent')}>
+                      ? 'border-dot-paid bg-dot-paid/20 text-dot-paid' : 'border-[hsl(var(--sc-label)/0.6)] text-transparent')}>
                     <Check size={15} strokeWidth={3} aria-hidden />
                   </button>
                   <div className="min-w-0 flex-1">
@@ -142,7 +142,7 @@ export default function ClaimPastePay({ weekEnd, employerNames, colourOf, from, 
                       <p className="text-[11px] text-muted-foreground" data-testid="paste-hours">{r.hours} h</p>
                     )}
                     {r.period && (
-                      <p className="text-[11px] text-[hsl(188_90%_70%)]" data-testid="paste-period">
+                      <p className="text-[11px] text-[hsl(var(--sc-label))]" data-testid="paste-period">
                         Worked {claimDay(r.period.start, false).replace(/, \d{4}$/, '')} – {claimDay(r.period.end, false)}
                         {r.noPayDate ? ' · no pay date on the line' : ''}
                         {periodKept(r) ? ' · already on the claim' : ''}
@@ -209,7 +209,7 @@ export default function ClaimPastePay({ weekEnd, employerNames, colourOf, from, 
           {/* Week by week, as it would go on the claim. */}
           <div className="space-y-1.5" data-testid="paste-weeks">
             <p className={LABEL}>Week by week · {weeks.length} week{weeks.length === 1 ? '' : 's'} · {claimMoney(total)}</p>
-            <ul className="divide-y divide-[hsl(188_95%_62%/0.2)] border border-[hsl(188_95%_62%/0.4)]">
+            <ul className="divide-y divide-[hsl(var(--sc-label)/0.2)] border border-[hsl(var(--sc-label)/0.4)]">
               {weeks.map(w => {
                 // Only a week made of lines without a period is kept as that week's stub.
                 const have = !w.byPeriod && already(w);

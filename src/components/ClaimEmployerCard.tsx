@@ -22,7 +22,7 @@ import {
 import { openDayAndReturn, openShiftAndReturn } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
 
-const LABEL = 'neon-label text-[hsl(188_95%_72%)]';
+const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
 const TAG = 'shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider';
 
 /** One week of work for one employer: its hours and gross, and whether a pay stub gave them. */
@@ -166,19 +166,19 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           aria-label={`${claimNameOf(e)}: ${open ? 'hide' : 'show'} week by week`}
           className="flex min-w-0 items-center gap-1.5 text-left">
           <span className="neon-soft truncate text-base font-bold text-mono" style={{ color: colour }}>{claimNameOf(e)}</span>
-          <ChevronDown size={15} className={cn('shrink-0 text-[hsl(188_90%_70%)] transition-transform', open && 'rotate-180')} aria-hidden />
+          <ChevronDown size={15} className={cn('shrink-0 text-[hsl(var(--sc-label))] transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
         <span className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={() => onCopy(e.gross)} aria-label={`Copy ${claimMoney(e.gross)}`} data-testid="copy-amount"
             className="neon-title flex items-center gap-1 text-base font-bold text-mono active:opacity-70">
-            {claimMoney(e.gross)} <Copy size={11} className="text-[hsl(188_90%_70%)]" aria-hidden />
+            {claimMoney(e.gross)} <Copy size={11} className="text-[hsl(var(--sc-label))]" aria-hidden />
           </button>
           {/* Add a pay stub for this employer, right here on its box. */}
           <button type="button" onClick={() => { setAddingStub(a => !a); setLinking(false); }} aria-expanded={addingStub}
             aria-label={`Add a pay stub for ${claimNameOf(e)}`} data-testid="employer-add-stub"
             className={cn('flex h-7 w-7 items-center justify-center border', addingStub
-              ? 'border-[hsl(312_95%_68%)] bg-[hsl(312_95%_68%/0.2)] text-[hsl(312_95%_80%)]'
-              : 'border-[hsl(312_95%_68%/0.6)] text-[hsl(312_95%_75%)]')}>
+              ? 'border-[hsl(var(--sc-head))] bg-[hsl(var(--sc-head)/0.2)] text-[hsl(var(--sc-head))]'
+              : 'border-[hsl(var(--sc-head)/0.6)] text-[hsl(var(--sc-head))]')}>
             <Plus size={15} aria-hidden />
           </button>
         </span>
@@ -209,7 +209,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           <span>Also counts:</span>
           {e.linked.map(n => (
             <button key={n} type="button" onClick={() => unlink(n)} aria-label={`Unlink ${n}`}
-              className="inline-flex items-center gap-1 border border-[hsl(188_95%_62%/0.5)] px-1.5 py-0.5 text-[hsl(188_90%_70%)]">
+              className="inline-flex items-center gap-1 border border-[hsl(var(--sc-label)/0.5)] px-1.5 py-0.5 text-[hsl(var(--sc-label))]">
               {n} <Unlink size={11} aria-hidden />
             </button>
           ))}
@@ -222,7 +222,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
 
       {/* An employer the app couldn't name: what it was going on, and the fix. */}
       {unclear && shifts.length > 0 && (
-        <div className="mt-2 space-y-2 border-t border-[hsl(312_95%_68%/0.3)] pt-2" data-testid="unclear-detail">
+        <div className="mt-2 space-y-2 border-t border-[hsl(var(--sc-head)/0.3)] pt-2" data-testid="unclear-detail">
           <p className="text-[11px] text-mono text-muted-foreground">The shift{shifts.length === 1 ? '' : 's'} didn't say who paid. What was saved:</p>
           <ul className="space-y-1.5 text-[11px] text-mono">
             {shifts.map(j => (
@@ -271,13 +271,13 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
 
           {/* Its weeks, opened by a tap on the box. */}
           {open && (
-            <div className="mt-2 border-t border-[hsl(312_95%_68%/0.3)] pt-2" data-testid="employer-weeks">
+            <div className="mt-2 border-t border-[hsl(var(--sc-head)/0.3)] pt-2" data-testid="employer-weeks">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <p className={LABEL}>Week by week · {weeks.length}</p>
                 {weeks.length > 0 && (
                   <button type="button" data-testid="employer-weeks-copy"
                     onClick={() => void copyText(weeks.map(w => `Week ending ${claimDay(w.weekEnding, false)}: ${claimMoney(w.gross)}`).join('\n'))}
-                    className="flex items-center gap-1 text-[11px] text-mono text-[hsl(188_90%_70%)]">
+                    className="flex items-center gap-1 text-[11px] text-mono text-[hsl(var(--sc-label))]">
                     <Copy size={11} aria-hidden /> Week + gross
                   </button>
                 )}
@@ -285,7 +285,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
               {weeks.length === 0 ? (
                 <p className="text-[11px] text-mono text-muted-foreground">No weeks with work in your dates.</p>
               ) : (
-                <ul className="divide-y divide-[hsl(312_95%_68%/0.15)]">
+                <ul className="divide-y divide-[hsl(var(--sc-head)/0.15)]">
                   {weeks.map(w => (
                     <li key={w.weekEnding} className="flex flex-wrap items-baseline justify-between gap-x-2 py-1 text-[12px] text-mono">
                       <span className="min-w-0 truncate">Week ending {claimDay(w.weekEnding, false)}</span>
@@ -311,16 +311,16 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                 </ul>
               )}
               {unsplit > 0 && (
-                <p className="mt-1 flex justify-between gap-2 border-t border-[hsl(312_95%_68%/0.15)] pt-1 text-[12px] text-mono" data-testid="employer-unsplit">
+                <p className="mt-1 flex justify-between gap-2 border-t border-[hsl(var(--sc-head)/0.15)] pt-1 text-[12px] text-mono" data-testid="employer-unsplit">
                   <span className="text-muted-foreground">Not split by week (pay stub)</span>
                   <span className="neon-title font-bold">{claimMoney(unsplit)}</span>
                 </p>
               )}
               {/* Its shifts, newest first, each a tap from its card on the calendar. A split day is one. */}
               {shiftDays.length > 0 && (
-                <div className="mt-2 border-t border-[hsl(312_95%_68%/0.3)] pt-2" data-testid="employer-shifts">
+                <div className="mt-2 border-t border-[hsl(var(--sc-head)/0.3)] pt-2" data-testid="employer-shifts">
                   <p className={cn(LABEL, 'mb-1')}>Shifts · {shiftDays.length}</p>
-                  <ul className="divide-y divide-[hsl(312_95%_68%/0.15)]">
+                  <ul className="divide-y divide-[hsl(var(--sc-head)/0.15)]">
                     {shiftDays.map(calls => {
                       const j = calls[0];
                       const hours = calls.reduce((sum, c) => sum + netHoursWorked(c), 0);
@@ -332,7 +332,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                             : openShiftAndReturn(navigate, j.id, { path: '/benefits/unemployment', employer: e.name }))} data-testid="employer-shift"
                             className="flex w-full items-baseline justify-between gap-2 py-1.5 text-left text-[12px] text-mono active:opacity-70">
                             <span className="min-w-0 truncate">
-                              <span className="font-bold text-[hsl(188_90%_70%)]">{claimDay(j.date, false)}</span>
+                              <span className="font-bold text-[hsl(var(--sc-label))]">{claimDay(j.date, false)}</span>
                               {j.name && <span className="text-muted-foreground"> · {j.name}</span>}
                               {calls.length > 1 && <span className="text-muted-foreground"> · split</span>}
                             </span>
@@ -374,12 +374,12 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           )}
           {/* The same employer under another name: picked, and this one counts there. */}
           {linking && (
-            <div className="mt-2 space-y-2 border-t border-[hsl(312_95%_68%/0.3)] pt-2.5" data-testid="employer-link-form">
+            <div className="mt-2 space-y-2 border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5" data-testid="employer-link-form">
               <p className="text-[11px] text-mono text-muted-foreground">
                 The same employer under another name (renamed, or typed another way)? Pick it, and {e.name} counts under it. Its shifts and stubs aren't changed.
               </p>
               <select value={linkTarget} onChange={ev => setLinkTarget(ev.target.value)} data-testid="employer-link-choice" aria-label={`Link ${e.name} to`}
-                className="w-full border border-[hsl(188_95%_62%/0.5)] bg-background p-2 text-base text-mono text-foreground">
+                className="w-full border border-[hsl(var(--sc-label)/0.5)] bg-background p-2 text-base text-mono text-foreground">
                 <option value="">Pick the employer…</option>
                 {choices.map(n => <option key={n} value={n}>{n}</option>)}
               </select>
@@ -392,7 +392,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           )}
         </>
       ) : (
-        <div className="mt-2 space-y-2.5 border-t border-[hsl(312_95%_68%/0.3)] pt-2.5" data-testid="employer-form">
+        <div className="mt-2 space-y-2.5 border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5" data-testid="employer-form">
           {([
             ['claimName', 'Name on the claim', e.name],
             ['address', 'Address', '123 Main St, San Francisco, CA'],
@@ -417,7 +417,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
               onChange={lastDay => setDraft({ ...draft, lastDay })} testId="employer-last" />
             {(draft.firstDay || draft.lastDay) && (
               <button type="button" onClick={() => setDraft({ ...draft, firstDay: undefined, lastDay: undefined })}
-                className="text-[11px] text-mono text-[hsl(188_90%_70%)] underline">Use the days from your shifts</button>
+                className="text-[11px] text-mono text-[hsl(var(--sc-label))] underline">Use the days from your shifts</button>
             )}
           </div>
           <div className="flex gap-2">

@@ -67,14 +67,14 @@ export default function PickList({ value, onChange, onPick, options, placeholder
         <button type="button" aria-label={open ? 'Hide the list' : 'Show the whole list'} data-testid={testId ? `${testId}-all` : undefined}
           onMouseDown={e => e.preventDefault()}
           onClick={() => { const showing = open && all; setOpen(!showing); setAll(!showing); }}
-          className="flex shrink-0 items-center border border-l-0 border-input px-2 text-[hsl(188_90%_70%)]">
+          className="flex shrink-0 items-center border border-l-0 border-input px-2 text-[hsl(var(--sc-label))]">
           <ChevronDown size={16} className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
       </div>
       {open && shown.length > 0 && (
         <ul id={listId} role="listbox" data-testid={testId ? `${testId}-options` : undefined}
           ref={listRef}
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto border border-[hsl(188_95%_62%/0.5)] bg-background shadow-lg">
+          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto border border-[hsl(var(--sc-label)/0.5)] bg-background shadow-lg">
           {shown.map(n => (
             <li key={n} role="option" aria-selected={n.toLowerCase() === typed}>
               {/* Down, not click: a tap would blur the box and close the list first. */}

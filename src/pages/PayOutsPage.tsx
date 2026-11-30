@@ -128,15 +128,15 @@ export default function PayOutsPage() {
           Expenses, so every page is read the same way. */}
       <div className="grid grid-cols-3 gap-2 mb-4">
         <div className="pixel-panel p-3">
-          <p className="neon-label text-[hsl(188_95%_72%)]">This month</p>
+          <p className="neon-label text-[hsl(var(--sc-label))]">This month</p>
           <p className="text-xl font-bold text-mono mt-1 leading-none">${stats.monthTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p>
         </div>
         <div className="pixel-panel p-3">
-          <p className="neon-label text-[hsl(188_95%_72%)]">All time</p>
+          <p className="neon-label text-[hsl(var(--sc-label))]">All time</p>
           <p className="text-xl font-bold text-mono mt-1 leading-none">${stats.total.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p>
         </div>
         <div className="pixel-panel p-3">
-          <p className="neon-label text-[hsl(188_95%_72%)]">Crew paid</p>
+          <p className="neon-label text-[hsl(var(--sc-label))]">Crew paid</p>
           <p className="text-xl font-bold text-mono mt-1 leading-none">{stats.workerCount}</p>
         </div>
       </div>
@@ -168,7 +168,7 @@ export default function PayOutsPage() {
             return (
               <div key={month}>
                 <div className="flex items-center justify-between mb-2 px-1">
-                  <span className="neon-label text-[hsl(188_95%_72%)]">
+                  <span className="neon-label text-[hsl(var(--sc-label))]">
                     {format(parseISO(month + '-01'), 'MMMM yyyy')}
                   </span>
                   <span className="text-xs text-mono font-bold text-success">${monthTotal.toLocaleString()}</span>
