@@ -94,7 +94,7 @@ export const SHIFT_STATES = [
 const shortDollars = (n: number) => (n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : `$${n.toFixed(0)}`);
 
 /** One row of project bars across the top of a week's days, in px: also how tall a bar is to tap. */
-const SPAN_ROW = 12;
+const SPAN_ROW = 16;
 /** The 6th/7th-day banner at the very top of a square, in px. */
 const BANNER_ROW = 12;
 
@@ -3535,22 +3535,8 @@ export default function CalendarPage() {
   }, [data.jobs, weeks, jobsByDate, projectNameOf, projectKeyOf]);
   const employerColour = (name: string) => `hsl(${employerColourOf.get(employerId(name)) ?? EMPLOYER_COLOURS[0]})`;
 
-  // Each project's bars this month, and where its name goes: once, inside its
-  // widest bar (the first, if two tie), and only on a bar two days wide or
-  // more, so a one-day dash stays a dash and nothing crowds.
+  // Each project's bars this month, every one named.
   const monthSpans = weeks.map(spansFor);
-  const spanLabelAt = new Map<string, string>();
-  {
-    const widest = new Map<string, { at: string; width: number }>();
-    monthSpans.forEach(({ spans }, wi) => {
-      for (const s of spans) {
-        const width = s.to - s.from + 1;
-        const best = widest.get(s.key);
-        if (width >= 2 && (!best || width > best.width)) widest.set(s.key, { at: `${wi}:${s.from}`, width });
-      }
-    });
-    for (const [key, { at }] of widest) spanLabelAt.set(at, key);
-  }
   // A project's own name for its bar: the name on its first shift, the
   // employer's when it has none.
   const projectTitleOf = (key: string) => {
@@ -3799,7 +3785,7 @@ export default function CalendarPage() {
             </button>
           ))}
         </div>
-        {viewMode === 'month' && <CalendarKey month={format(currentDate, 'MMMM')} employers={monthEmployers} plans={monthPlans} states={SHIFT_STATES} />}
+        {viewMode === 'month' && <CalendarKey month={format(currentDate, 'MMMM')} employers={monthEmployers} plans={monthPlans} />}
       </div>
 
       <div className="flex items-stretch justify-between mb-3 gap-2">
@@ -3849,16 +3835,17 @@ export default function CalendarPage() {
             // A faint line between weeks, and between days, so each square reads as one.
             <div key={wi} className="neon-week relative grid grid-cols-7">
                 {/* Each project: a bar in its employer's colour across its
-                    days, its name inside once (see spanLabelAt). Tapped, it
+                    days, its name on every bar. Tapped, it
                     lists the project's days. */}
                 {spans.map(span => {
                   const multi = span.to > span.from;
                   const isStub = span.key.startsWith('stub:');
                   // A closed end stops short of the line between days; a
                   // one-day bar is a dash in the middle of its square.
-                  const inset = (open: boolean) => (open ? 0 : multi ? 4 : 10);
+                  const inset = (open: boolean) => (open ? 0 : multi ? 4 : 2);
                   const colour = employerColour(span.name);
-                  const title = spanLabelAt.get(`${wi}:${span.from}`) === span.key ? projectTitleOf(span.key) : '';
+                  // Every bar is named, on every run: a short one-day bar shows as much as fits.
+                  const title = projectTitleOf(span.key) || span.name;
                   return (
                     <button key={span.key + span.from} type="button" data-testid={isStub ? 'stub-span' : 'project-span'}
                       aria-label={isStub ? `Pay stub from ${span.name}: show it` : `${title || span.name}: show this project's days`}
@@ -3874,20 +3861,17 @@ export default function CalendarPage() {
                       {isStub ? (
                         // A past pay stub: dashed, in its employer's colour, its name when it fits.
                         <span data-testid="stub-span-bar"
-                          className={cn('block h-[10px] w-full overflow-hidden whitespace-nowrap text-ellipsis border border-dashed px-1.5 text-center font-mono text-[7.5px] font-extrabold uppercase leading-[8px] tracking-wide', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
+                          className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis border border-dashed px-1.5 text-center font-mono text-[8.5px] font-extrabold uppercase leading-[12px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
                           style={{ borderColor: colour, color: colour }}>
                           {title}
                         </span>
-                      ) : title ? (
-                        // The named bar: the same neon line, thick enough to hold its name.
+                      ) : (
+                        // Every bar the same: the neon line, thick enough to hold its name, spaced out to read.
                         <span data-testid="project-span-name"
-                          className={cn('block h-[10px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[7.5px] font-extrabold uppercase leading-[10px] tracking-wide', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
+                          className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-extrabold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
                           style={{ background: colour, color: employerInk(colour), boxShadow: `0 0 6px ${colour}` }}>
                           {title}
                         </span>
-                      ) : (
-                        <span className={cn('h-1 w-full', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
-                          style={{ background: colour, boxShadow: `0 0 6px ${colour}` }} />
                       )}
                     </button>
                   );

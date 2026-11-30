@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { CONFERENCE_COLOUR } from '@/lib/conferences';
-import { cn } from '@/lib/utils';
 
 export interface KeyPlan {
   title: string;
@@ -15,13 +14,11 @@ export interface KeyPlan {
  * tap anywhere to send it away. Plans get a colour from their name, so the
  * stripes on the calendar need somewhere to say whose they are.
  */
-export default function CalendarKey({ month, employers, plans, states }: {
+export default function CalendarKey({ month, employers, plans }: {
   month: string;
   /** The month's employers: each one's colour on the grid, and its days. */
   employers: KeyPlan[];
   plans: KeyPlan[];
-  /** Each state's colour on the money, and what a day shows in it. */
-  states: readonly { text: string; sample: string; label: string }[];
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -41,13 +38,10 @@ export default function CalendarKey({ month, employers, plans, states }: {
               <li key={e.title} className="flex items-center gap-2 text-[11px] text-mono">
                 <span className="h-1 w-6 shrink-0 rounded-full" style={{ background: e.color, boxShadow: `0 0 5px ${e.color}` }} aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-bold" style={{ color: e.color }}>{e.title}</span>
-                <span className="shrink-0 text-white/60">{e.days.length > 5 ? `${e.days.length} days` : e.days.join(' ')}</span>
               </li>
             ))}
           </ul>
         )}
-
-        {employers.length > 0 && <p className="mt-1.5 text-[10px] text-mono text-white/60">Tap a bar on the month for that project's days.</p>}
 
         <p className="font-8bit mt-3 text-[7px] uppercase text-white/60">Plans · {month}</p>
         {plans.length === 0 ? (
@@ -63,17 +57,6 @@ export default function CalendarKey({ month, employers, plans, states }: {
             ))}
           </ul>
         )}
-
-        <p className="font-8bit mt-3 text-[7px] uppercase text-white/60">Shifts · the colour of the money</p>
-        <ul className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-1">
-          {states.map(s => (
-            <li key={s.label} className="flex items-center gap-2 text-[11px] text-mono text-white">
-              <span className={cn('w-9 shrink-0 text-right font-bold', s.text)} aria-hidden>{s.sample}</span>
-              {s.label}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-1.5 text-[10px] text-mono text-white/60">No pay to show yet: the call time.</p>
 
         <p className="font-8bit mt-3 text-[7px] uppercase text-white/60">Marks</p>
         <ul className="mt-1.5 space-y-1 text-[11px] text-mono text-white">
