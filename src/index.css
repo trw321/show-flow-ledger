@@ -324,10 +324,12 @@
     .stamp-landing { display: none; }
   }
 
-  /* Neon 80s on the month grid: the lines glow, the writing stays plain so it
-     reads. Pink between weeks, a fainter cyan between days, drawn as their
-     own 1px lines so the glow never smears the dates or the money. */
-  .neon-grid { position: relative; }
+  /* The month grid's lines: every one the same, between weeks and between
+     days, 1px in the scheme's heading colour with the same soft glow. Drawn
+     as their own lines so the glow never smears the dates or the money.
+     Week lines used to be heavier; side by side with the fainter day lines
+     some read as thicker than others. --grid-line and --grid-glow set both. */
+  .neon-grid { position: relative; --grid-line: hsl(var(--sc-head) / 0.45); --grid-glow: hsl(var(--sc-head) / 0.3); }
   .neon-grid::after,
   .neon-week::before {
     content: '';
@@ -335,8 +337,8 @@
     left: 0;
     right: 0;
     height: 1px;
-    background: hsl(var(--sc-head) / 0.6);
-    box-shadow: 0 0 6px 0.5px hsl(var(--sc-head) / 0.55);
+    background: var(--grid-line);
+    box-shadow: 0 0 4px var(--grid-glow);
     pointer-events: none;
   }
   .neon-grid::after { bottom: 0; }
@@ -348,8 +350,8 @@
     bottom: 0;
     left: 0;
     width: 1px;
-    background: hsl(var(--sc-label) / 0.3);
-    box-shadow: 0 0 5px hsl(var(--sc-label) / 0.35);
+    background: var(--grid-line);
+    box-shadow: 0 0 4px var(--grid-glow);
     pointer-events: none;
   }
   /* A title in white with a pink-and-cyan halo, like a sign in a window. */
