@@ -7,7 +7,7 @@ import NightBurst from '@/components/NightBurst';
 import DeleteCallButton, { callLabel } from '@/components/DeleteCallButton';
 import { FIRE_EMOJIS, HOLIDAY_EMOJIS } from '@/lib/burstEmojis';
 import PickList from '@/components/PickList';
-import { isUnclearEmployer } from '@/lib/unemployment';
+import { claimDay, claimMoney, isUnclearEmployer, type ClaimStub } from '@/lib/unemployment';
 import { knownEmployers, knownPayrolls, payrollFor } from '@/lib/whoSuggest';
 import LiveWorkPay from '@/components/LiveWorkPay';
 import PreampSheet, { PreampGroup } from '@/components/PreampSheet';
@@ -48,7 +48,7 @@ import { contractFor, contractsWorked, shiftContract } from '@/lib/contracts';
 import { alreadyRecorded } from '@/lib/paymentRepeats';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { calculateDayPay, dayInARow, dayMultiplierFor, dayPremiumLabel, compositeWeekendMultiplier, calculateWeeklyOvertimeBonus, calculateNightHours, resolveConfirmedNightHours, effectiveHoursWorked, netHoursWorked, isOverdueUpcoming, jobGross, jobPayBreakdown, jobHoursBreakdown, nightLeftAtEnd, nightWindowEnd, compareCalls, dayHoliday, dayCallsOf, orderCalls, parseTimeToMinutes } from '@/lib/payCalc';
-import { resolveEmployer } from '@/lib/employerMatch';
+import { AUTO_MATCH_THRESHOLD, nameSimilarity, resolveEmployer } from '@/lib/employerMatch';
 import { billedHours } from '@/lib/local16';
 import { holidayNames, holidayTermsFor } from '@/lib/holidayTerms';
 import { learnHoliday, readStubHoliday } from '@/lib/holidayLearning';
@@ -3075,15 +3075,44 @@ export default function CalendarPage() {
     return names;
   }, [data.jobs, data.employers, projectKeyOf]);
 
-  /** The projects worked on a day, for the labels across the week. */
+  /**
+   * Pay stubs on the unemployment claim for work that isn't on the calendar,
+   * by day: the days a stub lists, else its pay period. One whose employer
+   * has a shift in its dates is already on the calendar as that shift, and a
+   * bulk stub over a month long would cover the month, so neither is drawn.
+   * They're marks only: nothing here adds to the calendar's pay.
+   */
+  const stubsByDate = useMemo(() => {
+    const out = new Map<string, ClaimStub[]>();
+    const sameEmployer = (a: string | undefined, b: string) =>
+      !!a && (a.trim().toLowerCase() === b.trim().toLowerCase() || nameSimilarity(a, b) >= AUTO_MATCH_THRESHOLD);
+    for (const stub of prefs.claimStubs) {
+      const days = stub.days?.length ? stub.days.map(d => d.date)
+        : (() => {
+          const all: string[] = [];
+          for (let d = stub.start; d <= stub.end && all.length <= 31; d = format(addDays(parseISO(d), 1), 'yyyy-MM-dd')) all.push(d);
+          return all;
+        })();
+      if (days.length === 0 || days.length > 31) continue;
+      const onCalendar = data.jobs.some(j => j.status !== 'cancelled' && j.date >= stub.start && j.date <= stub.end && sameEmployer(j.client, stub.employer));
+      if (onCalendar) continue;
+      for (const d of days) out.set(d, [...(out.get(d) ?? []), stub]);
+    }
+    return out;
+  }, [prefs.claimStubs, data.jobs]);
+  const [stubShown, setStubShown] = useState<string | null>(null);
+
+  /** The projects worked on a day, for the labels across the week, and any past pay stub's days after them. */
   const projectsOn = (day: Date): DayProject[] => {
     const seen = new Map<string, DayProject>();
-    for (const j of jobsByDate[format(day, 'yyyy-MM-dd')] ?? []) {
+    const date = format(day, 'yyyy-MM-dd');
+    for (const j of jobsByDate[date] ?? []) {
       if (j.status === 'cancelled') continue;
       const key = projectGroupKey(j);
       const name = projectNameOf.get(key);
       if (name && !seen.has(key)) seen.set(key, { key, name });
     }
+    for (const stub of stubsByDate.get(date) ?? []) seen.set(`stub:${stub.id}`, { key: `stub:${stub.id}`, name: stub.employer });
     return [...seen.values()];
   };
   const spansFor = (week: Date[]) => weekSpans([addDays(week[0], -1), ...week, addDays(week[6], 1)].map(projectsOn));
@@ -3514,6 +3543,10 @@ export default function CalendarPage() {
   // A project's own name for its bar: the name on its first shift, the
   // employer's when it has none.
   const projectTitleOf = (key: string) => {
+    if (key.startsWith('stub:')) {
+      const stub = prefs.claimStubs.find(x => `stub:${x.id}` === key);
+      return stub ? `Pay stub · ${stub.employer}` : 'Pay stub';
+    }
     const first = [...data.jobs].filter(j => (projectKeyOf.get(j.id) ?? j.id) === key && j.status !== 'cancelled')
       .sort((a, b) => a.date.localeCompare(b.date))[0];
     return first?.name?.trim() || projectNameOf.get(key) || '';
@@ -3810,15 +3843,16 @@ export default function CalendarPage() {
                     lists the project's days. */}
                 {spans.map(span => {
                   const multi = span.to > span.from;
+                  const isStub = span.key.startsWith('stub:');
                   // A closed end stops short of the line between days; a
                   // one-day bar is a dash in the middle of its square.
                   const inset = (open: boolean) => (open ? 0 : multi ? 4 : 10);
                   const colour = employerColour(span.name);
                   const title = spanLabelAt.get(`${wi}:${span.from}`) === span.key ? projectTitleOf(span.key) : '';
                   return (
-                    <button key={span.key + span.from} type="button" data-testid="project-span"
-                      aria-label={`${title || span.name}: show this project's days`}
-                      onClick={() => setProjectShown(span.key)}
+                    <button key={span.key + span.from} type="button" data-testid={isStub ? 'stub-span' : 'project-span'}
+                      aria-label={isStub ? `Pay stub from ${span.name}: show it` : `${title || span.name}: show this project's days`}
+                      onClick={() => (isStub ? setStubShown(span.key.slice(5)) : setProjectShown(span.key))}
                       className="absolute z-[5] flex items-center"
                       style={{
                         left: `calc(${(span.from / 7) * 100}% + ${inset(span.openLeft)}px)`,
@@ -3827,7 +3861,14 @@ export default function CalendarPage() {
                         top: 6 + banner + span.level * SPAN_ROW,
                         height: SPAN_ROW,
                       }}>
-                      {title ? (
+                      {isStub ? (
+                        // A past pay stub: dashed, in its employer's colour, its name when it fits.
+                        <span data-testid="stub-span-bar"
+                          className={cn('block h-[10px] w-full overflow-hidden whitespace-nowrap text-ellipsis border border-dashed px-1.5 text-center font-mono text-[7.5px] font-extrabold uppercase leading-[8px] tracking-wide', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
+                          style={{ borderColor: colour, color: colour }}>
+                          {title}
+                        </span>
+                      ) : title ? (
                         // The named bar: the same neon line, thick enough to hold its name.
                         <span data-testid="project-span-name"
                           className={cn('block h-[10px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[7.5px] font-extrabold uppercase leading-[10px] tracking-wide text-[#10061c]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
@@ -4377,6 +4418,32 @@ export default function CalendarPage() {
       <ConferenceList open={conferencesOpen} onOpenChange={setConferencesOpen} editId={conferenceId} />
 
       {/* A project's bar tapped on the month: its days, each a tap from its shift. */}
+      {(() => {
+        const stub = stubShown ? prefs.claimStubs.find(x => x.id === stubShown) : undefined;
+        return (
+          <StubPhotoDialog open={!!stub} onClose={() => setStubShown(null)} photoRef={stub?.photo}
+            title={`Pay stub · ${stub?.employer ?? ''}`}
+            subtitle={stub ? `From your unemployment claim. Not a shift: it adds nothing to the calendar's pay.` : undefined}>
+            {stub && (
+              <div className="space-y-2" data-testid="stub-span-detail">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px] text-mono">
+                  <dt className="text-muted-foreground">Worked</dt><dd className="text-right">{claimDay(stub.start, false)} to {claimDay(stub.end, false)}</dd>
+                  {stub.paidOn && <><dt className="text-muted-foreground">Paid on</dt><dd className="text-right">{claimDay(stub.paidOn, false)}</dd></>}
+                  <dt className="text-muted-foreground">Hours</dt><dd className="text-right">{stub.hours || 'not on it'}</dd>
+                  <dt className="text-muted-foreground">Gross</dt><dd className="text-right font-bold">{claimMoney(stub.gross)}</dd>
+                  {stub.days?.length ? <><dt className="text-muted-foreground">Days</dt><dd className="text-right">{stub.days.map(d => `${showDay(d.date)} ${d.hours}h`).join(' · ')}</dd></> : null}
+                </dl>
+                {stub.note && <p className="text-[11px] text-muted-foreground">{stub.note}</p>}
+                <button type="button" onClick={() => { setStubShown(null); navigate('/benefits/unemployment'); }}
+                  className="pixel-button pick-off w-full py-1.5 text-[11px] font-bold text-mono" data-testid="stub-span-claim">
+                  See it on the claim
+                </button>
+              </div>
+            )}
+          </StubPhotoDialog>
+        );
+      })()}
+
       <Dialog open={!!projectShown} onOpenChange={open => { if (!open) setProjectShown(null); }}>
         <DialogContent className="max-w-sm max-h-[85vh] overflow-y-auto rounded-lg" data-testid="project-days">
           {projectShown && (() => {

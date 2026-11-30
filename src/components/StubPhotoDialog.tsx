@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import StubPhoto from '@/components/StubPhoto';
@@ -5,11 +6,12 @@ import type { Income } from '@/lib/store';
 import { showDay } from '@/lib/today';
 
 /**
- * A shift's stub or check photo, on its own: the one place it's looked at,
- * from the stub icon on a calendar card or the eye on the shift. When a
- * payment on the shift has no photo of its own, it's a tap away.
+ * A stub or check, on its own: the one place it's looked at, from the stub
+ * icon on a calendar card, the eye on the shift, or a past pay stub's bar on
+ * the month. Its photo when there is one, and anything else to say about it.
+ * When a payment on the shift has no photo of its own, it's a tap away.
  */
-export default function StubPhotoDialog({ open, onClose, photoRef, title = 'Pay stub', subtitle, payment, onSeePayment }: {
+export default function StubPhotoDialog({ open, onClose, photoRef, title = 'Pay stub', subtitle, payment, onSeePayment, children }: {
   open: boolean;
   onClose: () => void;
   photoRef: string | null | undefined;
@@ -18,14 +20,17 @@ export default function StubPhotoDialog({ open, onClose, photoRef, title = 'Pay 
   /** A payment on the shift, to open its proof from here. */
   payment?: Income | null;
   onSeePayment?: () => void;
+  /** What else to show: a claim stub's figures, say. */
+  children?: ReactNode;
 }) {
   return (
-    <Dialog open={open && !!photoRef} onOpenChange={o => { if (!o) onClose(); }}>
+    <Dialog open={open && (!!photoRef || !!children)} onOpenChange={o => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto" data-testid="stub-photo-dialog">
         <DialogHeader>
           <DialogTitle className="text-left text-mono text-sm">{title}</DialogTitle>
           {subtitle && <DialogDescription className="text-left text-[12px] text-mono">{subtitle}</DialogDescription>}
         </DialogHeader>
+        {children}
         {photoRef && <StubPhoto photoRef={photoRef} />}
         {payment && onSeePayment && (
           <button type="button" onClick={onSeePayment} data-testid="stub-photo-payment"
