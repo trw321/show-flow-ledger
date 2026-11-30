@@ -68,8 +68,9 @@ npm run eval:parser  # scores the shift-offer parser against fixtures/offers (ne
   other three are deployed by hand:
   `npx supabase functions deploy <name> --project-ref yuoculbvburpdmgwjcem`
 - **Vercel** hosts the web app at https://show-flow.vercel.app. `vercel.json`
-  sends every path to `index.html`. Not checked on Vercel itself yet: whether
-  every push to main deploys automatically.
+  sends every path to `index.html`. A push to main deploys on its own: on
+  2026-11-29 the live bundle had the last push's changes within minutes
+  (checked by fetching the site; the Vercel dashboard itself needs team access).
 - `.env` holds the public Supabase URL and key. `.env.local` (gitignored) holds
   `OPENAI_API_KEY` for local scripts only, and never reaches the app.
 
