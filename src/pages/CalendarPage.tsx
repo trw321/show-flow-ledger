@@ -143,18 +143,6 @@ function reviewReason(job: Job): { kind: 'payment' | 'payroll' | 'manual'; text:
   return { kind: 'manual', text: 'flagged by you' };
 }
 
-// Card wash behind a shift — same status meaning as the dot, just readable
-// from across the list instead of a 6px dot.
-function cardTintClass(job: Job, paidJobIds: Set<string>, late = false): string {
-  if (paidJobIds.has(job.id)) return 'from-dot-paid/25 via-dot-paid/[0.07] to-transparent';
-  if (late) return 'from-dot-late/25 via-dot-late/[0.07] to-transparent';
-  if (isOverdueUpcoming(job)) return 'from-dot-overdue/25 via-dot-overdue/[0.07] to-transparent';
-  if (job.status === 'completed') return 'from-dot-pending/25 via-dot-pending/[0.07] to-transparent';
-  if (job.status === 'cancelled') return 'from-dot-cancelled/20 via-dot-cancelled/[0.05] to-transparent';
-  if (job.status === 'in-progress') return 'from-dot-pending/25 via-dot-pending/[0.07] to-transparent';
-  return 'from-dot-upcoming/25 via-dot-upcoming/[0.07] to-transparent';
-}
-
 const CONFIDENCE_STYLES: Record<MatchConfidence, { box: string; pill: string }> = {
   high: { box: 'border-success/30 bg-success/5', pill: 'bg-success/20 text-success' },
   medium: { box: 'border-warning/30 bg-warning/5', pill: 'bg-warning/20 text-warning' },
@@ -4541,7 +4529,7 @@ export default function CalendarPage() {
                 <ChevronDown size={14} className={cn('shrink-0 transition-transform', projectsOpen && 'rotate-180')} aria-hidden />
               </button>
             </h2>
-            {projectsOpen && <div className="flex flex-col gap-2.5">
+            {projectsOpen && <div className="flex flex-col">
               {Object.entries(loggedGroups).map(([key, jobs]) => {
                 const first = jobs[0];
                 const totalHours = jobs.reduce((s, j) => s + netHoursWorked(j), 0);
@@ -4579,61 +4567,49 @@ export default function CalendarPage() {
                   return at;
                 }, undefined);
                 return (
-                  <div key={key} className={cn("relative overflow-hidden rounded-xl border bg-[#0b0910] shadow-lg shadow-black/50", isSplit ? "border-[#ffe600]" : "border-border")}>
-                    {/* The wash is the same colour as the shift's dot, so a row
-                        says what it is from across the list without reading it.
-                        There was an outlined bolt watermarked behind this; it
-                        read as a stray graphic rather than as texture. */}
-                    <div aria-hidden className={cn("pointer-events-none absolute inset-0 bg-gradient-to-br", cardTintClass(first, paidJobIds, jobs.some(j => latePayIds.has(j.id))))} />
-                    {isSplit && <div className="hazard-tape relative"><span>⚠ Splits {split.periods.length} pay periods ⚠</span></div>}
+                  <div key={key} className="border-t border-border py-1.5" data-testid="month-project">
+                    {/* One line, like a payment with no shift: what it was, what it pays, when.
+                        Everything else (its pay, its periods, its days) a tap away. */}
                     <div
-                      onClick={() => isGroup ? setExpandedGroupKey(expanded ? null : key) : openJob(first)}
-                      className="relative p-3 cursor-pointer active:opacity-80 transition-opacity"
+                      onClick={() => setExpandedGroupKey(expanded ? null : key)}
+                      className="cursor-pointer active:opacity-80"
+                      aria-expanded={expanded}
+                      data-testid="month-project-row"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          {/* The name leads, then the dates: a job is remembered as
-                              the show it was. Long dispatch names get two lines. */}
-                          <p className="text-[17px] font-bold leading-tight text-white line-clamp-2">
-                            {jobs.some(j => j.needsReview) && <Flag size={13} className="inline mr-1 -mt-0.5 text-warning" aria-label="Flagged to check later" />}
-                            {first.name || first.client}
-                            {jobs.some(j => j.pto) && <span className="ml-1.5 align-middle text-[10px] text-mono font-bold border border-foreground/50 px-1">PTO</span>}
-                          </p>
-                          {/* When, how long, how many hours: one line. */}
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-mono text-foreground/85 leading-snug">
-                            <span>{dateRange}</span>
-                            {isGroup && <span className="text-muted-foreground">· {dayCount > 1 ? `${dayCount} days` : `${jobs.length} calls`}</span>}
-                            {totalHours > 0 && <span className="text-muted-foreground">· {roundHours(totalHours)}h</span>}
-                            {(() => {
-                              const best = jobs.map(j => sixthSeventhDayDates[j.date]).filter(Boolean).sort((a, b) => b.day - a.day)[0];
-                              return best ? <PremiumTag day={best.day} pays={best.pays} /> : null;
-                            })()}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground truncate">
-                            {first.client}
-                            {first.role && <span> · {first.role}</span>}
-                          </p>
-                        </div>
-                        {/* Pay is the reason this list gets opened: one figure,
-                            in the key's colour, for the estimate picked above. */}
-                        <div className="flex shrink-0 items-start gap-1">
-                          {totalEarned > 0 ? (
-                            <p className={cn("text-lg font-bold text-mono leading-none", moneyTone(jobs, paidJobIds, latePayIds))} data-testid="project-pay">
-                              ${Math.round(totalEarned).toLocaleString()}
-                            </p>
-                          ) : (
-                            <p className={cn("text-[11px] text-mono leading-none", moneyTone(jobs, paidJobIds, latePayIds))}>
-                              {jobs.some(isOverdueUpcoming) ? 'Needs hours' : statusLabel[first.status]}
-                            </p>
-                          )}
-                          {isGroup && (
-                            expanded
-                              ? <ChevronDown size={16} className="text-muted-foreground shrink-0" />
-                              : <ChevronRight size={16} className="text-muted-foreground shrink-0" />
-                          )}
-                        </div>
+                      <div className="flex items-center gap-2">
+                        <span aria-hidden className={cn('shrink-0 text-[10px] leading-none', moneyTone(jobs, paidJobIds, latePayIds))}>●</span>
+                        <p className="min-w-0 flex-1 truncate text-xs font-medium">
+                          {jobs.some(j => j.needsReview) && <Flag size={11} className="inline mr-1 -mt-0.5 text-warning" aria-label="Flagged to check later" />}
+                          {first.name || first.client}
+                        </p>
+                        {totalEarned > 0 ? (
+                          <span className={cn('shrink-0 text-xs text-mono font-bold', moneyTone(jobs, paidJobIds, latePayIds))} data-testid="project-pay">
+                            ${Math.round(totalEarned).toLocaleString()}
+                          </span>
+                        ) : (
+                          <span className={cn('shrink-0 text-[10px] text-mono', moneyTone(jobs, paidJobIds, latePayIds))}>
+                            {jobs.some(isOverdueUpcoming) ? 'Needs hours' : statusLabel[first.status]}
+                          </span>
+                        )}
+                        <span className="shrink-0 text-[10px] text-mono text-muted-foreground">{dateRange}</span>
+                        <ChevronDown size={13} className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} aria-hidden />
                       </div>
-                      {isSplit && (
+                      {expanded && (
+                        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 pl-4 text-[10px] text-mono text-muted-foreground">
+                          <span className="truncate">{first.client}{first.role ? ` · ${first.role}` : ''}</span>
+                          {isGroup && <span>· {dayCount > 1 ? `${dayCount} days` : `${jobs.length} calls`}</span>}
+                          {totalHours > 0 && <span>· {roundHours(totalHours)}h</span>}
+                          {jobs.some(j => j.pto) && <span>· PTO</span>}
+                          {isSplit && <span className="text-[#ffe600]">· splits {split.periods.length} pay periods</span>}
+                          {(() => {
+                            const best = jobs.map(j => sixthSeventhDayDates[j.date]).filter(Boolean).sort((a, b) => b.day - a.day)[0];
+                            return best ? <PremiumTag day={best.day} pays={best.pays} /> : null;
+                          })()}
+                        </p>
+                      )}
+                    </div>
+                    <div onClick={e => e.stopPropagation()} className="pl-4">
+                      {expanded && isSplit && (
                         <div className="mt-2.5 space-y-1.5 border-t border-border/60 pt-2">
                           {split.periods.map((p, i) => {
                             const worked = p.jobs.filter(j => j.date <= localToday() && effectiveHoursWorked(j) > 0);
@@ -4693,7 +4669,7 @@ export default function CalendarPage() {
                           })}
                         </div>
                       )}
-                      {!isSplit && (() => {
+                      {expanded && !isSplit && (() => {
                         const linked = (incomeByProject.get(key) ?? []).filter(i => i.status === 'paid');
                         // With the employer's checks that reached these days from another of its projects.
                         const payments = [...linked, ...(reachedFrom.get(key) ?? []).filter(i => !linked.includes(i))];
@@ -4808,8 +4784,8 @@ export default function CalendarPage() {
                         );
                       })()}
                     </div>
-                    {isGroup && expanded && (
-                      <div className="border-t border-primary/20 divide-y divide-primary/10">
+                    {expanded && (
+                      <div className="mt-1.5 border-t border-primary/20 divide-y divide-primary/10">
                         <ProjectHoursSummary hours={projectHours(jobs, data.jobs, data.employers, prefs.payer, paidJobIds)} className="px-3 py-2 pl-6" />
                         {/* One row a day: a split day's calls are one shift,
                             and tapping it opens the day with both calls. */}
