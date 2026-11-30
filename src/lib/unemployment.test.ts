@@ -520,9 +520,14 @@ describe("a stub's weeks, and the proof behind each", () => {
     expect(s.weeks.filter(w => w.lines.length > 0).map(w => w.weekEnding)).toEqual(['2026-07-25']);
   });
 
-  it('still shares a longer stub by its days', () => {
+  it('puts a longer stub of one day\'s hours whole in one week, the later on a tie', () => {
     const s = claimSummary([], [], EMPTY_PROFILE, '2026-07-01', '2026-08-31', 6, [rock({ start: '2026-07-27', end: '2026-08-07', hours: 10, gross: 732.8 })]);
-    expect(s.weeks.filter(w => w.lines.length > 0).map(w => [w.weekEnding, w.hours, w.gross])).toEqual([['2026-08-01', 5, 366.4], ['2026-08-08', 5, 366.4]]);
+    expect(s.weeks.filter(w => w.lines.length > 0).map(w => [w.weekEnding, w.hours, w.gross])).toEqual([['2026-08-08', 10, 732.8]]);
+  });
+
+  it('still shares a longer stub of many days\' hours by its days', () => {
+    const s = claimSummary([], [], EMPTY_PROFILE, '2026-07-01', '2026-08-31', 6, [rock({ start: '2026-07-27', end: '2026-08-07', hours: 48, gross: 2400 })]);
+    expect(s.weeks.filter(w => w.lines.length > 0).map(w => [w.weekEnding, w.hours, w.gross])).toEqual([['2026-08-01', 24, 1200], ['2026-08-08', 24, 1200]]);
   });
 
   it('keeps the week you chose when stored, and only a real day', () => {
@@ -639,5 +644,28 @@ describe('shifts left off the claim', () => {
     expect(cleanLeftOut(['a', 'b', 'a', '', 42, null, ' c '])).toEqual(['a', 'b', 'c']);
     expect(cleanLeftOut(undefined)).toEqual([]);
     expect(cleanLeftOut('a')).toEqual([]);
+  });
+});
+
+describe('a stub for one day, its pay period two weeks long', () => {
+  // Philadelphia Theatre Company: Jul 20 - Aug 2, 8 h, $198, paid Jul 30, no days listed, nothing on the calendar.
+  const one: ClaimStub = { id: 'pt', employer: 'Philadelphia Theatre Company', start: '2026-07-20', end: '2026-08-02', hours: 8, gross: 198, paidOn: '2026-07-30', createdAt: 'x' };
+  const weeksOf = (s: ReturnType<typeof claimSummary>) => s.weeks.filter(w => w.lines.length).map(w => `${w.weekEnding} ${w.lines.map(l => `${l.hours}h $${l.gross}`).join(',')}`);
+
+  it('counts whole in one week, not spread over fourteen days', () => {
+    const s = claimSummary([], [], EMPTY_PROFILE, '2026-07-01', '2026-08-31', 6, [one]);
+    // Worked by the pay date: Jul 20-25 is 6 of those days, Jul 26-30 is 5.
+    expect(weeksOf(s)).toEqual(['2026-07-25 8h $198']);
+    expect(s.stubs[0].placedBy).toBe('oneDay');
+  });
+
+  it('goes in the week you pick', () => {
+    const s = claimSummary([], [], EMPTY_PROFILE, '2026-07-01', '2026-08-31', 6, [{ ...one, week: '2026-07-28' }]);
+    expect(weeksOf(s)).toEqual(['2026-08-01 8h $198']);
+  });
+
+  it('still spreads a bulk stub with many days of hours', () => {
+    const s = claimSummary([], [], EMPTY_PROFILE, '2026-07-01', '2026-08-31', 6, [{ ...one, hours: 60, gross: 1500 }]);
+    expect(weeksOf(s).length).toBe(3);
   });
 });

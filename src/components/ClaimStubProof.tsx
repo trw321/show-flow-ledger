@@ -136,7 +136,9 @@ export default function ClaimStubProof({ open, onClose, week, line, uses, claimW
                 ? "Shown only: the calendar's estimate for these shifts is what's counted."
                 : stub.week
                   ? 'You put all of it in this week.'
-                  : total <= 7
+                  : use?.placedBy === 'oneDay'
+                    ? `One day's work: its ${stub.hours} h fit in a day, and it lists no days and nothing's on the calendar for it, so all of it is in one week: the one with most of the days it could be${stub.paidOn && stub.paidOn < stub.end ? `, up to its pay date ${claimDay(stub.paidOn, false)}` : ''}. Another week? Pick it below.`
+                    : total <= 7
                     ? `All of it: ${daysHere} of its ${total} days fall in this week, the most of any week.`
                     : `${daysHere} of its ${total} days fall in this week, so that share of it.`;
             return (
@@ -205,7 +207,7 @@ export default function ClaimStubProof({ open, onClose, week, line, uses, claimW
                     <div className="flex flex-wrap gap-1.5">
                       {touched.map(w => {
                         // The week it's in now: the one you chose, or for a week's stub the one with most of its days.
-                        const on = stub.week ? weekEndingFor(stub.week, weekEnd) === w : total <= 7 && week?.weekEnding === w;
+                        const on = stub.week ? weekEndingFor(stub.week, weekEnd) === w : (total <= 7 || use?.placedBy === 'oneDay') && week?.weekEnding === w;
                         return (
                           <button key={w} type="button" onClick={() => putIn(stub, w)} aria-pressed={on} data-testid="stub-proof-week"
                             className={cn('pixel-button px-2 py-1 text-[11px] font-bold text-mono', on ? 'pick-on' : 'pick-off')}>
@@ -215,7 +217,7 @@ export default function ClaimStubProof({ open, onClose, week, line, uses, claimW
                       })}
                       {stub.week && (
                         <button type="button" onClick={() => putIn(stub, null)} className="pixel-button pick-off px-2 py-1 text-[11px] font-bold text-mono">
-                          {total <= 7 ? 'The week with most of its days' : 'Split by its days'}
+                          {total <= 7 || (stub.hours > 0 && stub.hours <= 16) ? 'The week with most of its days' : 'Split by its days'}
                         </button>
                       )}
                     </div>

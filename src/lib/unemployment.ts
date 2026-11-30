@@ -243,7 +243,7 @@ export interface StubUse {
    */
   check?: { gross: number; hours?: number; farOff: boolean };
   /** What put it in its weeks: its own weeks, the days it lists, the week you chose, its shifts on the calendar, or its pay period. */
-  placedBy?: 'weeks' | 'days' | 'chosen' | 'shifts' | 'period';
+  placedBy?: 'weeks' | 'days' | 'chosen' | 'shifts' | 'period' | 'oneDay';
   /** Its employer's shifts in its dates that you said it didn't pay: they count from the calendar. */
   left?: CoveredShift[];
   /**
@@ -279,6 +279,8 @@ export const isClaimDay = (value: unknown): value is string =>
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 const cents = (n: number) => Math.round(n * 100) / 100;
+/** The most hours one day's work comes to: a stub with no more than this, and no days listed, was one day. */
+const ONE_DAY_HOURS = 16;
 
 /** A money or hours figure as typed: "$1,234.50" is 1234.5. Not a number is NaN. */
 export function readAmount(text: string): number {
@@ -714,6 +716,17 @@ export function claimSummary(
       if (rest < 0.0001) return { out, by: 'shifts' as const };
     }
     const total = differenceInCalendarDays(parseISO(stub.end), parseISO(stub.start)) + 1;
+    // Hours that fit in one day were worked on one day, not a slice of every
+    // day of a two-week period: whole in the week with most of the days it
+    // could have been, the ones up to its pay date when that's inside the
+    // period. Its proof says so, and the week can be picked.
+    const hoursLeft = (stub.hours > 0 ? stub.hours : stub.rate ? stub.gross / stub.rate : 0) * rest;
+    const oneDay = covered.length === 0 && total > 7 && hoursLeft > 0 && hoursLeft <= ONE_DAY_HOURS;
+    if (oneDay) {
+      const lastPossible = stub.paidOn && stub.paidOn >= stub.start && stub.paidOn < stub.end ? stub.paidOn : stub.end;
+      put(weekOfStretch(stub.start, lastPossible), stub.gross * rest, stub.hours * rest);
+      return { out, by: 'oneDay' as const };
+    }
     if (total <= 7) {
       put(weekOfStretch(stub.start, stub.end), stub.gross * rest, stub.hours * rest);
     } else {
