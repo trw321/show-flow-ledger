@@ -3385,10 +3385,9 @@ export default function CalendarPage() {
   }, [data.jobs, jobPay]);
 
   // ── This Month / YTD summary (moved here from Dashboard) ────────────────
-  // "This Month" tracks whatever month you've navigated to (currentDate),
-  // not literally today's real month — it lives on the calendar you're
-  // actively browsing, so it should follow you when you page forward/back.
-  const monthYtdStats = useMemo(() => {
+  // The month total on Week by week: whatever month you've navigated to
+  // (currentDate), not today's, so it follows you as you page.
+  const monthStats = useMemo(() => {
     const monthStart = startOfMonth(currentDate);
     const monthEnd = endOfMonth(currentDate);
     const monthJobs = data.jobs.filter(j => {
@@ -3416,16 +3415,7 @@ export default function CalendarPage() {
       catch { return false; }
     });
 
-    const yearPrefix = format(currentDate, 'yyyy');
-    const ytdJobs = data.jobs.filter(j => j.date.startsWith(yearPrefix));
-    const ytdHours = ytdJobs.reduce((s, j) => s + netHoursWorked(j), 0);
-    const ytdExpected = ytdJobs.reduce((s, j) => s + jobGross(j, data.jobs, data.employers, prefs.payer), 0);
-    const ytdPaid = paidIn(d => d.startsWith(yearPrefix));
-
-    return {
-      month: { label: format(currentDate, 'MMM'), hours: monthHours, gross: grossOf(monthJobs), expected: monthExpected, paid: monthPaid, unpaid: Math.max(0, monthExpected - monthPaid) },
-      ytd: { label: yearPrefix, hours: ytdHours, gross: grossOf(ytdJobs), expected: ytdExpected, paid: ytdPaid, unpaid: Math.max(0, ytdExpected - ytdPaid) },
-    };
+    return { hours: monthHours, gross: grossOf(monthJobs), expected: monthExpected, paid: monthPaid };
   }, [data.jobs, data.income, data.employers, currentDate, prefs.payer]);
 
   // The month in view a week at a time (Sunday to Saturday, as the grid
@@ -4061,7 +4051,27 @@ export default function CalendarPage() {
               <ChevronDown size={14} className={cn('shrink-0 transition-transform', weeksOpen && 'rotate-180')} aria-hidden />
             </button>
           </h2>
-          {weeksOpen && <div className="mt-2 divide-y divide-border/30">
+          {(() => {
+            const total = payView === 'gross' ? monthStats.gross : monthStats.expected;
+            const owed = Math.max(0, total - monthStats.paid);
+            return (
+              <div className="mt-2 grid grid-cols-[1fr_auto] items-baseline gap-x-3 border-b border-border/40 pb-1.5" data-testid="month-total">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold">{format(currentDate, 'MMMM')} total</p>
+                  <p className="text-[10px] text-mono text-muted-foreground">{roundHours(monthStats.hours)}h</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs font-bold text-mono">{total > 0 ? '$' + total.toLocaleString(undefined, { maximumFractionDigits: 0 }) : '—'}</p>
+                  {total > 0 && (
+                    <p className={cn('text-[10px] text-mono', owed > 0.5 ? 'text-dot-pending' : 'text-dot-paid')}>
+                      {owed > 0.5 ? (monthStats.paid > 0 ? `$${Math.round(monthStats.paid).toLocaleString()} paid · $${Math.round(owed).toLocaleString()} to come` : 'not paid yet') : 'paid'}
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+          {weeksOpen && <div className="mt-1 divide-y divide-border/30">
             {weekRows.map(w => {
               const owed = Math.max(0, w.estimate - w.paid);
               return (
@@ -4090,46 +4100,7 @@ export default function CalendarPage() {
         </div>
       )}
 
-      {/* ── This Month / YTD (small) + Export ────────────────────────────── */}
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        {[monthYtdStats.month, monthYtdStats.ytd].map(period => (
-          <div key={period.label} className="rounded-md border border-border/40 bg-secondary/10 p-3">
-            <p className="neon-heading text-[hsl(312_95%_75%)] mb-2">{period.label}</p>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Hours</span>
-                <span className="text-mono font-semibold">{roundHours(period.hours)}h</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Est. gross</span>
-                <span className="text-mono font-semibold text-foreground">${period.gross.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Est. net</span>
-                <span className="text-mono font-semibold text-foreground">${period.expected.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Paid</span>
-                <span className="text-mono font-semibold text-dot-paid">${period.paid.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Unpaid</span>
-                {/* "All paid" used to show whenever the figure came to zero,
-                    which included a month where nothing had been earned yet —
-                    saying everything was settled when nothing was owed. */}
-                <span className={cn("text-mono font-semibold", period.unpaid > 0 ? "text-dot-pending" : "text-muted-foreground")}>
-                  {period.unpaid > 0
-                    ? '$' + period.unpaid.toLocaleString(undefined, { maximumFractionDigits: 0 })
-                    : period.expected > 0
-                      ? 'all paid'
-                      : 'nothing due'}
-                </span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
+      {/* ── Export ─────────────────────────────────────────────────────────── */}
       <button
         onClick={() => exportWeeklyToExcel(data.jobs, data.expenses, data.income, data.employers, prefs.payer)}
         className="mt-2 w-full flex items-center justify-center gap-2 rounded-md border border-border/40 bg-secondary/10 hover:bg-secondary/20 py-2.5 px-4 text-xs font-semibold text-foreground transition-colors"
