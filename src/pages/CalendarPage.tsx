@@ -4112,7 +4112,7 @@ export default function CalendarPage() {
                   const share = Math.min(1, monthStats.paid / total);
                   return (
                     <div className="col-span-2 mt-1.5 flex items-center gap-2" data-testid="month-paid-meter">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary/60" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label="Paid of the month's estimate">
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-dot-pending/80 shadow-[0_0_8px_hsl(var(--dot-pending)/0.45)]" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label="Paid of the month's estimate">
                         <div className="h-full rounded-full bg-dot-paid shadow-[0_0_8px_hsl(var(--dot-paid)/0.7)] transition-[width] duration-500" style={{ width: `${share * 100}%` }} />
                       </div>
                       <span className="shrink-0 text-[10px] text-mono text-dot-paid">{Math.round(share * 100)}% paid</span>
