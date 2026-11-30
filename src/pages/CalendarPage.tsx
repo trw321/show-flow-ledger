@@ -4087,7 +4087,7 @@ export default function CalendarPage() {
                   <p className="text-xs font-bold text-mono">{total > 0 ? '$' + total.toLocaleString(undefined, { maximumFractionDigits: 0 }) : '—'}</p>
                   {total > 0 && (
                     <p className={cn('text-[10px] text-mono', owed > 0.5 ? 'text-dot-pending' : 'text-dot-paid')}>
-                      {owed > 0.5 ? (monthStats.paid > 0 ? `$${Math.round(monthStats.paid).toLocaleString()} paid · $${Math.round(owed).toLocaleString()} to come` : 'not paid yet') : 'paid'}
+                      {owed > 0.5 ? (monthStats.paid > 0 ? <><span className="text-dot-paid">${Math.round(monthStats.paid).toLocaleString()} paid</span> · ${Math.round(owed).toLocaleString()} to come</> : 'not paid yet') : 'paid'}
                     </p>
                   )}
                 </div>
@@ -4124,7 +4124,7 @@ export default function CalendarPage() {
                     <p className="text-xs font-bold text-mono">{w.estimate > 0 ? '$' + w.estimate.toLocaleString(undefined, { maximumFractionDigits: 0 }) : '—'}</p>
                     {w.estimate > 0 && (
                       <p className={cn('text-[10px] text-mono', owed > 0.5 ? 'text-dot-pending' : 'text-dot-paid')}>
-                        {owed > 0.5 ? (w.paid > 0 ? `$${Math.round(w.paid).toLocaleString()} paid · $${Math.round(owed).toLocaleString()} to come` : 'not paid yet') : 'paid'}
+                        {owed > 0.5 ? (w.paid > 0 ? <><span className="text-dot-paid">${Math.round(w.paid).toLocaleString()} paid</span> · ${Math.round(owed).toLocaleString()} to come</> : 'not paid yet') : 'paid'}
                       </p>
                     )}
                   </div>
