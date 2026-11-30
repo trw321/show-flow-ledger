@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { format, isValid, parseISO } from 'date-fns';
-import { Check, HelpCircle, X } from 'lucide-react';
+import { Check, ChevronDown, HelpCircle, X } from 'lucide-react';
 import { roundHours } from '@/lib/hoursFormat';
 import type { CheckState, StubCheck } from '@/lib/stubCheck';
 import { cn } from '@/lib/utils';
@@ -22,15 +22,20 @@ const dayLabel = (iso: string) => {
  * paid it, the hours (day by day when the stub lists them), the rate, gross
  * and take-home, each agreeing or not; then the likely reasons for what
  * doesn't, most likely first. children: the line-by-line comparison, folded.
+ * Its own tab on the shift: its title and verdict show, the rest opens on a tap.
  */
 export default function StubCheckCard({ check, children }: { check: StubCheck; children?: ReactNode }) {
   const allOk = check.lines.every(l => l.state !== 'off');
   return (
-    <div className={cn('neon-well space-y-2.5 p-3', !allOk && 'border-warning/40')} data-testid="stub-check">
-      <div className="space-y-0.5">
-        <p className="neon-heading text-[hsl(var(--sc-head))]">Stub check</p>
-        <p className={cn('text-xs font-semibold leading-snug', allOk ? 'text-dot-paid' : 'text-warning')} data-testid="stub-check-headline">{check.headline}</p>
-      </div>
+    <details className={cn('group neon-well rounded-xl p-3', !allOk && 'border-warning/40')} data-testid="stub-check">
+      <summary className="flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden" data-testid="stub-check-toggle">
+        <span className="min-w-0 space-y-0.5">
+          <span className="block neon-heading text-[hsl(var(--sc-head))]">Stub check</span>
+          <span className={cn('block text-xs font-semibold leading-snug', allOk ? 'text-dot-paid' : 'text-warning')} data-testid="stub-check-headline">{check.headline}</span>
+        </span>
+        <ChevronDown size={16} className="mt-0.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="mt-2.5 space-y-2.5">
 
       <ul className="space-y-1.5" data-testid="stub-check-lines">
         {check.lines.map(line => {
@@ -79,6 +84,7 @@ export default function StubCheckCard({ check, children }: { check: StubCheck; c
       )}
 
       {children}
-    </div>
+      </div>
+    </details>
   );
 }

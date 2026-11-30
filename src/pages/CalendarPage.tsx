@@ -5,7 +5,7 @@ import StubEditor from '@/components/StubEditor';
 import MoneyRain from '@/components/MoneyRain';
 import NightBurst from '@/components/NightBurst';
 import DeleteCallButton, { callLabel } from '@/components/DeleteCallButton';
-import { FIRE_EMOJIS, HOLIDAY_EMOJIS } from '@/lib/burstEmojis';
+import { MONEY_EMOJIS, FIRE_EMOJIS, HOLIDAY_EMOJIS } from '@/lib/burstEmojis';
 import PickList from '@/components/PickList';
 import { claimDay, claimMoney, isUnclearEmployer, type ClaimStub } from '@/lib/unemployment';
 import { knownEmployers, knownPayrolls, payrollFor } from '@/lib/whoSuggest';
@@ -297,26 +297,34 @@ const premiumClass = (p: { day: number }) => (p.day >= 7 ? 'premium-7' : 'premiu
 /** The headings that fold a section away under the calendar, all one look: neon pink, glowing a little. */
 const FOLD_HEADING = 'flex items-center gap-1.5 text-left text-[12px] font-body font-semibold uppercase tracking-widest text-[hsl(var(--sc-head))] neon-soft';
 
-/** The big one: the top of a 6th or 7th day. Only money that is really owed gets the money. */
-function PremiumDayBanner({ day, pays, who, onSetUp }: PremiumDay & { onSetUp?: () => void }) {
-  const face = pays >= 2 ? '🤑' : pays > 1 ? '💰' : '🔥';
-  const body = (
+/**
+ * A 6th or 7th day in a row, as a symbol beside the early and holiday ones:
+ * 💰 6th day, and on a tap (or a mouse over it) what it pays, "1.5× all day".
+ * Money pops out of it when it pays extra. When the employer isn't set to,
+ * it says so and is the way to set it.
+ */
+function PremiumDayChip({ day, pays, who, onSetUp }: PremiumDay & { onSetUp?: () => void }) {
+  const paying = pays > 1;
+  const [chipEl, setChipEl] = useState<HTMLElement | null>(null);
+  const [burst, setBurst] = useState(0);
+  useEffect(() => { if (paying) setBurst(b => b + 1); }, [paying]);
+  return (
     <>
-      <p className="text-lg font-black leading-tight tracking-tight">{face} {ordinal(day).toUpperCase()} DAY IN A ROW {face}</p>
-      <p className="mt-0.5 text-sm font-bold leading-snug">
-        {pays >= 2 ? '🎉 DOUBLE TIME · 2× all day 💸'
-          : pays > 1 ? '🎉 TIME AND A HALF · 1.5× all day 💵'
-          : `${who} isn't set to pay extra.${onSetUp ? ` Tap to set it on ${who} 👀` : ''}`}
-      </p>
+      <SymbolChip emoji={pays >= 2 ? '🤑' : paying ? '💰' : '🔥'} label={`${ordinal(day)} day`} testId="premium-day" chipRef={setChipEl}
+        tone={paying ? 'border-dot-paid/60 text-dot-paid' : 'border-warning/60 text-warning'}
+        onOpen={() => { if (paying) setBurst(b => b + 1); }}>
+        <p className="text-sm font-black tracking-tight text-foreground">{ordinal(day).toUpperCase()} DAY IN A ROW</p>
+        <p className="text-xs font-semibold leading-snug text-foreground" data-testid="premium-day-pays">
+          {paying ? `${pays}× all day` : `${who} isn't set to pay extra`}
+        </p>
+        {!paying && onSetUp && (
+          <button type="button" onClick={onSetUp} className="text-[11px] font-bold text-[hsl(var(--sc-head))] active:opacity-70" data-testid="premium-day-setup">
+            Set it on {who} →
+          </button>
+        )}
+      </SymbolChip>
+      {paying && <NightBurst from={chipEl} burst={burst} emojis={MONEY_EMOJIS} testId="premium-day-burst" />}
     </>
-  );
-  // Not paying: the banner is the way to the employer's settings.
-  return pays <= 1 && onSetUp ? (
-    <button type="button" onClick={onSetUp} className={cn('block w-full rounded-lg px-3 py-2.5 text-center', premiumClass({ day }))} data-testid="premium-day-setup">
-      {body}
-    </button>
-  ) : (
-    <div className={cn('rounded-lg px-3 py-2.5 text-center', premiumClass({ day }))}>{body}</div>
   );
 }
 
@@ -1708,16 +1716,46 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             </button>
           </DialogClose>
         </div>
+        {/* Where it stands, under the date: the work, then the pay; and money in, a tap away. */}
+        {(() => {
+          const chip = 'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold text-mono uppercase tracking-wider';
+          // Paid with nothing to show for it: no stub or check on the shift or on the payment.
+          const needsProof = dayPay.paid && !job.payStub && !dayPay.paidBy?.proofRef;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="shift-status">
+              <span className={cn(chip, isOverdueUpcoming(job) ? 'bg-warning/20 text-warning border-warning/30' : statusColors[job.status])}>
+                {isOverdueUpcoming(job) ? 'Needs hours' : statusLabel[job.status]}
+              </span>
+              {dayPay.worked && (
+                <span className={cn(chip, dayPay.paid
+                  ? needsProof ? 'border-warning/40 text-warning' : 'border-dot-paid/40 text-dot-paid'
+                  : 'border-dot-pending/40 text-dot-pending')} data-testid="shift-pay-status">
+                  {dayPay.paid ? (needsProof ? 'Needs proof' : 'Paid') : 'Waiting on pay'}
+                </span>
+              )}
+              <span className="flex-1" />
+              {job.date <= localToday() && !showPay && (
+                <button type="button" data-testid="add-money"
+                  onClick={() => { setPayOpen(true); window.setTimeout(() => document.querySelector('[data-testid=add-pay-form]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120); }}
+                  aria-label="Add money: typed, or from a stub or check" title="Add money"
+                  className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-dot-paid/50 bg-dot-paid/10 text-dot-paid shadow-[0_0_10px_hsl(var(--dot-paid)/0.35)] active:scale-95 transition-transform">
+                  <Banknote size={18} aria-hidden />
+                  <Plus size={11} strokeWidth={3} aria-hidden className="absolute -right-0.5 -top-0.5 rounded-full bg-dot-paid text-background" />
+                </button>
+              )}
+            </div>
+          );
+        })()}
         <div className="min-w-0 flex items-center gap-2">
           <DialogTitle className="min-w-0 flex-1 text-left text-mono text-sm leading-snug break-words">
             {job.name}{dayCalls.length > 1 && <span className="ml-1.5" role="img" aria-label="split shift">🤸</span>}
           </DialogTitle>
-          <span className={cn("shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-mono uppercase tracking-wider border", isOverdueUpcoming(job) ? "bg-warning/20 text-warning border-warning/30" : statusColors[job.status])}>
-            {isOverdueUpcoming(job) ? 'Needs Hours' : statusLabel[job.status]}
-          </span>
         </div>
         {/* What's special about it, as symbols: tap one (or point at it) for the details. */}
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden" data-testid="shift-symbols">
+          {dayInARow(job, employer, data.jobs) >= 6 && (
+            <PremiumDayChip day={dayInARow(job, employer, data.jobs)} pays={dayMultiplierFor(job, employer, data.jobs)} who={job.client} onSetUp={() => setEditingEmployer(true)} />
+          )}
           <PremiumHoursBanner compact job={{ ...job, startTime, endTime }} allJobs={data.jobs} employer={employer} payer={prefs.payer} onTap={openRules} />
           <HolidayBanner compact job={{ ...job, startTime, endTime }} employer={employer} payer={prefs.payer} />
         </div>
@@ -1818,35 +1856,14 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
         </AlertDialogContent>
       </AlertDialog>
       <div className="space-y-4">
-        {dayInARow(job, employer, data.jobs) >= 6 && (
-          <PremiumDayBanner day={dayInARow(job, employer, data.jobs)} pays={dayMultiplierFor(job, employer, data.jobs)} who={job.client} onSetUp={() => setEditingEmployer(true)} />
-        )}
-
         <MoneyRain active={payRain} />
         {proofFor && <PaymentProof income={proofFor} onClose={() => setProofFor(null)} />}
         {/* Pay, first thing: what has come in for this project, and the one
             way to add more — typed, or read off a stub or a check. */}
         <input ref={stubInputRef} id={`stub-input-${job.id}`} type="file" accept="image/*,.pdf" className="hidden" onChange={handleStubUpload} disabled={parsingStub} />
-        {(job.date <= localToday() || projectPayments.length > 0 || removedPays.length > 0) && (
-          <div className="pixel-panel p-3 space-y-2">
-            {/* This day first: it's the day that was tapped. */}
-            {dayPay.worked && (
-              <div className="space-y-0.5" data-testid="this-day-pay">
-                <p className="neon-label text-[hsl(var(--sc-label))]">This day · {showDay(job.date, 'EEE, MMM d')}</p>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-lg font-bold text-mono">{moneyText(dayPay.amount)}</span>
-                  <span className={cn('text-[11px] font-bold text-mono uppercase', dayPay.paid ? 'text-dot-paid' : 'text-dot-pending')}>
-                    {dayPay.paid ? 'Paid' : 'Waiting on pay'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Est. {prefs.calendarPay === 'gross' ? 'gross' : 'take-home'} for {Math.round(netHoursWorked(job) * 100) / 100}h working
-                  {dayPay.paidBy ? (proofKindOf(dayPay.paidBy) === 'marked'
-                    ? <> · marked paid by you, {showDay(dayPay.paidBy.date)}</>
-                    : <> · {PROOF_LABELS[proofKindOf(dayPay.paidBy)].toLowerCase()} {moneyText(dayPay.paidBy.amount)}, {showDay(dayPay.paidBy.date)}</>) : null}
-                </p>
-              </div>
-            )}
+        {/* Only when it has something to show: the project's hours, its payments, or the add-money form. */}
+        {(showPay || !!wholeProjectHours || projectPayments.length > 0 || removedPays.length > 0) && (
+          <div className="pixel-panel p-3 space-y-2 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0">
 
             {wholeProjectHours && (
               <ProjectHoursSummary hours={wholeProjectHours} title="Whole project hours" className="border-t border-border/50 pt-2" />
@@ -1929,14 +1946,8 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
               </div>
             ))}
 
-            {!showPay ? (
-              job.date <= localToday() && (
-                <button type="button" onClick={() => setPayOpen(true)} className="pixel-button pick-on w-full py-2 text-sm font-bold">
-                  <span className="inline-flex items-center justify-center gap-1.5"><Plus size={15} /> Add pay</span>
-                </button>
-              )
-            ) : (
-              <div className="space-y-2">
+            {showPay && (
+              <div className="space-y-2" data-testid="add-pay-form">
                 <div className="flex items-center justify-between">
                   <p className="neon-label text-[hsl(var(--sc-label))]">Add pay</p>
                   <button type="button" onClick={closePay} aria-label="Close add pay" className="p-1 text-muted-foreground hover:text-foreground"><X size={14} /></button>
@@ -4167,11 +4178,11 @@ export default function CalendarPage() {
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-2">
-                {selectedDate && sixthSeventhDayDates[selectedDate] && (
-                  <PremiumDayBanner {...sixthSeventhDayDates[selectedDate]} onSetUp={() => setEmployerForCard({ client: sixthSeventhDayDates[selectedDate].who })} />
-                )}
-                {/* The day's premium hours and holidays, as symbols: tap one for the details. */}
+                {/* The day's 6th or 7th day, premium hours and holidays, as symbols: tap one for the details. */}
                 <div className="flex flex-wrap items-center gap-1.5 empty:hidden" data-testid="day-symbols">
+                  {selectedDate && sixthSeventhDayDates[selectedDate] && (
+                    <PremiumDayChip {...sixthSeventhDayDates[selectedDate]} onSetUp={() => setEmployerForCard({ client: sixthSeventhDayDates[selectedDate].who })} />
+                  )}
                   {selectedJobs.map(job => (
                     <PremiumHoursBanner compact key={'premium-' + job.id} job={job} allJobs={data.jobs} employer={resolveEmployer(job.client, data.employers)} payer={prefs.payer} onTap={() => setSelectedJobId(job.id)} onTapLabel={`Open ${job.name} →`} />
                   ))}
