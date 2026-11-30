@@ -65,6 +65,8 @@ import { learnFromStubs, dismissSuggestion, type Suggestion } from '@/lib/stubLe
 import { uploadStub, deleteStub, isStoredRef } from '@/lib/stubStorage';
 import { useAuth } from '@/lib/AuthContext';
 import { compareStubToShifts, disagreements, type RowStatus } from '@/lib/stubComparison';
+import { checkStub } from '@/lib/stubCheck';
+import StubCheckCard from '@/components/StubCheckCard';
 import { resizeImageForStorage, readFileAsDataUrl } from '@/lib/imageResize';
 import { exportWeeklyToExcel } from '@/lib/exportWeekly';
 import EventIntake from '@/components/EventIntake';
@@ -1382,6 +1384,17 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
       ...(grossTyped ? { typedGross: typedAmount, netWorkedOut: !!workedOutNet } : {}) })
     : null;
   const stubExplanation = stubParsed && stubMatch ? explainPay({ ...worth, stub: stubParsed, jobs: stubMatch.jobs }) : null;
+  // The stub checked against its shifts, in one place: dates, payroll
+  // company, hours day by day, rate, gross and take-home, then the likely
+  // reasons for what's off (see stubCheck).
+  const stubCheck = stubParsed
+    ? checkStub({ stub: stubParsed, job, covers: stubMatch?.jobs ?? [], ...worth, explanation: stubExplanation ?? explainPay({ ...worth, stub: stubParsed, jobs: [job] }) })
+    : null;
+  // Hours that agree with what the app pays (a part hour rounded up) aren't
+  // a disagreement, and 'use the stub's hours' would wrongly change the hours worked.
+  const stubLinesOff = stubCheck?.lines.find(l => l.key === 'hours')?.state === 'ok'
+    ? stubDisagreements.filter(r => r.key !== 'hours')
+    : stubDisagreements;
   // What this day is worth and whether it's been paid, and the project in a line.
   const payView: 'gross' | 'net' = prefs.calendarPay === 'gross' ? 'gross' : 'net';
   const moneyText = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -2671,59 +2684,78 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
         <StubPhotoDialog open={!!viewingStub} onClose={() => setViewingStub(null)} photoRef={viewingStub}
           title={job.payStubKind === 'check' ? 'Check' : 'Pay stub'} subtitle={`${job.name} · ${showDay(job.date, 'EEE, MMM d')}`} />
 
-        {stubParsed && (
-          <div className="rounded-md border border-success/30 bg-success/5 p-3 space-y-1">
-            <p className="text-[9px] text-mono font-bold tracking-widest uppercase text-success/70">Pay Stub Read</p>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-mono">
-              {stubParsed.employer && <div className="col-span-2 text-muted-foreground truncate">{stubParsed.employer}</div>}
-              {(stubParsed.payPeriodStart || stubParsed.payPeriodEnd) && (
-                <div className="col-span-2 text-muted-foreground">{stubParsed.payPeriodStart ?? '?'} → {stubParsed.payPeriodEnd ?? '?'}</div>
-              )}
-              {stubParsed.totalHours != null && <div>Hours <span className="text-foreground font-semibold">{stubParsed.totalHours}</span></div>}
-              {stubParsed.grossPay != null && <div>Gross <span className="text-foreground font-semibold">${stubParsed.grossPay.toLocaleString()}</span></div>}
-              {stubParsed.duesAmount != null && <div>Dues <span className="text-foreground font-semibold">${stubParsed.duesAmount.toLocaleString()}</span></div>}
-              {stubParsed.taxAmount != null && <div>Tax <span className="text-foreground font-semibold">${stubParsed.taxAmount.toLocaleString()}</span></div>}
-              {stubParsed.vacationAmount != null && <div>Vacation <span className="text-foreground font-semibold">${stubParsed.vacationAmount.toLocaleString()}</span></div>}
-              {stubParsed.holidayAmount != null && stubParsed.holidayAmount > 0 && <div>Holiday <span className="text-foreground font-semibold">${stubParsed.holidayAmount.toLocaleString()}</span></div>}
-              {stubParsed.netPay != null && <div className="text-success">Net <span className="font-bold">${stubParsed.netPay.toLocaleString()}</span></div>}
-            </div>
-          </div>
-        )}
-
-        {/* One check usually covers a whole period, so the stub is reconciled
-            against every shift it spans — not just the one it's attached to. */}
-        {stubMatch && (
-          <div className={cn("rounded-md border p-3 space-y-2", CONFIDENCE_STYLES[stubMatch.confidence].box)}>
-            <div className="flex items-center justify-between gap-2">
-              <p className="neon-heading text-[hsl(312_95%_75%)]">Covers</p>
-              <span className={cn("text-[9px] text-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full", CONFIDENCE_STYLES[stubMatch.confidence].pill)}>
-                {stubMatch.confidence} confidence
-              </span>
-            </div>
-            <div className="space-y-1">
-              {stubMatch.jobs.map(j => (
-                <div key={j.id} className="flex items-center justify-between gap-2 text-[11px] text-mono">
-                  <span className={cn("truncate", j.id === job.id ? "text-foreground font-semibold" : "text-muted-foreground")}>
-                    {format(new Date(j.date + 'T12:00:00'), 'EEE, MMM d')}
-                    {j.id === job.id && <span className="text-accent"> · this shift</span>}
-                  </span>
-                  <span className="shrink-0 text-muted-foreground">{roundHours(netHoursWorked(j))}h</span>
+        {stubCheck && (
+          <StubCheckCard check={stubCheck}>
+            {/* Side by side, line by line: dues, tax and vacation too, and the
+                stub's figure to use where it's right. Folded unless one disagrees. */}
+            {stubComparison && (
+              <details className="group border-t border-border/50 pt-2" data-testid="stub-line-by-line" open={stubLinesOff.length > 0 || undefined}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                  <span className="neon-label text-[hsl(188_95%_72%)]">Line by line{stubLinesOff.length > 0 ? ` · ${stubLinesOff.length} disagree` : ''}</span>
+                  <ChevronDown size={14} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+                </summary>
+                <div className="mt-2 space-y-2">
+                <div className="grid grid-cols-[1fr_auto_auto] gap-x-2 gap-y-1 items-baseline text-[11px] text-mono">
+                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground" />
+                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground text-right">Stub</span>
+                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground text-right">Calculated</span>
+                  {stubComparison.map(r => {
+                    const fixed = (job.stubCorrections ?? []).find(c => c.field === r.key);
+                    const fmt = (n: number) => (r.money ? `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : `${n}h`);
+                    return (
+                      <Fragment key={r.key}>
+                        <span className="text-muted-foreground">{r.label}</span>
+                        <span className={cn('text-right font-semibold', ROW_STATUS_STYLES[r.status])}>
+                          {r.stub == null ? '—' : fmt(r.stub)}
+                        </span>
+                        <span className="text-right">
+                          {/* Once accepted, what it used to say stays visible struck
+                              through — a correction you can see, not a silent edit. */}
+                          {fixed ? (
+                            <>
+                              <span className="text-destructive line-through mr-1">{fmt(fixed.was)}</span>
+                              <span className="text-success font-semibold">{fmt(fixed.now)}</span>
+                            </>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              {r.calculated === 0 && r.key === 'rate' ? '—' : fmt(r.calculated)}
+                            </span>
+                          )}
+                        </span>
+                      </Fragment>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
-            <div className="pt-1 border-t border-border/40 space-y-0.5">
-              {stubMatch.reasons.map((r, i) => (
-                <p key={i} className="text-[10px] text-mono text-muted-foreground">{r}</p>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {stubExplanation && (
-          <div className="space-y-1">
-            <p className="neon-heading text-[hsl(312_95%_75%)]">Estimate vs stub</p>
-            <PayEstimateCard explanation={stubExplanation} covers={stubMatch?.jobs} />
-          </div>
+                {stubLinesOff.length > 0 ? (
+                  <div className="pt-1 border-t border-border/40 space-y-1.5">
+                    <p className="text-[10px] text-mono text-warning">
+                      {stubLinesOff.length} line{stubLinesOff.length !== 1 ? 's' : ''} disagree: {stubLinesOff.map(r => r.label.toLowerCase()).join(', ')}
+                    </p>
+                    {/* The stub is what you were actually paid, so accepting it
+                        records the real figure rather than the estimate. */}
+                    {stubLinesOff.filter(r => !(job.stubCorrections ?? []).some(c => c.field === r.key)).map(r => (
+                      <button
+                        key={r.key}
+                        type="button"
+                        onClick={() => acceptStubValue(r.key, r.calculated, r.stub!)}
+                        className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-secondary/20 px-2 py-1.5 text-[10px] text-mono hover:border-success/40 hover:bg-success/5 transition-colors"
+                      >
+                        <span className="text-muted-foreground">Use stub's {r.label.toLowerCase()}</span>
+                        <span className="text-success font-semibold shrink-0">
+                          {r.money ? `$${r.stub!.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : `${r.stub}h`}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-mono text-success pt-1 border-t border-border/40">
+                    Every stated line agrees with the calculation
+                  </p>
+                )}
+                </div>
+              </details>
+            )}
+          </StubCheckCard>
         )}
 
         {/* Holiday pay on the stub, beside what the app counted, and what to
@@ -2768,71 +2800,6 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             </div>
           );
         })()}
-
-        {/* Side by side, because a total only tells you something is wrong —
-            this shows which line it is. */}
-        {stubComparison && (
-          <div className="rounded-md border border-border bg-secondary/10 p-3 space-y-2">
-            <p className="neon-heading text-[hsl(312_95%_75%)]">Stub vs Calculated</p>
-            <div className="grid grid-cols-[1fr_auto_auto] gap-x-2 gap-y-1 items-baseline text-[11px] text-mono">
-              <span className="text-[9px] uppercase tracking-wider text-muted-foreground" />
-              <span className="text-[9px] uppercase tracking-wider text-muted-foreground text-right">Stub</span>
-              <span className="text-[9px] uppercase tracking-wider text-muted-foreground text-right">Calculated</span>
-              {stubComparison.map(r => {
-                const fixed = (job.stubCorrections ?? []).find(c => c.field === r.key);
-                const fmt = (n: number) => (r.money ? `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : `${n}h`);
-                return (
-                  <Fragment key={r.key}>
-                    <span className="text-muted-foreground">{r.label}</span>
-                    <span className={cn('text-right font-semibold', ROW_STATUS_STYLES[r.status])}>
-                      {r.stub == null ? '—' : fmt(r.stub)}
-                    </span>
-                    <span className="text-right">
-                      {/* Once accepted, what it used to say stays visible struck
-                          through — a correction you can see, not a silent edit. */}
-                      {fixed ? (
-                        <>
-                          <span className="text-destructive line-through mr-1">{fmt(fixed.was)}</span>
-                          <span className="text-success font-semibold">{fmt(fixed.now)}</span>
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground">
-                          {r.calculated === 0 && r.key === 'rate' ? '—' : fmt(r.calculated)}
-                        </span>
-                      )}
-                    </span>
-                  </Fragment>
-                );
-              })}
-            </div>
-            {stubDisagreements.length > 0 ? (
-              <div className="pt-1 border-t border-border/40 space-y-1.5">
-                <p className="text-[10px] text-mono text-warning">
-                  {stubDisagreements.length} line{stubDisagreements.length !== 1 ? 's' : ''} disagree: {stubDisagreements.map(r => r.label.toLowerCase()).join(', ')}
-                </p>
-                {/* The stub is what you were actually paid, so accepting it
-                    records the real figure rather than the estimate. */}
-                {stubDisagreements.filter(r => !(job.stubCorrections ?? []).some(c => c.field === r.key)).map(r => (
-                  <button
-                    key={r.key}
-                    type="button"
-                    onClick={() => acceptStubValue(r.key, r.calculated, r.stub!)}
-                    className="w-full flex items-center justify-between gap-2 rounded-md border border-border bg-secondary/20 px-2 py-1.5 text-[10px] text-mono hover:border-success/40 hover:bg-success/5 transition-colors"
-                  >
-                    <span className="text-muted-foreground">Use stub's {r.label.toLowerCase()}</span>
-                    <span className="text-success font-semibold shrink-0">
-                      {r.money ? `$${r.stub!.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : `${r.stub}h`}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[10px] text-mono text-success pt-1 border-t border-border/40">
-                Every stated line agrees with the calculation
-              </p>
-            )}
-          </div>
-        )}
 
         {!payFound && learnedFromStubs}
 
