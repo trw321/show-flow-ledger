@@ -10,6 +10,7 @@ import SpacePageWrapper from '@/components/SpacePageWrapper';
 import DateWheels, { Wheel } from '@/components/DateWheels';
 import CertifyPanel from '@/components/CertifyPanel';
 import ClaimPayStubs from '@/components/ClaimPayStubs';
+import ClaimShiftStubs from '@/components/ClaimShiftStubs';
 import ClaimPastePay from '@/components/ClaimPastePay';
 import ClaimStubProof from '@/components/ClaimStubProof';
 import ClaimEmployerCard, { type EmployerWeek } from '@/components/ClaimEmployerCard';
@@ -346,6 +347,9 @@ export default function UnemploymentPage() {
           </div>
         </div>
         )}
+
+        {/* Stubs on calendar shifts the claim doesn't have: a tap adds one. */}
+        {!backwards && <ClaimShiftStubs jobs={claimJobs} from={range.from} through={range.through} />}
 
         {/* Pay stubs, for work that isn't on the calendar. */}
         <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} />

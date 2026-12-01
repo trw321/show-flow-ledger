@@ -4,6 +4,7 @@ import type { PayerProfile } from './payerProfile';
 import { jobPayBreakdown, netHoursWorked } from './payCalc';
 import { AUTO_MATCH_THRESHOLD, nameSimilarity, resolveEmployer } from './employerMatch';
 import { roundHours } from './hoursFormat';
+import { matchStubToShifts } from './stubMatching';
 
 /**
  * What an unemployment claim asks of your work: for a stretch of dates the
@@ -480,6 +481,67 @@ function employerOf(job: Job, employers: Employer[]): { name: string; paidBy?: s
   const name = employer?.name ?? client;
   const paidBy = (job.payrollCompany ?? employer?.payrollCompany)?.trim();
   return { name, paidBy: paidBy && paidBy.toLowerCase() !== name.toLowerCase() ? paidBy : undefined };
+}
+
+/** A pay stub read on a calendar shift that the claim doesn't have yet. */
+export interface ShiftStubOffClaim {
+  /** The shift it was added to. */
+  jobId: string;
+  /** The claim stub it would be: under the shift's employer, paying the shifts the calendar matches it to. */
+  stub: Omit<ClaimStub, 'id' | 'createdAt'>;
+}
+
+/**
+ * Pay stubs on calendar shifts that aren't on the claim, so they can be
+ * added to it (owner, 2026-12-01: shift data should link to unemployment
+ * too). Only one in the claim's dates, with a pay period and a gross; not one
+ * the claim already has for the same pay period and gross, to the cent,
+ * whatever name it's under; and the same stub on two shifts is one.
+ *
+ * It goes under the employer the claim lists the shift by, paying the shifts
+ * the calendar matches it to. The days it lists hours for come too, but only
+ * when each is a day those shifts were worked: a stub that prints a whole
+ * week under its last day would put the pay in the wrong claim week.
+ */
+export function shiftStubsOffClaim(jobs: Job[], employers: Employer[], claimStubs: ClaimStub[], from: string, through: string): ShiftStubOffClaim[] {
+  const key = (start: string, end: string, gross: number) => `${start}|${end}|${Math.round(gross * 100)}`;
+  const seen = new Set(claimStubs.map(s => key(s.start, s.end, Number(s.gross) || 0)));
+  const out: ShiftStubOffClaim[] = [];
+  for (const job of jobs) {
+    const p = job.stubParsed;
+    if (!p || job.status === 'cancelled') continue;
+    const start = p.payPeriodStart;
+    const end = p.payPeriodEnd;
+    const gross = Number(p.grossPay);
+    if (!isClaimDay(start) || !isClaimDay(end) || end < start || !(gross > 0)) continue;
+    if (end < from || start > through) continue;
+    const k = key(start, end, gross);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const matched = (matchStubToShifts(p, jobs)?.jobs ?? []).filter(j => j.status !== 'cancelled');
+    const covers = matched.length > 0 ? matched : [job];
+    const workedOn = new Set(covers.map(j => j.date));
+    const listed = (p.hoursBreakdown ?? []).filter(b => isClaimDay(b.date) && b.date >= start && b.date <= end && Number(b.hours) > 0);
+    const byDay = new Map<string, number>();
+    for (const b of listed) byDay.set(b.date, (byDay.get(b.date) ?? 0) + Number(b.hours));
+    const daysFit = byDay.size > 0 && [...byDay.keys()].every(d => workedOn.has(d));
+    const listedHours = listed.reduce((t, b) => t + Number(b.hours), 0);
+    const hours = Number(p.totalHours) > 0 ? Number(p.totalHours) : listedHours;
+    out.push({
+      jobId: job.id,
+      stub: {
+        employer: employerOf(job, employers).name,
+        start, end,
+        hours: roundHours(hours),
+        gross: cents(gross),
+        shiftIds: covers.map(j => j.id),
+        ...(daysFit ? { days: [...byDay].sort((a, b) => a[0].localeCompare(b[0])).map(([date, h]) => ({ date, hours: roundHours(h) })) } : {}),
+        // No photo of its own: the claim's proof shows the stub photo on a shift it pays.
+        ...(Number(p.hourlyRate) > 0 ? { rate: Number(p.hourlyRate) } : {}),
+      },
+    });
+  }
+  return out.sort((a, b) => a.stub.start.localeCompare(b.stub.start));
 }
 
 const EMPTY: ClaimSummary = { weeks: [], employers: [], hours: 0, gross: 0, stubs: [], unsplit: [] };

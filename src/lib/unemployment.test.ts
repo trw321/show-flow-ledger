@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -668,4 +668,55 @@ describe('a stub for one day, its pay period two weeks long', () => {
     const s = claimSummary([], [], EMPTY_PROFILE, '2026-07-01', '2026-08-31', 6, [{ ...one, hours: 60, gross: 1500 }]);
     expect(weeksOf(s).length).toBe(3);
   });
+});
+
+describe("a pay stub on a calendar shift, onto the claim", () => {
+  // The real Black Point stub: Sep 14–20, $925.83, 12 h, every hour listed
+  // under Sun Sep 20 for work on Sat Sep 19.
+  const bp = { client: 'BLACKPOINT PRODUCTION INC.', payrollCompany: 'BLACKPOINT PRODUCTION INC.', name: 'STANFORD-BRANDI CARLILE', jobNumber: '2026-2917' };
+  const stub = {
+    employer: 'BLACK POINT PRODUCTIONS', payPeriodStart: '2026-09-14', payPeriodEnd: '2026-09-20', totalHours: 12, grossPay: 925.83, hourlyRate: 57.39,
+    hoursBreakdown: [{ date: '2026-09-20', type: 'ST' as const, hours: 8 }, { date: '2026-09-20', type: 'OT' as const, hours: 4 }],
+  };
+  const am = job('am', '2026-09-19', bp.client, { ...bp, startTime: '9:00 AM', endTime: '2:00 PM', hoursWorked: 5 });
+  const pm = job('pm', '2026-09-19', bp.client, { ...bp, startTime: '6:30 PM', endTime: '1:00 AM', hoursWorked: 6.5, stubParsed: stub, payStub: 'data:image/png;base64,xx' });
+
+  it('is offered under the shift\'s employer, paying the shifts the calendar matches it to', () => {
+    const [off, ...rest] = shiftStubsOffClaim([am, pm], [], [], '2025-07-01', '2026-09-30');
+    expect(rest).toEqual([]);
+    expect(off.jobId).toBe('pm');
+    expect(off.stub).toEqual({ employer: 'BLACKPOINT PRODUCTION INC.', start: '2026-09-14', end: '2026-09-20', hours: 12, gross: 925.83, shiftIds: ['am', 'pm'], rate: 57.39 });
+  });
+
+  it('leaves out days that aren\'t days the shifts were worked, so the pay stays in their week', () => {
+    const [off] = shiftStubsOffClaim([am, pm], [], [], '2025-07-01', '2026-09-30');
+    expect(off.stub.days).toBeUndefined();
+    const s = claimSummary([am, pm], [], EMPTY_PROFILE, '2026-09-13', '2026-09-26', 6, [{ ...off.stub, id: 'x', createdAt: 'x' }]);
+    expect(s.weeks.find(w => w.weekEnding === '2026-09-19')?.gross).toBeCloseTo(925.83, 2);
+    expect(s.weeks.find(w => w.weekEnding === '2026-09-26')?.gross).toBe(0);
+  });
+
+  it('keeps the days when they are the days worked', () => {
+    const byDay = job('d', '2026-09-19', bp.client, { ...bp, stubParsed: { ...stub, hoursBreakdown: [{ date: '2026-09-19', type: 'ST', hours: 8 }] } });
+    expect(shiftStubsOffClaim([byDay], [], [], '2025-07-01', '2026-09-30')[0].stub.days).toEqual([{ date: '2026-09-19', hours: 8 }]);
+  });
+
+  it('is not offered when the claim has it already, under any name', () => {
+    const onClaim: ClaimStub = { id: 'c', employer: 'BLACKPOINT PRODUCTION INC.', start: '2026-09-14', end: '2026-09-20', hours: 12, gross: 925.83, createdAt: 'x' };
+    expect(shiftStubsOffClaim([am, pm], [], [onClaim], '2025-07-01', '2026-09-30')).toEqual([]);
+  });
+
+  it('is one stub when it is on two shifts', () => {
+    const both = [{ ...am, stubParsed: stub }, pm];
+    expect(shiftStubsOffClaim(both, [], [], '2025-07-01', '2026-09-30')).toHaveLength(1);
+  });
+
+  it('is not offered outside the claim\'s dates, without a pay period or gross, or on a cancelled shift', () => {
+    expect(shiftStubsOffClaim([am, pm], [], [], '2026-10-01', '2026-12-31')).toEqual([]);
+    const bare = job('b', '2026-02-21', 'METRO MEDIA', { stubParsed: { employer: 'UNION PAYROLL 01 PAYROLL' } });
+    const typed = job('t', '2026-09-19', bp.client, { stubParsed: { ...stub, payPeriodStart: 'Sep 14' } });
+    const off = job('o', '2026-09-19', bp.client, { status: 'cancelled', stubParsed: stub });
+    expect(shiftStubsOffClaim([bare, typed, off], [], [], '2025-07-01', '2026-09-30')).toEqual([]);
+  });
+
 });
