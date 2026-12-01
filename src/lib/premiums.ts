@@ -39,7 +39,10 @@ export function callSpan(job: Pick<Job, 'startTime' | 'endTime'>): { start: numb
   return { start, end };
 }
 
-const dayNumber = (date: string) => Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000);
+// NaN for a missing date, which then never counts as a day before another.
+const dayNumber = (date: string) => typeof date === 'string'
+  ? Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000)
+  : NaN;
 
 const normalName = (s: string) => s.toUpperCase().replace(/\s+/g, ' ').trim();
 

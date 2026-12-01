@@ -98,3 +98,15 @@ describe('the same show\'s calls on one day', () => {
     expect(day([am, pm])).toBeCloseTo(8 * 50 + 2 * 75, 2);
   });
 });
+
+describe('a shift of the same show with a bad date', () => {
+  // Real ledgers carry these ("Nov 5", or none at all). One used to throw
+  // and take every estimate on the show with it.
+  it('is left out of the day instead of breaking it', () => {
+    const am = shift('am', { startTime: '9:00 AM', endTime: '5:00 PM', hoursWorked: 8 });
+    const noDate = shift('none', { date: undefined as unknown as string, startTime: '6:00 PM', endTime: '8:00 PM', hoursWorked: 2 });
+    const typed = shift('typed', { date: 'Nov 5', startTime: '6:00 PM', endTime: '8:00 PM', hoursWorked: 2 });
+    expect(dayCallsOf(am, [am, noDate, typed]).map(j => j.id)).toEqual(['am']);
+    expect(jobPayBreakdown(am, [am, noDate, typed], [], EMPTY_PROFILE).gross).toBeCloseTo(8 * 50, 2);
+  });
+});

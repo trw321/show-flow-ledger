@@ -860,7 +860,11 @@ function callWorkingHours(call: Job[], step: number): number {
 }
 
 const MINUTES_IN_DAY = 1440;
-const dayIndex = (date: string) => Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000);
+// NaN for a date that isn't one (missing, or "Nov 5"), so it is never next to
+// another day. A missing date used to throw and take every estimate with it.
+const dayIndex = (date: string) => typeof date === 'string'
+  ? Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000)
+  : NaN;
 
 /**
  * The call this one carries straight on from: the same show, ending past
@@ -1062,7 +1066,7 @@ export function getConsecutiveDayStreak(
 
   // A day off, paid or not, breaks a run of days worked.
   const relevantJobs = allJobs.filter(
-    j => sameRun(j) && !j.pto && effectiveHoursWorked(j) > 0
+    j => sameRun(j) && !j.pto && typeof j.date === 'string' && effectiveHoursWorked(j) > 0
   );
 
   const workDates = [...new Set(relevantJobs.map(j => j.date))]
