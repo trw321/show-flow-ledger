@@ -3397,6 +3397,8 @@ export default function CalendarPage() {
   const jobPay = useMemo(() => {
     const map: Record<string, number> = {};
     for (const job of data.jobs) {
+      // A cancelled shift pays nothing, here as on the weeks, the claim and Benefits.
+      if (job.status === 'cancelled') continue;
       const pay = jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView];
       if (pay > 0) map[job.id] = pay;
     }
@@ -3420,6 +3422,7 @@ export default function CalendarPage() {
     const monthStart = startOfMonth(currentDate);
     const monthEnd = endOfMonth(currentDate);
     const monthJobs = data.jobs.filter(j => {
+      if (j.status === 'cancelled') return false;
       try { return isWithinInterval(parseISO(j.date), { start: monthStart, end: monthEnd }); }
       catch { return false; }
     });
