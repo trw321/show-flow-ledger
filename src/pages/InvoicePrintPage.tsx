@@ -3,7 +3,7 @@ import { format, parseISO } from 'date-fns';
 import { ArrowLeft, Printer, Mail } from 'lucide-react';
 import { useData } from '@/lib/DataContext';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
-import { invoiceTotal } from '@/lib/invoices';
+import { invoiceTotal, liveInvoice } from '@/lib/invoices';
 
 /**
  * One invoice as a page of its own: white, plain, nothing around it, so the
@@ -17,7 +17,9 @@ export default function InvoicePrintPage() {
   const { id } = useParams();
   const { data, authReady } = useData();
   const { prefs } = useUserPrefs();
-  const invoice = (data.invoices ?? []).find(v => v.id === id);
+  // A draft prints as it stands now, its shift lines following the shifts.
+  const saved = (data.invoices ?? []).find(v => v.id === id);
+  const invoice = saved && liveInvoice(saved, { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts });
   const from = prefs.invoiceFrom ?? {};
 
   if (!invoice) {

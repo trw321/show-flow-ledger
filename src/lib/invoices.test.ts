@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { invoiceTotal, nextInvoiceNumber, alreadyInvoiced, lineForShift, lineForCrewShift, invoiceOverdue, paymentsForInvoice } from './invoices';
+import { invoiceTotal, nextInvoiceNumber, alreadyInvoiced, lineForShift, lineForCrewShift, invoiceOverdue, paymentsForInvoice, liveInvoice } from './invoices';
 import { crewShiftHours, crewShiftPay, crewShiftOwed } from './crew';
 import type { CrewMember, CrewShift, Invoice, Job } from './store';
 
@@ -94,5 +94,41 @@ describe('crew', () => {
     expect(crewShiftOwed(booking(), '2026-10-11')).toBe(true);
     expect(crewShiftOwed(booking({ payoutId: 'p1' }), '2026-10-11')).toBe(false);
     expect(crewShiftOwed(booking(), '2026-10-09')).toBe(false);
+  });
+});
+
+describe('a draft follows its shifts', () => {
+  const a = shift('a', '2026-10-10');
+  const written = invoice({ lines: [lineForShift(a, [a])] });
+  const longer = { ...a, hoursWorked: 10 };
+
+  it('changes with the shift while it is a draft', () => {
+    const live = liveInvoice(written, { jobs: [longer] });
+    expect(live.lines[0]).toEqual(lineForShift(longer, [longer]));
+    expect(invoiceTotal(live)).toBeGreaterThan(invoiceTotal(written));
+  });
+
+  it('is the same invoice when nothing changed', () => {
+    expect(liveInvoice(written, { jobs: [a] })).toBe(written);
+  });
+
+  it('stays as written once sent or paid', () => {
+    expect(liveInvoice({ ...written, status: 'sent' }, { jobs: [longer] }).lines[0].amount).toBe(written.lines[0].amount);
+    expect(liveInvoice({ ...written, status: 'paid' }, { jobs: [longer] }).lines[0].amount).toBe(written.lines[0].amount);
+  });
+
+  it('keeps a line changed by hand, a line of your own, and one whose shift is gone', () => {
+    const typed = { ...written.lines[0], amount: 999, byHand: true };
+    const own = { description: 'Parking', amount: 20 };
+    const gone = { ...lineForShift(shift('x', '2026-10-11'), []), jobId: 'x' };
+    const live = liveInvoice(invoice({ lines: [typed, own, gone] }), { jobs: [longer] });
+    expect(live.lines).toEqual([typed, own, gone]);
+  });
+
+  it('follows a crew shift too', () => {
+    const s = booking({ jobId: 'a' });
+    const draft = invoice({ lines: [lineForCrewShift(s, jamie, a)] });
+    const later = { ...s, endTime: '8:00 PM' };
+    expect(liveInvoice(draft, { jobs: [a], crew: [jamie], crewShifts: [later] }).lines[0]).toEqual(lineForCrewShift(later, jamie, a));
   });
 });

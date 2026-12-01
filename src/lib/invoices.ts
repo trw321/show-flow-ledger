@@ -67,6 +67,40 @@ export function lineForCrewShift(shift: CrewShift, member: CrewMember | undefine
   };
 }
 
+/**
+ * A draft as it stands now: each line billing a shift of yours or a crew
+ * shift worked out again from that shift, so changing the shift's hours,
+ * date or rate changes the draft too (owner, 2026-12-01). A line changed by
+ * hand stays as typed, as does one whose shift is gone. Sent and paid
+ * invoices stay as they were written: Mark sent and Mark paid save the
+ * figures as they are then.
+ */
+export function liveInvoice<V extends Pick<Invoice, 'status' | 'lines'>>(invoice: V, ctx: {
+  jobs: Job[];
+  employers?: Employer[];
+  payer?: PayerProfile;
+  crew?: CrewMember[];
+  crewShifts?: CrewShift[];
+}): V {
+  if (invoice.status !== 'draft') return invoice;
+  let changed = false;
+  const lines = invoice.lines.map(l => {
+    if (l.byHand) return l;
+    let fresh: InvoiceLine | undefined;
+    if (l.crewShiftId) {
+      const s = ctx.crewShifts?.find(x => x.id === l.crewShiftId);
+      if (s) fresh = lineForCrewShift(s, ctx.crew?.find(m => m.id === s.crewId), s.jobId ? ctx.jobs.find(j => j.id === s.jobId) : undefined);
+    } else if (l.jobId) {
+      const job = ctx.jobs.find(j => j.id === l.jobId);
+      if (job) fresh = lineForShift(job, ctx.jobs, ctx.employers ?? [], ctx.payer ?? EMPTY_PROFILE);
+    }
+    if (!fresh || (fresh.description === l.description && fresh.quantity === l.quantity && fresh.rate === l.rate && fresh.amount === l.amount)) return l;
+    changed = true;
+    return fresh;
+  });
+  return changed ? { ...invoice, lines } : invoice;
+}
+
 /** Sent, not paid, and past its due date. */
 export function invoiceOverdue(invoice: Invoice, today: string): boolean {
   return invoice.status === 'sent' && !!invoice.dueDate && invoice.dueDate < today;

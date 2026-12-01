@@ -340,6 +340,8 @@ export interface InvoiceLine {
   jobId?: string;
   /** The crew shift it bills. */
   crewShiftId?: string;
+  /** Changed by hand: it stays as typed instead of following its shift while the invoice is a draft. */
+  byHand?: boolean;
 }
 
 export interface Invoice {

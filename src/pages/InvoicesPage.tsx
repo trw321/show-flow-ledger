@@ -16,7 +16,7 @@ import type { Invoice, InvoiceLine } from '@/lib/store';
 import { effectiveHoursWorked } from '@/lib/payCalc';
 import { nameSimilarity } from '@/lib/employerMatch';
 import { crewShiftWorked } from '@/lib/crew';
-import { alreadyInvoiced, invoiceOverdue, invoiceTotal, lineForCrewShift, lineForShift, nextInvoiceNumber, paymentsForInvoice } from '@/lib/invoices';
+import { alreadyInvoiced, invoiceOverdue, invoiceTotal, lineForCrewShift, lineForShift, liveInvoice, nextInvoiceNumber, paymentsForInvoice } from '@/lib/invoices';
 import { localToday } from '@/lib/today';
 import { cn } from '@/lib/utils';
 import { roundHours } from '@/lib/hoursFormat';
@@ -53,7 +53,13 @@ function InvoiceForm({ initial, onSave, onCancel }: {
   const { prefs } = useUserPrefs();
   const [d, setD] = useState<Draft>(initial);
   const set = (patch: Partial<Draft>) => setD(prev => ({ ...prev, ...patch }));
-  const setLine = (i: number, patch: Partial<InvoiceLine>) => set({ lines: d.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  const setLine = (i: number, patch: Partial<InvoiceLine>) => set({ lines: d.lines.map((l, j) => (j === i ? { ...l, ...patch, ...(l.jobId || l.crewShiftId ? { byHand: true } : {}) } : l)) });
+  /** A line typed over goes back to following its shift. */
+  const followAgain = (i: number) => {
+    const { byHand: _, ...l } = d.lines[i];
+    const fresh = liveInvoice({ status: 'draft' as const, lines: [l] }, { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts }).lines[0];
+    set({ lines: d.lines.map((x, j) => (j === i ? fresh : x)) });
+  };
   // Hours or rate changed by hand: the amount follows them.
   const setQtyRate = (i: number, patch: { quantity?: number; rate?: number }) => {
     const l = { ...d.lines[i], ...patch };
@@ -163,6 +169,13 @@ function InvoiceForm({ initial, onSave, onCancel }: {
               <Input value={l.description} onChange={e => setLine(i, { description: e.target.value })} placeholder="What for" className="h-8 flex-1 text-xs" />
               <button type="button" aria-label="Remove line" onClick={() => set({ lines: d.lines.filter((_, j) => j !== i) })} className="p-1 text-muted-foreground hover:text-destructive"><X size={14} /></button>
             </div>
+            {(l.jobId || l.crewShiftId) && (d.status === 'draft' || l.byHand) && (
+              <p className="text-[10px] text-muted-foreground" data-testid="line-follows">
+                {l.byHand
+                  ? <>Typed by you: it stays as is. <button type="button" onClick={() => followAgain(i)} className="underline underline-offset-2">Follow the shift again</button></>
+                  : 'Follows its shift until the invoice is sent.'}
+              </p>
+            )}
             <div className="grid grid-cols-3 gap-1.5">
               <Input type="number" step="0.25" value={l.quantity ?? ''} placeholder="Qty"
                 onChange={e => setQtyRate(i, { quantity: e.target.value ? parseFloat(e.target.value) : undefined })} className="h-8 text-xs" />
@@ -226,7 +239,12 @@ function FromForm() {
 export default function InvoicesPage() {
   const { data, addInvoice, updateInvoice, deleteInvoice, addIncome, deleteIncome } = useData();
   const { prefs } = useUserPrefs();
-  const invoices = useMemo(() => [...(data.invoices ?? [])].sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.number.localeCompare(a.number)), [data.invoices]);
+  // Drafts as they stand now: their shift lines follow the shifts (see liveInvoice).
+  const invoices = useMemo(() => {
+    const ctx = { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts };
+    return [...(data.invoices ?? [])].map(v => liveInvoice(v, ctx))
+      .sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.number.localeCompare(a.number));
+  }, [data.invoices, data.jobs, data.employers, data.crew, data.crewShifts, prefs.payer]);
   const today = localToday();
   const [editing, setEditing] = useState<(Draft & { id?: string }) | null>(null);
   const [fromOpen, setFromOpen] = useState(!prefs.invoiceFrom?.name && !prefs.invoiceFrom?.business);
@@ -257,7 +275,7 @@ export default function InvoicesPage() {
       });
       ids.push(created.id);
     }
-    await updateInvoice(v.id, { status: 'paid', paidIncomeIds: ids });
+    await updateInvoice(v.id, { status: 'paid', paidIncomeIds: ids, lines: v.lines });
     toast.success(`${v.number} paid — ${money(invoiceTotal(v))}`, {
       duration: 8000,
       action: { label: 'Undo', onClick: () => void unmarkPaid({ ...v, status: 'paid', paidIncomeIds: ids }) },
@@ -328,7 +346,7 @@ export default function InvoicesPage() {
                       <button type="button" onClick={() => setEditing({ ...v })} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Pencil size={12} /> Edit</button>
                     )}
                     {v.status === 'draft' && (
-                      <button type="button" onClick={() => void updateInvoice(v.id, { status: 'sent' })} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Send size={12} /> Mark sent</button>
+                      <button type="button" onClick={() => void updateInvoice(v.id, { status: 'sent', lines: v.lines })} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Send size={12} /> Mark sent</button>
                     )}
                     {v.status !== 'paid' ? (
                       <button type="button" onClick={() => void markPaid(v)} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Check size={12} /> Mark paid</button>
