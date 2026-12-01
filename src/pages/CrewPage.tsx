@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Users, Plus, ChevronLeft, ChevronRight, Pencil, Trash2, Phone, Mail, Wallet, Undo2, Check } from 'lucide-react';
 import { useData } from '@/lib/DataContext';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
+import SectionSwitch from '@/components/SectionSwitch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Calendar } from '@/components/ui/calendar';
@@ -366,6 +367,7 @@ export default function CrewPage() {
         </div>
       }
       description={`${crew.length} ${crew.length === 1 ? 'person' : 'people'} · ${weekShifts.length} shift${weekShifts.length === 1 ? '' : 's'} this week`}
+      action={<SectionSwitch />}
     >
       <div className="max-w-lg mx-auto">
         <div className="grid grid-cols-2 gap-2 mb-4">

@@ -7,6 +7,9 @@ import { Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { estimateYearFromEarnings, FILING_STATUS_LABELS, SOCIAL_SECURITY_WAGE_BASE, type FilingStatus } from '@/lib/taxEstimate';
 import type { LocalRates } from '@/lib/payerProfile';
 import { Link } from 'react-router-dom';
+import { useMemo } from 'react';
+import { taxSoFar } from '@/lib/taxSoFar';
+import { roundHours } from '@/lib/hoursFormat';
 
 /**
  * The numbers that are yours rather than any employer's, and the ones that
@@ -48,6 +51,11 @@ export default function TaxAndLocalsSettings() {
   const ssaBase = SOCIAL_SECURITY_WAGE_BASE[thisYear];
   const budgetYear = tax.budgetYear ?? thisYear;
   const hasAnnualBudget = (tax.expectedAnnualW2Income ?? 0) > 0 || (tax.expectedAnnual1099Income ?? 0) > 0;
+  // From the shifts worked this year, with the pay the calendar shows.
+  const soFar = useMemo(() => taxSoFar(data.jobs, data.employers, payer), [data.jobs, data.employers, payer]);
+  const soFarOwed = soFar.estimate.stillOwed;
+  const dollars = (n: number) => '$' + Math.round(n).toLocaleString();
+  const worked = soFar.w2 > 0 || soFar.selfEmployed > 0;
   const budgetEstimate = estimateYearFromEarnings(
     tax.expectedAnnualW2Income ?? 0,
     tax.expectedAnnual1099Income ?? 0,
@@ -65,9 +73,34 @@ export default function TaxAndLocalsSettings() {
       <details className="group neon-well px-3 py-2.5">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 neon-heading text-[hsl(var(--sc-head))]">
           Tax & year-end budget
-          <span className="text-[10px] font-normal normal-case tracking-normal">{budgetYear} estimate</span>
+          <span className="text-[10px] font-normal normal-case tracking-normal">
+            {worked && !tax.federalEffectivePercent ? `${dollars(soFar.w2 + soFar.selfEmployed)} earned so far` : worked ? (soFarOwed > 1 ? `${dollars(soFarOwed)} to pay so far` : soFarOwed < -1 ? `refund ~${dollars(-soFarOwed)} so far` : 'covered so far') : `${budgetYear} estimate`}
+          </span>
         </summary>
         <div className="space-y-4 pt-3">
+          {worked && (
+            <section className="space-y-1.5" data-testid="tax-so-far">
+              <p className="text-xs font-semibold">So far in {soFar.year}</p>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs text-muted-foreground">Still to pay at tax time</span>
+                <span className={`text-lg font-bold text-mono ${soFarOwed > 1 ? 'text-dot-overdue' : 'text-dot-paid'}`}>
+                  {soFarOwed > 1 ? dollars(soFarOwed) : soFarOwed < -1 ? `refund ~${dollars(-soFarOwed)}` : 'covered'}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Earned {dollars(soFar.w2 + soFar.selfEmployed)} · {soFar.shifts} shift{soFar.shifts === 1 ? '' : 's'} · {roundHours(soFar.hours)}h
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                W2 {dollars(soFar.w2)}{soFar.selfEmployed > 0 && <> · 1099 {dollars(soFar.selfEmployed)} · self-employment tax {dollars(soFar.estimate.selfEmployment)}</>}
+              </p>
+              {soFar.exemptAt.length > 0 && (
+                <p className="text-[11px] text-warning">W-4 exempt at {soFar.exemptAt.join(', ')}: no federal tax is withheld there. It's counted above.</p>
+              )}
+              {!tax.federalEffectivePercent && (
+                <p className="text-[11px] text-muted-foreground">Fill in your tax profile below for a real figure.</p>
+              )}
+            </section>
+          )}
           <section className="space-y-3">
             <p className="text-xs font-semibold">Your tax profile</p>
           <div className="grid grid-cols-2 gap-2">

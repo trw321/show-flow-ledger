@@ -345,7 +345,7 @@ export function EmployerForm({ initial, onSave, onCancel }: {
           </details>
         </div>
       ) : (
-        <p className="text-[10px] text-muted-foreground">Nothing is withheld. The tax on it shows on Money as still to pay.</p>
+        <p className="text-[10px] text-muted-foreground">Nothing is withheld. The tax on it shows in Settings → Tax as still to pay.</p>
       )}
       {/* When they pay — so "waiting on pay" only sounds once it is late. */}
       <div className="space-y-1.5 pt-1">

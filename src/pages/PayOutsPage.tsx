@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useData } from '@/lib/DataContext';
 import type { PayOut, PayOutMethod } from '@/lib/store';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
+import SectionSwitch from '@/components/SectionSwitch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -38,7 +39,7 @@ const METHOD_COLORS: Record<PaymentMethod, string> = {
 // ── Component ──────────────────────────────────────────────────────────────
 
 export default function PayOutsPage() {
-  const { data, addPayout: savePayout, deletePayout } = useData();
+  const { data, addPayout: savePayout, deletePayout, restorePayout } = useData();
   const payouts = data.payouts ?? [];
   const [dialog, setDialog] = useState(false);
 
@@ -72,7 +73,16 @@ export default function PayOutsPage() {
     toast.success(`$${parseFloat(amount).toLocaleString()} recorded for ${payout.workerName}`);
   };
 
-  const remove = (id: string) => { void deletePayout(id); };
+  // The crew shifts it paid go back to owed (see deletePayout).
+  const remove = (id: string) => {
+    const p = payouts.find(x => x.id === id);
+    const paidShifts = (data.crewShifts ?? []).filter(s => s.payoutId === id);
+    void deletePayout(id);
+    if (p) toast.success(`Removed ${p.workerName}'s payment${paidShifts.length ? ` · ${paidShifts.length} shift${paidShifts.length === 1 ? '' : 's'} owed again` : ''}`, {
+      duration: 8000,
+      action: { label: 'Undo', onClick: () => void restorePayout(p, paidShifts.map(s => s.id)) },
+    });
+  };
 
   // Said or typed, it fills in the form. The form is what saves it.
   const [sayRound, setSayRound] = useState(0);
@@ -121,6 +131,7 @@ export default function PayOutsPage() {
         </div>
       }
       description="What you have paid your crew"
+      action={<SectionSwitch />}
     >
       <div className="max-w-lg mx-auto">
 

@@ -7,7 +7,6 @@ import LoadingScreen from '@/components/LoadingScreen';
 import AppLayout from '@/components/AppLayout';
 import CalendarPage from '@/pages/CalendarPage';
 import ExpensesPage from '@/pages/ExpensesPage';
-import MoneyPage from '@/pages/MoneyPage';
 import PayOutsPage from '@/pages/PayOutsPage';
 import CrewPage from '@/pages/CrewPage';
 import InvoicesPage from '@/pages/InvoicesPage';
@@ -45,15 +44,16 @@ export default function App() {
             <Route path="/log" element={<Navigate to="/" replace />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/expenses" element={<ExpensesPage />} />
-            <Route path="/money" element={<MoneyPage />} />
-            <Route path="/income" element={<Navigate to="/money" replace />} />
+            {/* Money is gone: pay is on the Calendar, the year's tax in Settings. */}
+            <Route path="/money" element={<Navigate to="/" replace />} />
+            <Route path="/income" element={<Navigate to="/" replace />} />
             <Route path="/payouts" element={<PayOutsPage />} />
             <Route path="/crew" element={<CrewPage />} />
             <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="/network" element={<NetworkPage />} />
             <Route path="/benefits" element={<BenefitsPage />} />
             <Route path="/benefits/unemployment" element={<UnemploymentPage />} />
-            <Route path="/pay" element={<Navigate to="/money" replace />} />
+            <Route path="/pay" element={<Navigate to="/" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>

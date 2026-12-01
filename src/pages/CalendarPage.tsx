@@ -69,6 +69,7 @@ import { checkStub } from '@/lib/stubCheck';
 import StubCheckCard from '@/components/StubCheckCard';
 import { resizeImageForStorage, readFileAsDataUrl } from '@/lib/imageResize';
 import { exportWeeklyToExcel } from '@/lib/exportWeekly';
+import IncomeStatementUpload from '@/components/IncomeStatementUpload';
 import EventIntake from '@/components/EventIntake';
 import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
@@ -4134,6 +4135,11 @@ export default function CalendarPage() {
           </div>}
         </div>
       )}
+
+      {/* A bank statement, check or stub with several payments on it: each is
+          read and linked to the project it paid. One payment for one shift is
+          the shift's own Add pay. (This was on the Money page, which is gone.) */}
+      <div className="mt-2"><IncomeStatementUpload compact /></div>
 
       {/* ── Export ─────────────────────────────────────────────────────────── */}
       <button

@@ -23,6 +23,92 @@ import { aiFetch } from '@/lib/aiSwitch';
 
 const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const METHODS: { value: NonNullable<Income['paymentMethod']>; label: string }[] = [
+  { value: 'direct_deposit', label: 'Direct deposit' },
+  { value: 'check', label: 'Check' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'other', label: 'Other' },
+];
+const FIELD = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+
+/**
+ * Changing a payment itself: the amount, the day, who paid, how, and whether
+ * it's in. Also taking it off this project (it goes back to Payments with no
+ * shift, to link where it belongs) or removing it, with an undo.
+ */
+function PaymentEdit({ payment, onDone, onRemoved }: { payment: Income; onDone: () => void; onRemoved: () => void }) {
+  const { updateIncome, deleteIncome, restoreIncome } = useData();
+  const [amount, setAmount] = useState(String(payment.amount));
+  const [date, setDate] = useState(payment.date);
+  const [client, setClient] = useState(payment.client ?? '');
+  const [method, setMethod] = useState<Income['paymentMethod']>(payment.paymentMethod);
+  const [status, setStatus] = useState<Income['status']>(payment.status);
+  const value = parseFloat(amount);
+  const ok = Number.isFinite(value) && value > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const save = async () => {
+    if (!ok) return;
+    await updateIncome(payment.id, { amount: Math.round(value * 100) / 100, date, client: client.trim(), paymentMethod: method, status });
+    toast.success('Payment updated');
+    onDone();
+  };
+  const unlink = async () => {
+    await updateIncome(payment.id, { jobId: undefined });
+    toast.success('Taken off this project: link it from Payments with no shift', {
+      duration: 8000, action: { label: 'Undo', onClick: () => void updateIncome(payment.id, { jobId: payment.jobId }) },
+    });
+    onRemoved();
+  };
+  const remove = async () => {
+    await deleteIncome(payment.id);
+    toast.success('Payment removed', { duration: 8000, action: { label: 'Undo', onClick: () => void restoreIncome(payment) } });
+    onRemoved();
+  };
+  return (
+    <div className="space-y-2 border border-border p-3" data-testid="payment-edit">
+      <div className="grid grid-cols-2 gap-2">
+        <label className="flex flex-col gap-1">
+          <span className="neon-label text-[hsl(var(--sc-label))]">Amount</span>
+          <input type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} className={cn(FIELD, 'text-mono')} data-testid="payment-edit-amount" />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="neon-label text-[hsl(var(--sc-label))]">Paid on</span>
+          <input type="date" value={date} onChange={e => setDate(e.target.value)} className={FIELD} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="neon-label text-[hsl(var(--sc-label))]">Who paid</span>
+        <input value={client} onChange={e => setClient(e.target.value)} className={FIELD} />
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="flex flex-col gap-1">
+          <span className="neon-label text-[hsl(var(--sc-label))]">How</span>
+          <select value={method ?? ''} onChange={e => setMethod((e.target.value || undefined) as Income['paymentMethod'])} className={FIELD}>
+            <option value="">Not said</option>
+            {METHODS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="neon-label text-[hsl(var(--sc-label))]">In yet?</span>
+          <select value={status} onChange={e => setStatus(e.target.value as Income['status'])} className={FIELD}>
+            <option value="paid">Money in</option>
+            <option value="pending">Coming</option>
+            <option value="overdue">Late</option>
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button type="button" disabled={!ok} onClick={() => void save()} className="pixel-button px-3 py-1.5 text-xs font-bold disabled:opacity-50" data-testid="payment-edit-save">Save</button>
+        <button type="button" onClick={onDone} className="px-2 py-1.5 text-xs text-muted-foreground">Cancel</button>
+        <span className="flex-1" />
+        {payment.jobId && (
+          <button type="button" onClick={() => void unlink()} className="text-[11px] text-muted-foreground underline underline-offset-2" data-testid="payment-edit-unlink">Not this project</button>
+        )}
+        <button type="button" onClick={() => void remove()} className="text-[11px] text-destructive underline underline-offset-2" data-testid="payment-edit-remove">Remove</button>
+      </div>
+    </div>
+  );
+}
+
 const KIND_ICON: Record<ProofKind, typeof Wallet> = {
   stub: Receipt, check: Banknote, statement: FileText, deposit: Landmark, invoice: FileText, manual: PenLine, marked: Wallet, unknown: CircleHelp,
 };
@@ -142,6 +228,7 @@ export default function PaymentProof({ income, onClose }: { income: Income; onCl
   const projectWorked = useMemo(() => project.filter(j => effectiveHoursWorked(j) > 0).sort((a, b) => a.date.localeCompare(b.date)), [project]);
   const coverIds = useMemo(() => new Set(covers.map(j => j.id)), [covers]);
   const [pickingDays, setPickingDays] = useState(false);
+  const [changing, setChanging] = useState(false);
   const saveCovers = async (ids: string[] | undefined) => {
     const base = live.matchProof ?? { kind: proofKindOf(live), at: new Date().toISOString() };
     await updateIncome(live.id, { matchProof: { ...base, covers: ids && ids.length ? ids : undefined } });
@@ -231,7 +318,14 @@ export default function PaymentProof({ income, onClose }: { income: Income; onCl
               {day(live.date)} · {live.status === 'paid' ? 'money in' : 'coming'}
             </p>
             <WhoPaid employer={shift?.client} payer={live.client} className="mt-0.5" />
+            {!changing && (
+              <button type="button" onClick={() => setChanging(true)} className="mt-1 text-[11px] text-primary underline underline-offset-2" data-testid="payment-change">
+                Change this payment
+              </button>
+            )}
           </div>
+
+          {changing && <PaymentEdit payment={live} onDone={() => setChanging(false)} onRemoved={onClose} />}
 
           {/* The document itself. */}
           {photoRef ? (

@@ -7,6 +7,7 @@ import { useData } from '@/lib/DataContext';
 import { proofFromMatch } from '@/lib/paymentProof';
 import { useUserPrefs, type InvoiceFrom } from '@/lib/UserPrefsContext';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
+import SectionSwitch from '@/components/SectionSwitch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -272,6 +273,7 @@ export default function InvoicesPage() {
         </div>
       }
       description={outstanding > 0 ? `${money(outstanding)} waiting to be paid` : `${invoices.length} invoice${invoices.length === 1 ? '' : 's'}`}
+      action={<SectionSwitch />}
     >
       <div className="max-w-lg mx-auto">
         <div className="grid grid-cols-2 gap-2 mb-4">

@@ -7,7 +7,6 @@ import {
   Settings,
   Menu,
   X,
-  TrendingUp,
   Wallet,
   Users,
   FileText,
@@ -17,7 +16,8 @@ import {
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { useUserPrefs, TabKey } from '@/lib/UserPrefsContext';
+import { useUserPrefs, type TabKey, type UserPrefs } from '@/lib/UserPrefsContext';
+import { lastPage, SECTION_GROUPS, shownPages, type SectionGroup } from '@/lib/sections';
 import ReportProblem from '@/components/ReportProblem';
 import { PageBoundary } from '@/components/ErrorBoundary';
 import { logStep } from '@/lib/problemLog';
@@ -27,6 +27,8 @@ interface NavItem {
   to: string;
   icon: React.ReactNode;
   tab?: TabKey;
+  /** A tab two pages share (see sections.ts). */
+  group?: SectionGroup['id'];
 }
 
 // The Calendar is the core loop and Settings is always reachable; Money,
@@ -36,28 +38,50 @@ interface NavItem {
 // extra chart, and the chart moved there with it.
 const ALL_NAV_ITEMS: NavItem[] = [
   { label: 'Calendar', to: '/', icon: <CalendarDays size={18} /> },
-  { label: 'Money', to: '/money', icon: <TrendingUp size={18} />, tab: 'income' },
-  { label: 'Expenses', to: '/expenses', icon: <Receipt size={18} />, tab: 'expenses' },
-  { label: 'Invoices', to: '/invoices', icon: <FileText size={18} />, tab: 'invoices' },
+  { label: 'Business', to: '/invoices', icon: <FileText size={18} />, group: 'business' },
   { label: 'Benefits', to: '/benefits', icon: <HeartPulse size={18} />, tab: 'benefits' },
   { label: 'Network', to: '/network', icon: <Share2 size={18} />, tab: 'network' },
-  { label: 'Crew', to: '/crew', icon: <Users size={18} />, tab: 'crew' },
-  { label: 'Pay Outs', to: '/payouts', icon: <Wallet size={18} />, tab: 'payouts' },
+  { label: 'Crew', to: '/crew', icon: <Users size={18} />, group: 'crew' },
   { label: 'Settings', to: '/settings', icon: <Settings size={18} /> },
 ];
+
+// The pages on, a shared tab as one: it opens on the page last used, and is
+// named for its page when Settings shows only one of the two.
+function navItems(prefs: UserPrefs): (NavItem & { paths: string[] })[] {
+  const out: (NavItem & { paths: string[] })[] = [];
+  for (const item of ALL_NAV_ITEMS) {
+    if (item.group) {
+      const group = SECTION_GROUPS.find(g => g.id === item.group)!;
+      const shown = shownPages(group, prefs.tabs);
+      if (shown.length === 0) continue;
+      const open = lastPage(group, shown) ?? shown[0];
+      out.push({
+        ...item,
+        to: open.to,
+        label: shown.length === 1 ? shown[0].label : item.label,
+        icon: shown.length === 1 && shown[0].tab === 'expenses' ? <Receipt size={18} />
+          : shown.length === 1 && shown[0].tab === 'payouts' ? <Wallet size={18} /> : item.icon,
+        paths: shown.map(p => p.to),
+      });
+    } else if (!item.tab || prefs.tabs[item.tab]) {
+      out.push({ ...item, paths: [item.to] });
+    }
+  }
+  return out;
+}
+
+const isActive = (item: { to: string; paths: string[] }, pathname: string) =>
+  item.to === '/' ? pathname === '/' : item.paths.some(p => pathname.startsWith(p));
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
   const { prefs } = useUserPrefs();
-  const items = ALL_NAV_ITEMS.filter(item => !item.tab || prefs.tabs[item.tab]);
+  const items = navItems(prefs);
 
   return (
     <nav className="flex flex-col gap-1 p-3">
       {items.map(item => {
-        const active =
-          item.to === '/'
-            ? location.pathname === '/'
-            : location.pathname.startsWith(item.to);
+        const active = isActive(item, location.pathname);
         return (
           <NavLink
             key={item.to}
@@ -84,17 +108,14 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 function BottomTabBar() {
   const location = useLocation();
   const { prefs } = useUserPrefs();
-  const items = ALL_NAV_ITEMS.filter(item => !item.tab || prefs.tabs[item.tab]);
+  const items = navItems(prefs);
 
   return (
     // The icons sit low: the bar takes 14px less than the home-bar inset, and
     // keeps at least 4px, so nothing reaches the home bar itself.
     <nav className="fixed bottom-0 left-0 right-0 z-50 flex pb-[max(0.25rem,calc(env(safe-area-inset-bottom)_-_14px))] border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:hidden">
       {items.map(item => {
-        const active =
-          item.to === '/'
-            ? location.pathname === '/'
-            : location.pathname.startsWith(item.to);
+        const active = isActive(item, location.pathname);
         return (
           <NavLink
             key={item.to}

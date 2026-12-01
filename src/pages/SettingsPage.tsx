@@ -53,7 +53,7 @@ const WORKER_OPTIONS: { type: 'w2' | '1099' | 'boss'; label: string; subtitle: s
   },
 ];
 
-const TAB_ORDER: TabKey[] = ['income', 'expenses', 'invoices', 'crew', 'payouts'];
+const TAB_ORDER: TabKey[] = ['expenses', 'invoices', 'crew', 'payouts'];
 
 // Signing in is optional and changes nothing about how the app works — it
 // adds sync. Until then everything lives in this browser, which is worth

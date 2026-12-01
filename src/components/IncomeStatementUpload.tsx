@@ -250,7 +250,12 @@ function ProjectOption({ link, amount, chosen, onChoose }: { link: PaymentLink; 
   );
 }
 
-export default function IncomeStatementUpload({ externalOpen, onExternalOpenChange }: { externalOpen?: boolean; onExternalOpenChange?: (open: boolean) => void } = {}) {
+export default function IncomeStatementUpload({ externalOpen, onExternalOpenChange, compact }: {
+  externalOpen?: boolean;
+  onExternalOpenChange?: (open: boolean) => void;
+  /** A one-line button instead of the drop box. */
+  compact?: boolean;
+} = {}) {
   const { addIncome, data } = useData();
   const { prefs } = useUserPrefs();
   const { user } = useAuth();
@@ -443,6 +448,17 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
       />
 
       {/* Upload trigger — click goes straight to file picker, drag works too */}
+      {compact ? (
+        <button
+          type="button"
+          data-testid="statement-upload"
+          onClick={() => document.getElementById('income-statement-input')?.click()}
+          className="w-full flex items-center justify-center gap-2 rounded-md border border-border/40 bg-secondary/10 hover:bg-secondary/20 py-2.5 px-4 text-xs font-semibold text-foreground transition-colors"
+        >
+          <Upload size={14} />
+          Add pay from a bank statement
+        </button>
+      ) : (
       <button
         className={`w-full flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed py-5 transition-colors cursor-pointer ${
           dragging
@@ -469,6 +485,7 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
           {dragging ? '' : 'check, pay stub, invoice or bank statement · photo or PDF · drag & drop or click'}
         </span>
       </button>
+      )}
 
       <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">

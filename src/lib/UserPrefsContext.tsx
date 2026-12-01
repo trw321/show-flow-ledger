@@ -15,7 +15,8 @@ import { setAIOff } from '@/lib/aiSwitch';
 // expenses/income are checked anywhere) and their pages are gone — Log &
 // Calendar and Pay are core to the app now, not something to hide. Down to
 // just the genuinely optional secondary features.
-export type TabKey = 'expenses' | 'income' | 'payouts' | 'crew' | 'invoices' | 'network' | 'benefits';
+// 'income' was the Money page, gone 2026-12-01: an old saved one is ignored.
+export type TabKey = 'expenses' | 'payouts' | 'crew' | 'invoices' | 'network' | 'benefits';
 
 export type WorkerType = 'w2' | '1099' | 'boss' | 'custom';
 
@@ -62,19 +63,18 @@ export interface UserPrefs {
 }
 
 export const TAB_LABELS: Record<TabKey, { label: string; description: string }> = {
-  expenses: { label: 'Expenses', description: 'Track deductible business expenses (1099)' },
-  income:   { label: 'Income',   description: 'Invoice tracking and payment records' },
-  payouts:  { label: 'Pay Outs', description: 'Record and track payments made to crew' },
+  expenses: { label: 'Expenses', description: 'Deductible business expenses (1099). On the Business tab, with Invoices' },
+  payouts:  { label: 'Pay Outs', description: 'What you have paid your crew. On the Crew tab' },
   crew:     { label: 'Crew',     description: 'Your people and their schedules (boss)' },
-  invoices: { label: 'Invoices', description: 'Bill clients for your shifts and your crew (1099, boss)' },
+  invoices: { label: 'Invoices', description: 'Bill clients for your shifts and your crew (1099, boss). On the Business tab' },
   network:  { label: 'Network',  description: 'The people you know in the business, on a map' },
   benefits: { label: 'Benefits', description: 'Union health & welfare coverage, and Year of Service' },
 };
 
 export const WORKER_PRESETS: Record<'w2' | '1099' | 'boss', Record<TabKey, boolean>> = {
-  w2:     { expenses: false, income: true, payouts: false, crew: false, invoices: false, network: true, benefits: true },
-  '1099': { expenses: true,  income: true, payouts: false, crew: false, invoices: true, network: true, benefits: true },
-  boss:   { expenses: true,  income: true, payouts: true,  crew: true,  invoices: true, network: true, benefits: true },
+  w2:     { expenses: false, payouts: false, crew: false, invoices: false, network: true, benefits: true },
+  '1099': { expenses: true,  payouts: false, crew: false, invoices: true, network: true, benefits: true },
+  boss:   { expenses: true,  payouts: true,  crew: true,  invoices: true, network: true, benefits: true },
 };
 
 const DEFAULT_PREFS: UserPrefs = { workerType: '1099', tabs: WORKER_PRESETS['1099'], payer: EMPTY_PROFILE, aiFreeMode: false, contacts: [], conferences: [], reminders: {}, claimStubs: [], claimEmployers: {}, claimChecked: [], claimLeftOut: [] };

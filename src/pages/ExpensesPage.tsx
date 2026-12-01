@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useData } from '@/lib/DataContext';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
+import SectionSwitch from '@/components/SectionSwitch';
 import ExpenseReceiptUpload from '@/components/ExpenseReceiptUpload';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -253,6 +254,7 @@ export default function ExpensesPage() {
         </div>
       }
       description={money(allLogged) + ' logged'}
+      action={<SectionSwitch />}
     >
       <div className="max-w-lg mx-auto">
 

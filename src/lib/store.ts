@@ -838,8 +838,24 @@ export function useAppData(key: string | null, onLocalChange?: (changes: LedgerC
     return created;
   }, [update]);
 
+  // The crew shifts it paid are owed again. Removed on Pay Outs, they used
+  // to stay marked paid on Crew, so what you owed came out too low.
   const deletePayout = useCallback(async (id: string) => {
-    update(prev => ({ ...prev, payouts: (prev.payouts ?? []).filter(p => p.id !== id) }));
+    update(prev => ({
+      ...prev,
+      payouts: (prev.payouts ?? []).filter(p => p.id !== id),
+      crewShifts: (prev.crewShifts ?? []).map(s => (s.payoutId === id ? { ...s, payoutId: undefined } : s)),
+    }));
+  }, [update]);
+
+  /** Puts a removed payout back as it was, and the shifts it paid paid again. */
+  const restorePayout = useCallback(async (payout: PayOut, shiftIds: string[] = []) => {
+    const paid = new Set(shiftIds);
+    update(prev => ({
+      ...prev,
+      payouts: (prev.payouts ?? []).some(p => p.id === payout.id) ? prev.payouts : [payout, ...(prev.payouts ?? [])],
+      crewShifts: (prev.crewShifts ?? []).map(s => (paid.has(s.id) ? { ...s, payoutId: payout.id } : s)),
+    }));
   }, [update]);
 
   const updatePayout = useCallback(async (id: string, updates: Partial<PayOut>) => {
@@ -917,7 +933,7 @@ export function useAppData(key: string | null, onLocalChange?: (changes: LedgerC
     addEquipment, updateEquipment, deleteEquipment,
     addEmployer, updateEmployer, deleteEmployer,
     addEvent, updateEvent, deleteEvent,
-    addPayout, updatePayout, deletePayout,
+    addPayout, updatePayout, deletePayout, restorePayout,
     addCrewMember, updateCrewMember, deleteCrewMember,
     addCrewShifts, updateCrewShift, deleteCrewShift,
     addInvoice, updateInvoice, deleteInvoice,
@@ -929,7 +945,7 @@ export function useAppData(key: string | null, onLocalChange?: (changes: LedgerC
     addEquipment, updateEquipment, deleteEquipment,
     addEmployer, updateEmployer, deleteEmployer,
     addEvent, updateEvent, deleteEvent,
-    addPayout, updatePayout, deletePayout,
+    addPayout, updatePayout, deletePayout, restorePayout,
     addCrewMember, updateCrewMember, deleteCrewMember,
     addCrewShifts, updateCrewShift, deleteCrewShift,
     addInvoice, updateInvoice, deleteInvoice,
