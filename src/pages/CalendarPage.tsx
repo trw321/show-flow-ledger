@@ -41,7 +41,7 @@ import { projectHours } from '@/lib/projectHours';
 import { PROOF_LABELS, proofFromMatch, proofKindOf, type ProofKind } from '@/lib/paymentProof';
 import CalendarKey from '@/components/CalendarKey';
 import ConferenceList from '@/components/ConferenceList';
-import { CONFERENCE_COLOUR, conferenceAlerts, conferenceDays, howFar, monthConferences, monthName, nextShow, spanText, startOf, whenText, type ConferenceAlert } from '@/lib/conferences';
+import { CONFERENCE_COLOUR, conferenceAlerts, conferenceDays, howFar, monthName, spanText, type ConferenceAlert } from '@/lib/conferences';
 import EmployerEditor from '@/components/EmployerEditor';
 import { ratesForShift, type PayerProfile } from '@/lib/payerProfile';
 import { contractFor, contractsWorked, shiftContract } from '@/lib/contracts';
@@ -3248,14 +3248,6 @@ export default function CalendarPage() {
   const conferences = prefs.conferences;
   const conferenceOn = useMemo(() => conferenceDays(conferences), [conferences]);
   const conferenceAlertsNow = useMemo(() => conferenceAlerts(conferences, localToday()), [conferences]);
-  const monthConfs = useMemo(
-    () => monthConferences(conferences, currentDate.getFullYear(), currentDate.getMonth() + 1, localToday()),
-    [conferences, currentDate],
-  );
-  const nextConference = useMemo(() => conferences
-    .map(c => ({ c, next: nextShow(c, localToday()) }))
-    .filter(x => x.next)
-    .sort((a, b) => startOf(a.next!).localeCompare(startOf(b.next!)))[0]?.c, [conferences]);
   /** The project whose days are listed, from a tap on its bar on the month. */
   const [projectShown, setProjectShown] = useState<string | null>(null);
   const [conferencesOpen, setConferencesOpen] = useState(false);
@@ -3373,6 +3365,55 @@ export default function CalendarPage() {
     await updateIncome(payment.id, { jobId: job.id, matchProof: proofFromMatch(proofKindOf(payment), match) });
     undoToast(`Linked to ${job.name}`, () => void updateIncome(payment.id, { jobId: undefined, matchProof: payment.matchProof }));
   };
+
+  // Linking a payment with no shift by hand: tapped, its row goes yellow and
+  // the calendar waits for the day it paid for; or pick from the shows that
+  // have no pay linked yet. Saving is linkPayment, as for a suggestion.
+  const [linking, setLinking] = useState<Income | null>(null);
+  const [linkDayChoices, setLinkDayChoices] = useState<Job[][] | null>(null);
+  const [showPicker, setShowPicker] = useState(false);
+  const stopLinking = () => { setLinking(null); setLinkDayChoices(null); setShowPicker(false); };
+  const startLinking = (payment: Income) => {
+    if (linking?.id === payment.id) { stopLinking(); return; }
+    setLinking(payment); setLinkDayChoices(null); setShowPicker(false);
+    // Show the month it came in, the likeliest place for the work.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(payment.date ?? '') && isValid(parseISO(payment.date))) setCurrentDate(parseISO(payment.date));
+    window.setTimeout(() => document.querySelector('[data-testid=month-grid]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+  };
+  const linkTo = async (job: Job) => {
+    if (!linking) return;
+    const payment = linking;
+    stopLinking();
+    await linkPayment(payment, job);
+  };
+  /** A day tapped while linking: its one show takes the payment, or you pick between its shows. */
+  const linkToDay = (dateKey: string) => {
+    const shows = new Map<string, Job[]>();
+    for (const j of jobsByDate[dateKey] ?? []) {
+      if (j.status === 'cancelled') continue;
+      const k = projectGroupKey(j);
+      shows.set(k, [...(shows.get(k) ?? []), j]);
+    }
+    const list = [...shows.values()];
+    if (list.length === 0) { toast.info('No shift that day. Add the shift on the day you worked, then link the payment to it.'); return; }
+    if (list.length === 1) { void linkTo(list[0][0]); return; }
+    setLinkDayChoices(list);
+  };
+  /** Shows worked with no pay linked yet, nearest the payment's date first. */
+  const unpaidShows = useMemo(() => {
+    if (!linking) return [];
+    const todayKey = localToday();
+    const groups = new Map<string, Job[]>();
+    for (const j of data.jobs) {
+      if (j.status === 'cancelled' || !/^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '') || j.date > todayKey || paidJobIds.has(j.id)) continue;
+      const k = projectGroupKey(j);
+      if ((incomeByProject.get(k) ?? []).length > 0) continue;
+      groups.set(k, [...(groups.get(k) ?? []), j]);
+    }
+    const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(linking.date ?? '') ? parseISO(linking.date) : new Date();
+    const far = (js: Job[]) => Math.min(...js.map(j => Math.abs(differenceInCalendarDays(parseISO(j.date), paidOn))));
+    return [...groups.values()].map(js => [...js].sort(compareCalls)).sort((a, b) => far(a) - far(b)).slice(0, 15);
+  }, [linking, data.jobs, incomeByProject, paidJobIds, projectGroupKey]);
 
   // Per-job expected pay — the single source of truth behind the calendar's
   // day/week/month totals below AND the "Awaiting payment" list, so they can
@@ -3828,7 +3869,7 @@ export default function CalendarPage() {
                     <button key={span.key + span.from} type="button" data-testid={isStub ? 'stub-span' : 'project-span'}
                       aria-label={isStub ? `Pay stub from ${span.name}: show it` : `${title || span.name}: show this project's days`}
                       onClick={() => (isStub ? setStubShown(span.key.slice(5)) : setProjectShown(span.key))}
-                      className="absolute z-[5] flex items-center"
+                      className={cn('absolute z-[5] flex items-center', linking && 'pointer-events-none')}
                       style={{
                         left: `calc(${(span.from / 7) * 100}% + ${inset(span.openLeft)}px)`,
                         width: `calc(${((span.to - span.from + 1) / 7) * 100}% - ${inset(span.openLeft) + inset(span.openRight)}px)`,
@@ -3875,10 +3916,12 @@ export default function CalendarPage() {
                   return (
                     <div
                       key={i}
-                      onClick={() => setSelectedDate(dateKey)}
+                      onClick={() => (linking ? linkToDay(dateKey) : setSelectedDate(dateKey))}
                       title={sixthSeventhStreak ? `${ordinal(sixthSeventhStreak.day)} day in a row` : "Tap to add a plan or view this day"}
                       className={cn(
                         "relative flex flex-col items-center py-1.5 transition-colors cursor-pointer active:bg-secondary/60 hover:bg-secondary/30",
+                        // While linking a payment, the days with a shift to take it are lit.
+                        linking && liveJobs.length > 0 && 'bg-yellow-300/10 ring-1 ring-inset ring-yellow-300/60',
                         i > 0 && 'neon-day',
                         !isCurrentMonth && 'opacity-60',
                         todayFlag && 'bg-primary/10',
@@ -3948,29 +3991,7 @@ export default function CalendarPage() {
             ))}
           </div>
 
-          {(monthConfs.length > 0 || nextConference) && (
-          <div className="mt-4" data-testid="month-conferences">
-            <div className="flex items-center justify-between px-1 pb-1 border-b border-border/30">
-              <span className="flex items-center gap-1 neon-label text-[hsl(var(--sc-label))]">
-                <Presentation size={10} aria-hidden /> Conferences
-              </span>
-            </div>
-            {monthConfs.map(({ conference: c, dates }) => (
-              <button key={c.id} type="button" onClick={() => openConferences(c.id)} className="flex w-full items-center justify-between gap-2 px-1 py-1 text-left">
-                <span className="truncate text-[11px]">{c.name}{c.where && <span className="text-muted-foreground"> · {c.where}</span>}</span>
-                <span className={cn('shrink-0 text-[10px] text-mono', !dates && 'text-warning')} style={dates ? { color: conferenceColour() } : undefined}>
-                  {dates ? spanText(dates) : 'dates not in'}
-                </span>
-              </button>
-            ))}
-            {monthConfs.length === 0 && nextConference && (
-              <button type="button" onClick={() => openConferences(nextConference.id)} className="flex w-full items-center justify-between gap-2 px-1 py-1 text-left text-muted-foreground">
-                <span className="truncate text-[11px]">Next: {nextConference.name}</span>
-                <span className="shrink-0 truncate text-[10px] text-mono">{whenText(nextConference, localToday())}</span>
-              </button>
-            )}
-          </div>
-          )}
+          {/* This month's conferences are in the 😎 watch, at the top. */}
         </>
       )}
 
@@ -4411,7 +4432,8 @@ export default function CalendarPage() {
         </DialogContent>
       </Dialog>
 
-      <ConferenceList open={conferencesOpen} onOpenChange={setConferencesOpen} editId={conferenceId} />
+      <ConferenceList open={conferencesOpen} onOpenChange={setConferencesOpen} editId={conferenceId}
+        month={{ year: currentDate.getFullYear(), month: currentDate.getMonth() + 1, name: format(currentDate, 'MMMM') }} />
 
       {/* A project's bar tapped on the month: its days, each a tap from its shift. */}
       {(() => {
@@ -4934,13 +4956,19 @@ export default function CalendarPage() {
             // Only projects something points to: a 0% option is noise.
             const others = options.filter(o => o !== guess && o.match.percent > 0);
             return (
-              <div key={i.id} className="border-t border-border pt-2 space-y-1.5">
+              <div key={i.id} className={cn('border-t border-border pt-2 space-y-1.5', linking?.id === i.id && 'rounded-md border-transparent bg-yellow-300/15 px-1.5 pb-1.5 ring-1 ring-yellow-300/70')} data-testid="unlinked-payment">
                 <div className="flex items-center gap-2">
                   <PayIconButton income={i} className="text-muted-foreground" />
-                  <p className="min-w-0 flex-1 truncate text-xs font-medium">{i.client || i.description}</p>
-                  <span className="shrink-0 text-xs text-mono font-bold text-dot-paid">${i.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  <span className="shrink-0 text-[10px] text-mono text-muted-foreground">{showDay(i.date)}</span>
+                  {/* Tap it to link it by hand: then a day on the calendar, or a show from the list. */}
+                  <button type="button" onClick={() => startLinking(i)} aria-pressed={linking?.id === i.id}
+                    aria-label={`Link ${i.client || i.description || 'this payment'} to a shift`}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left" data-testid="unlinked-payment-link">
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium">{i.client || i.description}</span>
+                    <span className="shrink-0 text-xs text-mono font-bold text-dot-paid">${i.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="shrink-0 text-[10px] text-mono text-muted-foreground">{showDay(i.date)}</span>
+                  </button>
                 </div>
+                {linking?.id === i.id && <p className="text-[11px] font-semibold text-yellow-300">Linking: tap the day you worked on the calendar, or pick a show below.</p>}
                 {guess && (
                   <div className="text-[11px]">
                     <p>
@@ -4972,6 +5000,46 @@ export default function CalendarPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* While linking: what's being linked, and the shows to pick from, held
+          above the tab bar so it stays in reach while the calendar scrolls. */}
+      {linking && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 px-3 md:bottom-4" data-testid="linking-banner">
+          <div className="mx-auto max-w-md rounded-2xl border border-yellow-300/70 bg-[hsl(var(--sc-page))] p-2.5 shadow-[0_0_16px_hsl(50_100%_60%/0.35)] backdrop-blur">
+            <div className="flex items-center gap-2 text-[12px]">
+              <span className="min-w-0 flex-1 truncate">
+                <b className="text-yellow-300">${linking.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>{' '}
+                {linking.client || linking.description}: tap the day
+              </span>
+              <button type="button" onClick={() => { setShowPicker(v => !v); setLinkDayChoices(null); }} data-testid="linking-pick-show"
+                className="shrink-0 rounded-full border border-yellow-300/60 px-2.5 py-1 text-[11px] font-semibold text-yellow-300">
+                Pick a show
+              </button>
+              <button type="button" onClick={stopLinking} aria-label="Stop linking" className="shrink-0 p-1 text-muted-foreground" data-testid="linking-cancel">
+                <X size={15} />
+              </button>
+            </div>
+            {(linkDayChoices || showPicker) && (
+              <div className="mt-2 max-h-60 space-y-1 overflow-y-auto border-t border-yellow-300/30 pt-2" data-testid="linking-choices">
+                <p className="text-[10px] text-mono uppercase tracking-wider text-muted-foreground">
+                  {linkDayChoices ? 'Which show that day?' : 'Shows with no pay linked yet'}
+                </p>
+                {(linkDayChoices ?? unpaidShows).map(show => {
+                  const lead = show[0];
+                  return (
+                    <button key={lead.id} type="button" onClick={() => void linkTo(lead)}
+                      className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-yellow-300/10" data-testid="linking-choice">
+                      <span className="min-w-0 truncate">{lead.name}{lead.venue && <span className="text-muted-foreground"> · {lead.venue}</span>}</span>
+                      <span className="shrink-0 text-[10px] text-mono text-muted-foreground">{showDay(lead.date)}{show.length > 1 ? ` +${show.length - 1}` : ''}</span>
+                    </button>
+                  );
+                })}
+                {!linkDayChoices && unpaidShows.length === 0 && <p className="text-[11px] text-muted-foreground">Every show you have worked has pay linked.</p>}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </SpacePageWrapper>

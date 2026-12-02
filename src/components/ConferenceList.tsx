@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import {
-  CONFERENCE_COLOUR, DEFAULT_REMIND_WEEKS, REMIND_WEEK_CHOICES, conferenceAlerts, howFar, monthName, nextShow,
+  CONFERENCE_COLOUR, DEFAULT_REMIND_WEEKS, REMIND_WEEK_CHOICES, conferenceAlerts, howFar, monthConferences, monthName, nextShow,
   safeLink, spanText, startOf, usualMonthOf, whenText, withDates, type Conference, type ConferenceDates,
 } from '@/lib/conferences';
 import { localToday } from '@/lib/today';
@@ -57,9 +57,11 @@ function draftFor(c: Conference | undefined, today: string): Draft {
  * then the month it's usually in stands in. Opened from the calendar, from a
  * conference day, or from Preamp straight onto the one it's about.
  */
-export default function ConferenceList({ open, onOpenChange, editId }: {
+export default function ConferenceList({ open, onOpenChange, editId, month }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The month the Calendar is on: its conferences head the list (or the next one, if none). */
+  month?: { year: number; month: number; name: string };
   /** Open straight onto this one; 'new' to add one. */
   editId?: string | null;
 }) {
@@ -84,6 +86,11 @@ export default function ConferenceList({ open, onOpenChange, editId }: {
     .map(c => ({ c, next: nextShow(c, today) }))
     .sort((a, b) => (a.next ? startOf(a.next) : '9').localeCompare(b.next ? startOf(b.next) : '9') || a.c.name.localeCompare(b.c.name)),
   [conferences, today]);
+
+  // What used to sit under the calendar: the month's conferences, or the next one.
+  const monthConfs = useMemo(() => (month ? monthConferences(conferences, month.year, month.month, today) : []), [conferences, month, today]);
+  const nextOne = sorted.find(x => x.next)?.c;
+  const openOne = (c: Conference) => setEditing({ id: c.id, draft: draftFor(c, today) });
 
   const set = (patch: Partial<Draft>) => editing && setEditing({ ...editing, draft: { ...editing.draft, ...patch } });
 
@@ -141,6 +148,27 @@ export default function ConferenceList({ open, onOpenChange, editId }: {
                 Shows that come round every year. Put in each year's dates when they're out. Until then the month it's usually in stands in, and Preamp reminds you to look the dates up.
               </DialogDescription>
             </DialogHeader>
+            {month && (monthConfs.length > 0 || nextOne) && (
+              <div className="rounded-md border px-2 py-1" style={{ borderColor: gold(0.4) }} data-testid="conferences-this-month">
+                <p className="px-1 pt-0.5 text-[10px] text-mono uppercase tracking-wider text-muted-foreground">
+                  {monthConfs.length > 0 ? `In ${month.name}` : 'Next'}
+                </p>
+                {monthConfs.map(({ conference: c, dates }) => (
+                  <button key={c.id} type="button" onClick={() => openOne(c)} className="flex w-full items-center justify-between gap-2 px-1 py-1 text-left">
+                    <span className="truncate text-[12px]">{c.name}{c.where && <span className="text-muted-foreground"> · {c.where}</span>}</span>
+                    <span className={cn('shrink-0 text-[11px] text-mono', !dates && 'text-warning')} style={dates ? { color: gold() } : undefined}>
+                      {dates ? spanText(dates) : 'dates not in'}
+                    </span>
+                  </button>
+                ))}
+                {monthConfs.length === 0 && nextOne && (
+                  <button type="button" onClick={() => openOne(nextOne)} className="flex w-full items-center justify-between gap-2 px-1 py-1 text-left">
+                    <span className="truncate text-[12px]">{nextOne.name}</span>
+                    <span className="shrink-0 truncate text-[11px] text-mono text-muted-foreground">{whenText(nextOne, today)}</span>
+                  </button>
+                )}
+              </div>
+            )}
             <button type="button" onClick={() => setEditing({ draft: draftFor(undefined, today) })} data-testid="conference-add"
               className="w-full flex items-center justify-center gap-1.5 rounded-md border py-2 text-xs font-semibold transition-colors"
               style={{ color: gold(), borderColor: gold(0.5), backgroundColor: gold(0.1) }}>
