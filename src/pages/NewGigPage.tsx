@@ -239,8 +239,14 @@ const EMPTY_MANUAL: ManualEntry = {
  * dialog. onComplete is how the dialog host learns a save actually landed, so
  * it can close itself — the route has no host and simply leaves it undefined.
  */
-export default function NewGigPage({ onComplete, startAs, forDate }: {
+export default function NewGigPage({ onComplete, startAs, forDate, initialText, initialPhoto, startManual }: {
   onComplete?: () => void;
+  /** Typed or pasted into the Calendar's catch-all box: read straight away. */
+  initialText?: string;
+  /** A photo or PDF given to the catch-all box: read straight away. */
+  initialPhoto?: File;
+  /** Opened to enter a shift by hand: the form, not the paste box. */
+  startManual?: boolean;
   /** Opened from "add hours", so Parse means hours and says so. */
   startAs?: 'hours';
   /** Opened from a day on the calendar: the paste box opens, and Manual is set to that date. */
@@ -250,7 +256,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
   const { prefs } = useUserPrefs();
   const { fire: fireCelebration, Burst } = useCelebration();
 
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText ?? '');
   const [isParsing, setIsParsing] = useState(false);
   const [hasParsed, setHasParsed] = useState(false);
   const [parserModel, setParserModel] = useState(() => loadParserChoice().model);
@@ -266,7 +272,7 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
   // It opens on the Job Log paste box, from a calendar day too; Manual is one
   // tap away and already set to that day. With AI off there's nothing to
   // read a paste, so it opens straight on the form, from anywhere.
-  const [manualOpen, setManualOpen] = useState(!!prefs.aiFreeMode);
+  const [manualOpen, setManualOpen] = useState(!!prefs.aiFreeMode || !!startManual);
   const [manual, setManual] = useState<ManualEntry>(() => (forDate ? { ...EMPTY_MANUAL, date: forDate } : EMPTY_MANUAL));
   const [extraDates, setExtraDates] = useState<string[]>([]);
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => (forDate ? new Date(forDate + 'T12:00:00') : new Date()));
@@ -766,10 +772,8 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
     setEvents([]); setSelectedEvents(new Set());
   };
 
-  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const readPhoto = async (picked: File) => {
     if (prefs.aiFreeMode) { toast.info('AI is off. Use Manual entry or import a spreadsheet.'); return; }
-    const picked = e.target.files?.[0];
-    if (!picked) return;
     // A PDF offer is read as a picture of its pages.
     const file = await asImage(picked);
     if (!file) { if (fileInputRef.current) fileInputRef.current.value = ''; return; }
@@ -823,6 +827,23 @@ export default function NewGigPage({ onComplete, startAs, forDate }: {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
+
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
+    if (picked) void readPhoto(picked);
+  };
+
+  // Given something from the Calendar's catch-all box: read it once, straight
+  // away, as if it had been pasted here and Parse tapped. The reader sorts it
+  // into shifts, hours or plans; the review below is the same as ever.
+  const seedRead = useRef(false);
+  useEffect(() => {
+    if (seedRead.current || prefs.aiFreeMode) return;
+    if (initialPhoto) { seedRead.current = true; void readPhoto(initialPhoto); }
+    else if (initialText?.trim()) { seedRead.current = true; void handleParse(); }
+    // Only ever on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const updateParsedJob = (idx: number, field: keyof ParsedJob, value: string | number | undefined) =>
     setJobs(prev => prev.map((j, i) => i === idx ? { ...j, [field]: value } : j));

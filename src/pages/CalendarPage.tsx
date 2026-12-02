@@ -26,7 +26,7 @@ import {
   AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import { callText, explicitCalls, parseDayTimeline, withGapOnClock, COMPOSITE_LUNCH_AFTER_HOURS, MEAL_PENALTY_AFTER_HOURS, type DayTimeline } from '@/lib/dayTimeline';
-import { ChevronLeft, ChevronRight, ChevronDown, Repeat, Save, Star, ArrowLeft, Copy, X, Receipt, Pencil, Trash2, Phone, Download, Plus, MapPin, Check, Loader2, Zap, Eye, AlertTriangle, Flame, PenLine, Banknote, Wallet, Flag, Undo2, Rocket, Timer, Orbit, Presentation, ClipboardCheck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Save, Star, ArrowLeft, Copy, X, Receipt, Pencil, Trash2, Phone, Download, Plus, MapPin, Check, Loader2, Zap, Eye, AlertTriangle, Flame, PenLine, Banknote, Wallet, Flag, Undo2, Presentation, ClipboardCheck } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay, isToday, isPast, isWithinInterval, parseISO, isValid, differenceInCalendarDays } from 'date-fns';
 import type { Employer, Job, CalendarEvent, Income, Invoice } from '@/lib/store';
 import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, projectOf, type FoundPayment, type ProjectMatch } from '@/lib/paymentMatch';
@@ -71,6 +71,7 @@ import { resizeImageForStorage, readFileAsDataUrl } from '@/lib/imageResize';
 import { exportWeeklyToExcel } from '@/lib/exportWeekly';
 import IncomeStatementUpload from '@/components/IncomeStatementUpload';
 import EventIntake from '@/components/EventIntake';
+import CatchAllBox from '@/components/CatchAllBox';
 import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
@@ -3016,7 +3017,9 @@ export default function CalendarPage() {
   const returnTo = useRef<string | null>(null);
   const [addingEventDate, setAddingEventDate] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const [quickAddShiftOpen, setQuickAddShiftOpen] = useState(false);
+  // What the catch-all box was given, read in the add dialog. n keeps two
+  // pastes of the same text apart.
+  const [intakeSeed, setIntakeSeed] = useState<{ text?: string; photo?: File; manual?: boolean; n: number } | null>(null);
   const [addShiftDate, setAddShiftDate] = useState<string | null>(null);
   const [quickAddHoursOpen, setQuickAddHoursOpen] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -3627,49 +3630,37 @@ export default function CalendarPage() {
   return (
     <SpacePageWrapper
       bleed
-      title="Calendar"
-      description={<span className="hidden sm:inline">{viewMode === 'year' ? 'Your year at a glance' : 'Your month at a glance'}</span>}
-      action={
-        // Short, in the trade's words, on one row beside the lamp: Load-in
-        // brings in work (an offer or a job), Timecode logs hours worked, Cue
-        // sets a plan. Each says what it does in full to a screen reader.
-        <div className="flex flex-wrap gap-1.5" data-testid="calendar-adds">
-          <button
-            onClick={() => setQuickAddShiftOpen(true)}
-            aria-label="Load-in: add a job or an offer" title="Add a job or an offer"
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-[hsl(var(--qb-1)/0.4)] bg-[hsl(var(--qb-1)/0.1)] hover:bg-[hsl(var(--qb-1)/0.2)] text-[hsl(var(--qb-1))] px-2 py-1.5 text-[11px] font-semibold transition-colors"
-          >
-            <Rocket size={13} aria-hidden /> Load-in
-          </button>
-          {/* Hours are a separate way in now, not something the intake box is
-              asked to recognise. */}
-          <button
-            onClick={() => setQuickAddHoursOpen(true)}
-            aria-label="Timecode: add hours worked" title="Add hours worked"
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-[hsl(var(--qb-2)/0.4)] bg-[hsl(var(--qb-2)/0.1)] hover:bg-[hsl(var(--qb-2)/0.2)] text-[hsl(var(--qb-2))] px-2 py-1.5 text-[11px] font-semibold transition-colors"
-          >
-            <Timer size={13} aria-hidden /> Timecode
-          </button>
-          <button
-            onClick={() => setQuickAddOpen(true)}
-            aria-label="Cue: make a plan" title="Make a plan"
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-[hsl(var(--qb-3)/0.4)] bg-[hsl(var(--qb-3)/0.1)] hover:bg-[hsl(var(--qb-3)/0.2)] text-[hsl(var(--qb-3))] px-2 py-1.5 text-[11px] font-semibold transition-colors"
-          >
-            <Orbit size={13} aria-hidden /> Cue
-          </button>
-          {/* Every show and conference you watch, the ones that come round
-              again each year: beside Cue, in conference gold. */}
+      title={
+        // The conference watch, as a 😎 in the corner the title leaves free.
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="neon-title text-lg font-display tracking-wide leading-none">Calendar</h1>
           <button
             type="button"
             onClick={() => openConferences()}
-            aria-label={conferences.length > 0 ? `Again: all ${conferences.length} shows and conferences you watch` : 'Again: watch a show or conference'}
+            aria-label={conferences.length > 0 ? `Conference watch: ${conferences.length} shows and conferences you watch` : 'Conference watch: watch a show or conference'}
             title="Shows and conferences you watch"
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap border border-[hsl(var(--qb-4)/0.4)] bg-[hsl(var(--qb-4)/0.1)] text-[hsl(var(--qb-4))] px-2 py-1.5 text-[11px] font-semibold transition-colors"
+            className="relative -my-1 flex h-9 w-9 items-center justify-center rounded-full text-[22px] leading-none transition-transform hover:scale-110 active:scale-95"
             data-testid="open-conferences"
           >
-            <Repeat size={13} aria-hidden /> again!
+            <span aria-hidden>😎</span>
+            {conferences.length > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-[hsl(var(--sc-head))] px-1 text-center text-[9px] font-bold leading-[16px] text-[hsl(var(--sc-on-head))]" aria-hidden>
+                {conferences.length}
+              </span>
+            )}
           </button>
         </div>
+      }
+      description={<span className="hidden sm:inline">{viewMode === 'year' ? 'Your year at a glance' : 'Your month at a glance'}</span>}
+      action={
+        // One open box for everything coming in: an offer, hours, a plan, as
+        // text or a photo. The reader works out which.
+        <CatchAllBox
+          aiOff={!!prefs.aiFreeMode}
+          onRead={text => setIntakeSeed({ text, n: Date.now() })}
+          onPhoto={photo => setIntakeSeed({ photo, n: Date.now() })}
+          onByHand={what => (what === 'shift' ? setIntakeSeed({ manual: true, n: Date.now() }) : what === 'hours' ? setQuickAddHoursOpen(true) : setQuickAddOpen(true))}
+        />
       }
     >
         <LiveWorkPay />
@@ -4576,15 +4567,23 @@ export default function CalendarPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={quickAddShiftOpen} onOpenChange={setQuickAddShiftOpen}>
+      <Dialog open={!!intakeSeed} onOpenChange={open => { if (!open) setIntakeSeed(null); }}>
         <DialogContent
           className="max-w-md max-h-[85vh] overflow-y-auto rounded-lg"
           onOpenAutoFocus={e => e.preventDefault()}
         >
           <DialogHeader>
-            <DialogTitle className="text-mono text-sm">Add an offer</DialogTitle>
+            <DialogTitle className="text-mono text-sm">{intakeSeed?.manual ? 'Add a shift' : 'Add to your calendar'}</DialogTitle>
           </DialogHeader>
-          <NewGigPage onComplete={() => setQuickAddShiftOpen(false)} />
+          {intakeSeed && (
+            <NewGigPage
+              key={intakeSeed.n}
+              initialText={intakeSeed.text}
+              initialPhoto={intakeSeed.photo}
+              startManual={intakeSeed.manual}
+              onComplete={() => setIntakeSeed(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
