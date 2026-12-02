@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Upload, Loader2, Check, Plus, X, ChevronRight, ChevronDown, AlertTriangle, Trash2, Camera, PenLine, Phone, ChevronsUp, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { asImage } from '@/lib/pdfImage';
-import { format } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, isValid, parseISO, startOfWeek } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { isDuplicateJob, findLikelyDuplicate } from '@/lib/jobDedup';
 import { findOfferMatch, mergeOffer, type OfferMerge } from '@/lib/offerMerge';
@@ -275,6 +275,10 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
   const [manualOpen, setManualOpen] = useState(!!prefs.aiFreeMode || !!startManual);
   const [manual, setManual] = useState<ManualEntry>(() => (forDate ? { ...EMPTY_MANUAL, date: forDate } : EMPTY_MANUAL));
   const [extraDates, setExtraDates] = useState<string[]>([]);
+  // Days added to a parsed job on the review screen (see toggleAddedDay).
+  const [addDaysOpen, setAddDaysOpen] = useState(false);
+  const [addDaysWeeks, setAddDaysWeeks] = useState(3);
+  const [addedDates, setAddedDates] = useState<string[]>([]);
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => (forDate ? new Date(forDate + 'T12:00:00') : new Date()));
   const [hoursResults, setHoursResults] = useState<HoursMatchResult[]>([]);
   const [hoursAccepted, setHoursAccepted] = useState<Set<number>>(new Set());
@@ -760,13 +764,13 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
       (skipped ? ` · skipped ${skipped} duplicate${skipped !== 1 ? 's' : ''}` : '') +
       (failed ? ` · ${failed} failed` : '')
     );
-    setText(''); setJobs([]); setSelected(new Set()); setStep('input'); setVortexPhase('idle');
+    setText(''); setJobs([]); setSelected(new Set()); setAddedDates([]); setStep('input'); setVortexPhase('idle');
     setManual(EMPTY_MANUAL); setManualOpen(false);
     if (imported + merged > 0) onComplete?.();
   };
 
   const handleClear = () => {
-    setText(''); setJobs([]); setSelected(new Set()); setStep('input');
+    setText(''); setJobs([]); setSelected(new Set()); setAddedDates([]); setStep('input');
     setVortexPhase('idle'); setManualOpen(!!prefs.aiFreeMode); setManual(EMPTY_MANUAL); setExtraDates([]);
     setHoursResults([]); setHoursAccepted(new Set()); setMealAnswers({}); setWhoDeclined({});
     setEvents([]); setSelectedEvents(new Set());
@@ -897,7 +901,34 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
   const batchUpdateJobs = (field: keyof ParsedJob, value: string | number | undefined) =>
     setJobs(prev => prev.map((j, i) => selected.has(i) ? { ...j, [field]: value } : j));
 
+  // More days of the same job, tapped on a calendar before saving: the offer
+  // said Sunday but there's a Saturday load-in too. Each tapped day is a copy
+  // of the nearest parsed day, call times left blank (a load-in's call is
+  // rarely the show's), checked to be saved with the rest.
+  const toggleAddedDay = (iso: string) => {
+    const at = jobs.findIndex(j => j.date === iso);
+    if (at >= 0) {
+      // Only a day added here comes off again; the parsed ones have their own checkbox.
+      if (!addedDates.includes(iso)) return;
+      setJobs(prev => prev.filter((_, i) => i !== at));
+      setSelected(prev => new Set([...prev].filter(i => i !== at).map(i => (i > at ? i - 1 : i))));
+      setAddedDates(prev => prev.filter(d => d !== iso));
+      return;
+    }
+    const dated = jobs.filter(j => /^\d{4}-\d{2}-\d{2}$/.test(j.date ?? ''));
+    const nearest = (dated.length ? dated : jobs).reduce((best, j) =>
+      Math.abs(differenceInCalendarDays(parseISO(j.date), parseISO(iso))) < Math.abs(differenceInCalendarDays(parseISO(best.date), parseISO(iso))) ? j : best);
+    if (!nearest) return;
+    const { hoursWorked: _h, startTime: _s, endTime: _e, ...rest } = nearest;
+    const copy: ParsedJob = { ...rest, date: iso, status: 'upcoming' };
+    setSelected(prev => new Set([...prev, jobs.length]));
+    setJobs(prev => [...prev, copy]);
+    setAddedDates(prev => [...prev, iso]);
+  };
+
   const removeSelectedJobs = () => {
+    const gone = new Set(jobs.filter((_, i) => selected.has(i)).map(j => j.date));
+    setAddedDates(prev => prev.filter(d => !gone.has(d)));
     setJobs(prev => prev.filter((_, i) => !selected.has(i)));
     setSelected(new Set());
   };
@@ -1263,6 +1294,56 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
                 onChange={(field, value) => updateParsedJob(i, field, value)}
               />
             ))}
+          </div>
+
+          {/* More days of this job, right here before saving: the week before the
+              first day and a few after, tapped on and off. */}
+          <div className="rounded-md border border-border overflow-hidden" data-testid="review-add-days">
+            <button type="button" onClick={() => setAddDaysOpen(o => !o)} aria-expanded={addDaysOpen}
+              className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-secondary/30 transition-colors">
+              <Plus size={14} className="text-muted-foreground shrink-0" />
+              <span className="text-xs font-medium flex-1">Add more days to this job</span>
+              <ChevronDown size={14} className={cn('text-muted-foreground transition-transform', addDaysOpen && 'rotate-180')} />
+            </button>
+            {addDaysOpen && (() => {
+              const dated = jobs.map(j => parseISO(j.date ?? '')).filter(isValid).sort((a, b) => a.getTime() - b.getTime());
+              const from = startOfWeek(addDays(dated[0] ?? new Date(), -7));
+              const days = Array.from({ length: (addDaysWeeks + 1) * 7 }, (_, i) => addDays(from, i));
+              const listed = new Set(jobs.map(j => j.date));
+              return (
+                <div className="border-t border-border p-3 space-y-2">
+                  <p className="text-[10px] text-muted-foreground">Same job, employer, venue and rate. Tap a day to add it; call times are left for you to fill in.</p>
+                  <div className="grid grid-cols-7 gap-1" data-testid="review-add-days-grid">
+                    {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+                      <span key={i} className="text-center text-[9px] text-mono text-muted-foreground">{d}</span>
+                    ))}
+                    {days.map((d, i) => {
+                      const iso = format(d, 'yyyy-MM-dd');
+                      const added = addedDates.includes(iso);
+                      const parsed = listed.has(iso) && !added;
+                      return (
+                        <button key={iso} type="button" disabled={parsed} aria-pressed={added}
+                          aria-label={`${format(d, 'EEE, MMM d')}${parsed ? ', from the offer' : added ? ', added' : ''}`}
+                          onClick={() => toggleAddedDay(iso)}
+                          className={cn('flex h-10 flex-col items-center justify-center rounded-md border text-mono text-xs leading-none transition-colors',
+                            added ? 'border-primary bg-primary font-bold text-primary-foreground'
+                              : parsed ? 'border-primary/70 text-primary'
+                              : 'border-border bg-secondary/20 text-foreground hover:border-primary/40')}>
+                          {(i === 0 || d.getDate() === 1) && <span className="text-[8px] uppercase">{format(d, 'MMM')}</span>}
+                          <span>{d.getDate()}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span>Outlined: from the offer · filled: added</span>
+                    <button type="button" onClick={() => setAddDaysWeeks(w => w + 2)} className="flex items-center gap-1 text-[11px] text-primary hover:underline">
+                      <Plus size={11} /> 2 more weeks
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {selected.size >= 2 && (

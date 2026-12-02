@@ -40,6 +40,7 @@ import { ProjectHoursSummary } from '@/components/ProjectHoursSummary';
 import { projectHours } from '@/lib/projectHours';
 import { PROOF_LABELS, proofFromMatch, proofKindOf, type ProofKind } from '@/lib/paymentProof';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import VortexCanvas from '@/components/VortexCanvas';
 import CalendarKey from '@/components/CalendarKey';
 import ConferenceList from '@/components/ConferenceList';
 import { CONFERENCE_COLOUR, conferenceAlerts, conferenceDays, howFar, monthName, spanText, type ConferenceAlert } from '@/lib/conferences';
@@ -2857,10 +2858,12 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
               {/* The days as calendar blocks, tapped on and off: a run from load
                   in to load out is a row of taps, not a date box per day. */}
               {(() => {
+                // Starts the week before: a load-in the day before a Sunday
+                // show is a day in the past of this one, and has to be there.
                 const anchor = parseISO(job.date);
-                const from = startOfWeek(isNaN(anchor.getTime()) ? new Date() : anchor);
+                const from = startOfWeek(addDays(isNaN(anchor.getTime()) ? new Date() : anchor, -7));
                 const booked = new Set(projectDays(job, data.jobs, data.employers).map(j => j.date));
-                const days = Array.from({ length: dupWeeks * 7 }, (_, i) => addDays(from, i));
+                const days = Array.from({ length: (dupWeeks + 1) * 7 }, (_, i) => addDays(from, i));
                 return (
                   <div className="grid grid-cols-7 gap-1" data-testid="extend-days">
                     {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
@@ -3866,7 +3869,15 @@ export default function CalendarPage() {
                   <ChevronDown size={14} aria-hidden className={cn('transition-transform', monthPickOpen && 'rotate-180')} />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="center" className="w-72 p-3" data-testid="month-jump-box">
+              {/* The box is a little window onto the app's space: the page's
+                  dark colour, its stars and haze behind the months. */}
+              <PopoverContent align="center" data-testid="month-jump-box"
+                className="relative w-72 overflow-hidden border-[hsl(var(--sc-head)/0.6)] bg-[hsl(var(--sc-page))] p-3 shadow-[0_0_18px_hsl(var(--sc-head)/0.4)]">
+                <div className="pointer-events-none absolute inset-0" aria-hidden>
+                  <VortexCanvas phase="idle" className="h-full w-full" starCount={60} />
+                </div>
+                <div className="pointer-events-none absolute inset-0 haze-fog" aria-hidden />
+                <div className="relative z-10">
                 <div className="mb-2 flex items-center justify-between">
                   <button type="button" aria-label="Year before" onClick={() => setPickYear(y => y - 1)} className="rounded-full p-1.5 hover:bg-secondary"><ChevronLeft size={16} /></button>
                   <span className="font-mono text-sm font-bold">{pickYear}</span>
@@ -3886,6 +3897,7 @@ export default function CalendarPage() {
                       </button>
                     );
                   })}
+                </div>
                 </div>
               </PopoverContent>
             </Popover>
