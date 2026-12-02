@@ -3172,7 +3172,7 @@ export default function CalendarPage() {
   const firstDayAt = useMemo(() => {
     const first = new Map<string, string>();
     for (const j of data.jobs) {
-      if (j.status === 'cancelled' || effectiveHoursWorked(j) <= 0) continue;
+      if (j.status === 'cancelled' || !/^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '') || effectiveHoursWorked(j) <= 0) continue;
       const e = resolveEmployer(j.client, data.employers);
       if (e && (!first.has(e.id) || j.date < first.get(e.id)!)) first.set(e.id, j.date);
     }
@@ -3211,7 +3211,8 @@ export default function CalendarPage() {
     const todayKey = localToday();
     const groups = new Map<string, Job[]>();
     for (const j of data.jobs) {
-      if (j.status === 'cancelled' || j.date > todayKey || effectiveHoursWorked(j) <= 0) continue;
+      // A shift without a real date can't be late: it has no day to count from.
+      if (j.status === 'cancelled' || !/^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '') || j.date > todayKey || effectiveHoursWorked(j) <= 0) continue;
       const k = projectGroupKey(j);
       groups.set(k, [...(groups.get(k) ?? []), j]);
     }

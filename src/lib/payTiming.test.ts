@@ -29,6 +29,15 @@ describe('when pay is due', () => {
     // Work after that is on the weekly schedule.
     expect(payDueDate('2026-10-26', odeum, '2026-10-01')).toBe('2026-11-07');
   });
+
+  it('does not throw on a stored date that is not a real day', () => {
+    const odeum = employer({ paySchedule: 'weekly', firstCheckWeeks: 3 });
+    expect(payDueDate('Nov 5', odeum)).toBe('Nov 5');
+    expect(payDueDate('', undefined)).toBe('');
+    // A bad first day only drops the first-check hold.
+    expect(payDueDate('2026-10-26', odeum, 'Nov 5')).toBe('2026-11-07');
+    expect(payDueDate('2026-10-26', odeum, '')).toBe('2026-11-07');
+  });
 });
 
 describe('how worried to be', () => {

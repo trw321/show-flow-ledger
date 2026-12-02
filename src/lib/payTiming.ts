@@ -1,4 +1,4 @@
-import { addDays, format, parseISO } from 'date-fns';
+import { addDays, format, isValid, parseISO } from 'date-fns';
 import type { Employer } from './store';
 
 // Escalating "where's my money" tiers for work that is done and priced but
@@ -29,7 +29,9 @@ export function payLagDays(employer: Employer | undefined): number {
 /** The day a slow first check should land, for an employer that has one. */
 export function firstCheckDate(employer: Employer | undefined, firstDayHere?: string): string | undefined {
   if (!employer?.firstCheckWeeks || employer.firstCheckWeeks <= 0 || !firstDayHere) return undefined;
-  return format(addDays(parseISO(firstDayHere), Math.round(employer.firstCheckWeeks * 7)), 'yyyy-MM-dd');
+  const first = parseISO(firstDayHere);
+  if (!isValid(first)) return undefined;
+  return format(addDays(first, Math.round(employer.firstCheckWeeks * 7)), 'yyyy-MM-dd');
 }
 
 /**
@@ -38,7 +40,11 @@ export function firstCheckDate(employer: Employer | undefined, firstDayHere?: st
  * nothing worked in those first weeks is due before it.
  */
 export function payDueDate(lastDay: string, employer: Employer | undefined, firstDayHere?: string): string {
-  const due = format(addDays(parseISO(lastDay), payLagDays(employer)), 'yyyy-MM-dd');
+  // A stored date that isn't a real day ("Nov 5", blank) has no due date to
+  // work out; it comes back as it was rather than taking the calendar down.
+  const last = parseISO(lastDay);
+  if (!isValid(last)) return lastDay;
+  const due = format(addDays(last, payLagDays(employer)), 'yyyy-MM-dd');
   const firstCheck = firstCheckDate(employer, firstDayHere);
   return firstCheck && lastDay < firstCheck && firstCheck > due ? firstCheck : due;
 }

@@ -82,7 +82,7 @@ export class PageBoundary extends Component<Props & { page: string }, State> {
   render() {
     if (!this.state.hasError) return this.props.children;
     return (
-      <div className="flex flex-col items-center gap-3 p-8 text-center" data-testid="page-crash">
+      <div className="flex flex-col items-center gap-3 p-8 pt-24 text-center md:pt-8" data-testid="page-crash">
         <p className="text-lg font-semibold">This page hit a problem</p>
         <p className="text-sm">Your data is still here. Nothing has been deleted.</p>
         <p className="text-sm text-muted-foreground font-mono">{this.state.error?.message}</p>

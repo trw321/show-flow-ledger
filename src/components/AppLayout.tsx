@@ -141,7 +141,7 @@ export default function AppLayout() {
   useEffect(() => { logStep('page', pathname); }, [pathname]);
 
   return (
-    <div className="min-h-screen flex overflow-x-hidden">
+    <div className="relative min-h-screen flex overflow-x-hidden bg-[hsl(var(--sc-page))] md:bg-transparent">
       {/* Desktop sidebar */}
       <aside className="hidden md:flex flex-col w-56 shrink-0 border-r border-border bg-card">
         <div className="px-4 py-5 border-b border-border">
@@ -151,13 +151,16 @@ export default function AppLayout() {
         <div className="mt-auto p-3"><ReportProblem withLabel /></div>
       </aside>
 
-      {/* Mobile header — pt- includes the safe-area inset so it clears the notch/status bar */}
-      <div className="fixed top-0 left-0 right-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:hidden">
+      {/* Mobile header: part of the page, not a bar floating over it. It
+          scrolls away with the page, has the page's own colour and no edge
+          line, and is tall enough for the whole lamp, flame included. pt-
+          includes the safe-area inset so it clears the notch/status bar. */}
+      <div className="absolute top-0 left-0 right-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-1 pt-[calc(0.5rem+env(safe-area-inset-top))] md:hidden" data-testid="mobile-header">
         <span className="text-xl font-display">Show Flow</span>
         {/* The filament, the app's mark, centred on the header line. On a
             phone it lives here, not in each page's header, so pages start
             with their own controls. */}
-        <div className="-my-2 flex justify-center" data-testid="header-lamp"><PreampLamp size={36} /></div>
+        <div className="flex justify-center pt-1" data-testid="header-lamp"><PreampLamp size={36} /></div>
         <div className="flex items-center justify-end gap-1">
           <ReportProblem />
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -179,7 +182,7 @@ export default function AppLayout() {
       {/* Main content — top/bottom margins on mobile mirror the fixed header/tab bar's actual height, safe-area inset included, so content never sits under either.
           No max-width/mx-auto here on purpose — the shell fills the viewport edge-to-edge; any readable-width cap belongs to individual pages, not this wrapper. */}
       <main className="flex-1 flex flex-col min-w-0">
-        <div className="flex-1 px-4 py-6 md:px-8 md:py-8 mt-[calc(3.5rem+env(safe-area-inset-top))] md:mt-0 mb-[calc(3.5rem+max(0.25rem,calc(env(safe-area-inset-bottom)_-_14px)))] md:mb-0">
+        <div className="flex-1 px-4 md:px-8 mb-[calc(3.5rem+max(0.25rem,calc(env(safe-area-inset-bottom)_-_14px)))] md:mb-0">
           <PageBoundary page={pathname}><Outlet /></PageBoundary>
         </div>
       </main>
