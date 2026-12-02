@@ -61,6 +61,7 @@ function foundPayment(txn: ParsedIncome): FoundPayment {
     amount: Math.abs(txn.amount),
     date: txn.date,
     payer: txn.client || undefined,
+    description: txn.description || undefined,
     hoursOn: hoursOn.length > 0 ? hoursOn : undefined,
     period: periodOf(txn),
   };

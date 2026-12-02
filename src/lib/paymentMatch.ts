@@ -1,3 +1,4 @@
+import { isSavingsPlanPayout } from './local8Benefits';
 import { differenceInCalendarDays, format, isValid, parseISO } from 'date-fns';
 import type { Employer, Job } from './store';
 import { effectiveHoursWorked, jobPayBreakdown } from './payCalc';
@@ -9,6 +10,8 @@ export interface FoundPayment {
   amount: number;
   date: string;
   payer?: string;
+  /** What the payment says it is, when it says: a fund payout is never shift pay. */
+  description?: string;
   /** Days the stub lists hours for, when it itemises them. */
   hoursOn?: string[];
   /** The pay period a stub prints ("10/26/2026 to 11/01/2026"): the days it paid for. */
@@ -315,6 +318,8 @@ function candidates(payment: FoundPayment, ctx: MatchContext, days: number, skip
  * poorly, up to a year back. What the second look adds says so (farBack).
  */
 function nearThenFar(payment: FoundPayment, ctx: MatchContext, skip: Set<string>): Found[] {
+  // Local 8's Supplemental Savings Plan pays its own check: not for any shift.
+  if (isSavingsPlanPayout(payment.payer, payment.description)) return [];
   const near = candidates(payment, ctx, NEAR_LOOK_BACK_DAYS, skip);
   if (near.some(f => f.match.level !== 'low')) return near.sort(byPercent);
   const keys = projectKeysFor(ctx.allJobs, ctx.employers);

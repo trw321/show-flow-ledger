@@ -103,3 +103,18 @@ Phase E (much later):
 - Migrate historical `jobs` data into `gigs` one at a time with
    inferred contracts (manual, not bulk) — old records are incomplete or
    ambiguous, so review avoids silently assigning the wrong labor rules
+
+## Known local terms (as members have told us)
+
+### IATSE Local 8, Philadelphia (Dec 2026)
+
+- Members' benefits portal: https://iatseweb.asp-benefits.com
+- The fund that was the **Vacation Fund** is now the **Supplemental Savings
+  Plan**. It pays out as a check of its own, separate from the work checks,
+  so it is not fringe "in the check": a Local 8 version should have
+  `fringe_in_check: false` for it.
+- Not yet known: the percentage that goes into the plan, and when it pays
+  out. Until then the app doesn't estimate it.
+- In the app today: `src/lib/local8Benefits.ts`. A payment that names the
+  plan (or the Vacation Fund) is never matched to a shift and is listed on
+  its own on the Calendar; the portal is on the Benefits tab.

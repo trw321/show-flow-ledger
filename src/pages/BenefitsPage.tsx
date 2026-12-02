@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, HeartPulse } from 'lucide-react';
+import { ChevronRight, ExternalLink, HeartPulse } from 'lucide-react';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
 import HealthWelfareCard from '@/components/HealthWelfareCard';
 import YearOfServiceCard from '@/components/YearOfServiceCard';
@@ -8,6 +8,7 @@ import { useData } from '@/lib/DataContext';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { LOCAL16_HW, local16Earnings, previousPeriod, quarterStanding, workPeriodFor } from '@/lib/healthWelfare';
 import { LOCAL8_2026 } from '@/lib/yearOfService';
+import { LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import { localToday } from '@/lib/today';
 import { cn } from '@/lib/utils';
 
@@ -96,6 +97,21 @@ export default function BenefitsPage() {
 
         <HealthWelfareCard collapsible />
         <YearOfServiceCard rule={LOCAL8_2026} collapsible />
+
+        {/* Local 8's benefits: where to look them up, and the savings plan's
+            check, which comes apart from the work checks. */}
+        <div className="neon-well space-y-1.5 px-3 py-2.5 text-xs" data-testid="local8-benefits">
+          <p className="neon-label text-[hsl(var(--sc-label))]">Local 8 benefits</p>
+          <p>
+            <span className="font-bold">{LOCAL8_BENEFITS.savingsPlan.name}</span>{' '}
+            <span className="text-muted-foreground">(was the {LOCAL8_BENEFITS.savingsPlan.formerly})</span>: paid as its own
+            check, separate from your work checks. It isn't counted as pay for any shift.
+          </p>
+          <a href={LOCAL8_BENEFITS.portal} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-2">
+            {LOCAL8_BENEFITS.portalLabel} <ExternalLink size={11} aria-hidden />
+          </a>
+          <p className="select-all text-[10px] text-mono text-muted-foreground">{LOCAL8_BENEFITS.portal.replace('https://', '')}</p>
+        </div>
       </div>
     </SpacePageWrapper>
   );

@@ -73,6 +73,7 @@ import IncomeStatementUpload from '@/components/IncomeStatementUpload';
 import EventIntake from '@/components/EventIntake';
 import CatchAllBox from '@/components/CatchAllBox';
 import { calendarStubsByDate } from '@/lib/stubMarks';
+import { isSavingsPlanPayout, LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
@@ -3348,17 +3349,21 @@ export default function CalendarPage() {
 
   // Payments that came in with no shift to their name, each with the project
   // it most likely paid.
-  const unlinkedPayments = useMemo(() => {
+  const { unlinkedPayments, savingsPayouts } = useMemo(() => {
     const ids = new Set(data.jobs.map(j => j.id));
     // An invoice's payment for something that was not a shift is meant to have none.
     const fromInvoices = new Set((data.invoices ?? []).flatMap(v => v.paidIncomeIds ?? []));
-    return data.income
+    const noShift = data.income
       .filter(i => i.status === 'paid' && (!i.jobId || !ids.has(i.jobId)) && !fromInvoices.has(i.id))
       .sort((a, b) => b.date.localeCompare(a.date));
+    // Local 8's Supplemental Savings Plan pays its own check, apart from the
+    // work checks: nothing to link, so it's listed on its own, not as missing a shift.
+    const savings = noShift.filter(i => isSavingsPlanPayout(i.client, i.description));
+    return { unlinkedPayments: noShift.filter(i => !savings.includes(i)), savingsPayouts: savings };
   }, [data.jobs, data.income, data.invoices]);
   const linkSuggestions = useMemo(() => {
     const ctx = { allJobs: data.jobs, employers: data.employers, payer: prefs.payer, paidJobIds };
-    return new Map(unlinkedPayments.map(i => [i.id, rankedProjectsFor({ amount: i.amount, date: i.date, payer: i.client }, ctx)]));
+    return new Map(unlinkedPayments.map(i => [i.id, rankedProjectsFor({ amount: i.amount, date: i.date, payer: i.client, description: i.description }, ctx)]));
   }, [unlinkedPayments, data.jobs, data.employers, prefs.payer, paidJobIds]);
 
   const linkPayment = async (payment: Income, job: Job, match?: ProjectMatch) => {
@@ -4938,6 +4943,20 @@ export default function CalendarPage() {
           prefill={{ name: employerForCard.client }}
           onClose={() => setEmployerForCard(null)}
         />
+      )}
+
+      {savingsPayouts.length > 0 && (
+        <div className="mt-4" data-testid="savings-payouts">
+          <p className="neon-label text-[hsl(var(--sc-label))]">{LOCAL8_BENEFITS.savingsPlan.name} · Local 8</p>
+          {savingsPayouts.map(i => (
+            <div key={i.id} className="flex items-center gap-2 border-t border-border/50 py-1.5 text-xs">
+              <PayIconButton income={i} className="text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">Its own check, not pay for a shift</span>
+              <span className="shrink-0 text-mono font-bold text-dot-paid">${i.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span className="shrink-0 text-[10px] text-mono text-muted-foreground">{showDay(i.date)}</span>
+            </div>
+          ))}
+        </div>
       )}
 
       {unlinkedPayments.length > 0 && (

@@ -330,7 +330,7 @@ export default function TaxAndLocalsSettings() {
         )}
 
         <Link to="/benefits" className="mt-3 flex items-center justify-between rounded-md border border-primary/40 bg-primary/5 px-3 py-2.5 text-xs font-medium hover:bg-primary/10">
-          <span>Local 16 health &amp; welfare and Local 8 Year of Service are on the Benefits tab</span>
+          <span>Local 16 health &amp; welfare, Local 8 Year of Service and the Local 8 portal are on the Benefits tab</span>
           <span aria-hidden>→</span>
         </Link>
       </section>
