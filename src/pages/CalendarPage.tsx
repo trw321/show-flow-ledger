@@ -72,6 +72,7 @@ import { exportWeeklyToExcel } from '@/lib/exportWeekly';
 import IncomeStatementUpload from '@/components/IncomeStatementUpload';
 import EventIntake from '@/components/EventIntake';
 import CatchAllBox from '@/components/CatchAllBox';
+import { calendarStubsByDate } from '@/lib/stubMarks';
 import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
@@ -3092,29 +3093,10 @@ export default function CalendarPage() {
 
   /**
    * Pay stubs on the unemployment claim for work that isn't on the calendar,
-   * by day: the days a stub lists, else its pay period. One whose employer
-   * has a shift in its dates is already on the calendar as that shift, and a
-   * bulk stub over a month long would cover the month, so neither is drawn.
-   * They're marks only: nothing here adds to the calendar's pay.
+   * by day, each stub once (a stub saved twice, or two overlapping, don't
+   * repeat). See calendarStubsByDate. Marks only: nothing here adds to pay.
    */
-  const stubsByDate = useMemo(() => {
-    const out = new Map<string, ClaimStub[]>();
-    const sameEmployer = (a: string | undefined, b: string) =>
-      !!a && (a.trim().toLowerCase() === b.trim().toLowerCase() || nameSimilarity(a, b) >= AUTO_MATCH_THRESHOLD);
-    for (const stub of prefs.claimStubs) {
-      const days = stub.days?.length ? stub.days.map(d => d.date)
-        : (() => {
-          const all: string[] = [];
-          for (let d = stub.start; d <= stub.end && all.length <= 31; d = format(addDays(parseISO(d), 1), 'yyyy-MM-dd')) all.push(d);
-          return all;
-        })();
-      if (days.length === 0 || days.length > 31) continue;
-      const onCalendar = data.jobs.some(j => j.status !== 'cancelled' && j.date >= stub.start && j.date <= stub.end && sameEmployer(j.client, stub.employer));
-      if (onCalendar) continue;
-      for (const d of days) out.set(d, [...(out.get(d) ?? []), stub]);
-    }
-    return out;
-  }, [prefs.claimStubs, data.jobs]);
+  const stubsByDate = useMemo(() => calendarStubsByDate(prefs.claimStubs, data.jobs), [prefs.claimStubs, data.jobs]);
   const [stubShown, setStubShown] = useState<string | null>(null);
 
   /** The projects worked on a day, for the labels across the week, and any past pay stub's days after them. */
@@ -3855,10 +3837,17 @@ export default function CalendarPage() {
                         height: SPAN_ROW,
                       }}>
                       {isStub ? (
-                        // A past pay stub: dashed, in its employer's colour, its name when it fits.
+                        // A past pay stub: a soft cloud of its employer's colour, no
+                        // hard edge, so it reads as history behind the month, its
+                        // name in the colour on top.
                         <span data-testid="stub-span-bar"
-                          className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis border border-dashed px-1.5 text-center font-mono text-[8.5px] font-extrabold uppercase leading-[12px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
-                          style={{ borderColor: colour, color: colour }}>
+                          className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-bold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
+                          style={{
+                            // Light writing, so a dark employer colour still reads.
+                            background: colour.replace(/\)$/, ' / 0.35)'),
+                            boxShadow: `0 0 12px 4px ${colour.replace(/\)$/, ' / 0.45)')}`,
+                            color: 'hsl(var(--foreground) / 0.85)',
+                          }}>
                           {title}
                         </span>
                       ) : (
