@@ -4,7 +4,7 @@ import { format, getDaysInMonth, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 
 /** How tall one value is in a wheel's window, in px: the window shows exactly one. */
-const ITEM = 44;
+const ITEM = 22;
 /** How long after a touch, a mouse wheel or a key a scroll still counts as yours, in ms. */
 const YOURS_FOR = 1500;
 
@@ -103,8 +103,8 @@ export function Wheel<T extends string | number>({ items, value, onChange, label
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center">
       <button type="button" onClick={() => step(-1)} aria-label={`${label}: up`}
-        className="flex h-6 w-full items-center justify-center text-[hsl(var(--sc-label))] active:opacity-60">
-        <ChevronUp size={16} aria-hidden />
+        className="flex h-3.5 w-full items-center justify-center text-[hsl(var(--sc-label))] active:opacity-60">
+        <ChevronUp size={12} aria-hidden />
       </button>
       <div
         ref={ref}
@@ -137,15 +137,15 @@ export function Wheel<T extends string | number>({ items, value, onChange, label
         style={{ height: ITEM }}
       >
         {shown.map((item, k) => (
-          <div key={`${k}-${String(item.value)}`} className="neon-title flex snap-center items-center justify-center text-lg font-bold text-mono"
+          <div key={`${k}-${String(item.value)}`} className="neon-title flex snap-center items-center justify-center text-[11px] font-bold text-mono"
             style={{ height: ITEM }} aria-hidden={k !== (loop ? n + index : index)}>
             {item.label}
           </div>
         ))}
       </div>
       <button type="button" onClick={() => step(1)} aria-label={`${label}: down`}
-        className="flex h-6 w-full items-center justify-center text-[hsl(var(--sc-label))] active:opacity-60">
-        <ChevronDown size={16} aria-hidden />
+        className="flex h-3.5 w-full items-center justify-center text-[hsl(var(--sc-label))] active:opacity-60">
+        <ChevronDown size={12} aria-hidden />
       </button>
     </div>
   );
@@ -206,7 +206,8 @@ export default function DateWheels({ label, value, onChange, firstYear, lastYear
   return (
     <div data-testid={testId}>
       <p className="neon-heading mb-1 text-[hsl(var(--sc-head))]">{label}</p>
-      <div className="flex gap-2">
+      {/* Small on purpose: three narrow wheels side by side, not a row the width of the screen. */}
+      <div className="grid w-48 grid-cols-3 gap-1.5">
         <Wheel label={`${label} month`} items={MONTHS} value={month} onChange={m => set(year, m, day)} testId={testId && `${testId}-month`}
           onPick={() => toggle('month')} picking={picking === 'month'} />
         <Wheel label={`${label} day`} items={daysUp} value={day} onChange={dd => set(year, month, dd)} testId={testId && `${testId}-day`}

@@ -324,7 +324,7 @@ export default function UnemploymentPage() {
               <p className="neon-heading text-[hsl(var(--sc-head))]">Weeks end on</p>
               <p className="mt-1 text-[11px] text-mono text-muted-foreground">{weekRun(range.weekEnd)}</p>
             </div>
-            <div className="w-24 shrink-0">
+            <div className="w-16 shrink-0">
               <Wheel loop label="Weeks end on" items={WEEK_ENDS} value={range.weekEnd} testId="claim-week-end-wheel"
                 onChange={v => changeRange(r => ({ ...r, weekEnd: v as WeekEnd }))} />
             </div>
