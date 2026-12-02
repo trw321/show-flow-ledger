@@ -720,3 +720,37 @@ describe("a pay stub on a calendar shift, onto the claim", () => {
   });
 
 });
+
+describe('a shift with no rate counts the check paid for it', () => {
+  // As it really was: Bristol Riverside, Jun 28, 1:30-7:30, no rate, with a
+  // $241.64 check linked. The claim had it at $0.
+  const bristol = job('br', '2026-06-28', 'Bristol Riverside Theatre', { hourlyRate: undefined, hoursWorked: undefined, startTime: '01:30 PM', endTime: '07:30 PM' });
+  const check = { id: 'c', jobId: 'br', client: 'BRISTOL RIVERSIDE THEATER COMPANY, INC.', description: 'Regular Pay', amount: 241.64, date: '2026-07-02', status: 'paid' as const, createdAt: 'x' };
+  const run = (jobs: Job[], income: typeof check[]) => claimSummary(jobs, [], EMPTY_PROFILE, '2026-06-01', '2026-07-31', 6, [], {}, false, income);
+
+  it('puts the check in the week worked, marked as from the check', () => {
+    const line = run([bristol], [check]).weeks.find(w => w.weekEnding === '2026-07-04')!.lines[0];
+    expect(line).toMatchObject({ employer: 'Bristol Riverside Theatre', hours: 6, gross: 241.64, fromCheck: true });
+  });
+
+  it('shares one check over the unrated days it paid, by hours', () => {
+    const sat = job('sat', '2026-06-27', 'Bristol Riverside Theatre', { hourlyRate: undefined, hoursWorked: 12 });
+    const s = run([sat, bristol], [check]);
+    expect(s.weeks.find(w => w.weekEnding === '2026-06-27')!.gross).toBeCloseTo(161.09, 2);
+    expect(s.weeks.find(w => w.weekEnding === '2026-07-04')!.gross).toBeCloseTo(80.55, 2);
+  });
+
+  it('leaves the estimate alone where there is a rate, and ignores unpaid, unlinked or savings-plan checks', () => {
+    const rated = { ...bristol, hourlyRate: 50 };
+    expect(run([rated], [check]).weeks.find(w => w.weekEnding === '2026-07-04')!.lines[0]).toMatchObject({ gross: 300 });
+    expect(run([rated], [check]).weeks.find(w => w.weekEnding === '2026-07-04')!.lines[0].fromCheck).toBeUndefined();
+    for (const bad of [{ ...check, status: 'pending' as const }, { ...check, jobId: undefined }, { ...check, description: 'Supplemental Savings Plan' }, { ...check, amount: NaN }, { ...check, jobId: 'gone' }]) {
+      expect(run([bristol], [bad as typeof check]).weeks.find(w => w.weekEnding === '2026-07-04')!.gross).toBe(0);
+    }
+  });
+
+  it('copes with messy stored shifts beside it', () => {
+    const messy = [bristol, job('bad', 'Nov 5', 'Bristol Riverside Theatre', { hourlyRate: undefined }), job('blank', '', 'Bristol Riverside Theatre', { hourlyRate: undefined })];
+    expect(run(messy, [check]).weeks.find(w => w.weekEnding === '2026-07-04')!.lines[0].gross).toBeGreaterThan(0);
+  });
+});

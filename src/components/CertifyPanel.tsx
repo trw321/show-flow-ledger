@@ -26,8 +26,8 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
   const status = schedule ? certifyStatus(schedule, today) : null;
   const period = schedule ? certifyPeriod(schedule, weekEnd) : null;
   const weeks = useMemo(
-    () => (period ? claimSummary(data.jobs, data.employers, prefs.payer, period.from, period.through, weekEnd).weeks : []),
-    [period?.from, period?.through, data.jobs, data.employers, prefs.payer, weekEnd], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (period ? claimSummary(data.jobs, data.employers, prefs.payer, period.from, period.through, weekEnd, [], {}, false, data.income).weeks : []),
+    [period?.from, period?.through, data.jobs, data.employers, data.income, prefs.payer, weekEnd], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const thisYear = Number(today.slice(0, 4));
 

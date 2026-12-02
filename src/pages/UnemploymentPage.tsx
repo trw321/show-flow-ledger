@@ -160,8 +160,8 @@ export default function UnemploymentPage() {
     toast.success('Back on the claim', { action: { label: 'Undo', onClick: () => setClaimLeftOut(before) } });
   };
   const summary = useMemo(
-    () => claimSummary(claimJobs, data.employers, prefs.payer, range.from, range.through, range.weekEnd, prefs.claimStubs, prefs.claimEmployers, !!prefs.claimUseStubPay),
-    [claimJobs, data.employers, prefs.payer, range, prefs.claimStubs, prefs.claimEmployers, prefs.claimUseStubPay],
+    () => claimSummary(claimJobs, data.employers, prefs.payer, range.from, range.through, range.weekEnd, prefs.claimStubs, prefs.claimEmployers, !!prefs.claimUseStubPay, data.income),
+    [claimJobs, data.employers, prefs.payer, range, prefs.claimStubs, prefs.claimEmployers, prefs.claimUseStubPay, data.income],
   );
 
   const weeks = useMemo(() => sortWeeks(summary.weeks, sort), [summary.weeks, sort]);
@@ -241,7 +241,7 @@ export default function UnemploymentPage() {
       const base = { 'Week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
       return w.lines.length === 0
         ? [{ ...base, Employer: 'No work', Hours: 0, Gross: 0 }]
-        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.employer, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
+        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (from the check: no rate)` : l.employer, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
     }).concat(summary.unsplit.map(u => ({
       'Week ending': 'Not split by week', From: u.start, Through: u.end, 'Days worked': 0, Employer: `${u.employer} (pay stub, not averaged)`, Hours: u.hours, Gross: u.gross, __employer: u.employer,
     })));
@@ -504,6 +504,13 @@ export default function UnemploymentPage() {
                                   className="shrink-0 border border-[hsl(46_100%_58%)] px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-[hsl(46_100%_58%)] underline-offset-2 active:opacity-70">
                                   Stub ›
                                 </button>
+                              )}
+                              {/* No rate on these shifts: the check paid for them is what counts. */}
+                              {l.fromCheck && !l.fromStub && !l.perStub && (
+                                <span data-testid="check-tag" title="No rate on these shifts: this is the check paid for them"
+                                  className="shrink-0 border border-dot-paid px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-dot-paid">
+                                  Check
+                                </span>
                               )}
                             </span>
                             <span className="shrink-0 text-muted-foreground">{l.hours} h · {claimMoney(l.gross)}</span>

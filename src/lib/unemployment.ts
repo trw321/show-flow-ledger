@@ -1,5 +1,7 @@
 import { addDays, addMonths, differenceInCalendarDays, differenceInMonths, format, isValid, parseISO } from 'date-fns';
-import type { Employer, Job } from './store';
+import type { Employer, Income, Job } from './store';
+import { shiftsPaidBy } from './payPeriods';
+import { isSavingsPlanPayout } from './local8Benefits';
 import type { PayerProfile } from './payerProfile';
 import { jobPayBreakdown, netHoursWorked } from './payCalc';
 import { AUTO_MATCH_THRESHOLD, nameSimilarity, resolveEmployer } from './employerMatch';
@@ -29,6 +31,8 @@ export interface ClaimLine {
   fromStub?: boolean;
   /** Its shifts are on the calendar, and a pay stub's figures for them stand in for the estimate. */
   perStub?: boolean;
+  /** Some of its shifts have no rate, so the check paid for them is their pay (see checkPayForUnrated). */
+  fromCheck?: boolean;
   /**
    * A pay stub covers these shifts and says this gross for them (its share
    * of the week), shown beside the estimate. Not counted: the estimate is,
@@ -616,6 +620,33 @@ export function shiftsStubFits(stub: Pick<ClaimStub, 'hours'>, shifts: Pick<Cove
  * over the shifts rather than keeping each shift's own figure. Either way
  * nothing is counted twice.
  */
+/**
+ * Pay for shifts with no rate, from the checks paid for them. The app can't
+ * estimate a shift it has no rate for, so the claim had it at $0 even with
+ * the check linked to it. A paid check whose shifts all lack a rate is shared
+ * out over them by hours worked (evenly if none have hours). A check that
+ * also paid a shift with a rate is left alone: that shift's estimate stands,
+ * and there's no telling which part of the check was whose. A Local 8
+ * savings-plan payout is never pay for a shift.
+ */
+export function checkPayForUnrated(jobs: Job[], income: Income[], employers: Employer[], payer: PayerProfile): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const check of income) {
+    if (check.status !== 'paid' || !check.jobId || !(check.amount > 0) || !Number.isFinite(check.amount)) continue;
+    if (isSavingsPlanPayout(check.client, check.description)) continue;
+    const shifts = shiftsPaidBy(check, jobs, income, employers, payer).filter(j => j.status !== 'cancelled');
+    if (shifts.length === 0) continue;
+    if (shifts.some(j => jobPayBreakdown(j, jobs, employers, payer).gross > 0)) continue;
+    const hours = shifts.map(j => netHoursWorked(j));
+    const total = hours.reduce((a, b) => a + b, 0);
+    shifts.forEach((j, i) => {
+      const share = total > 0 ? check.amount * (hours[i] / total) : check.amount / shifts.length;
+      out.set(j.id, cents((out.get(j.id) ?? 0) + share));
+    });
+  }
+  return out;
+}
+
 export function claimSummary(
   jobs: Job[],
   employers: Employer[],
@@ -626,6 +657,8 @@ export function claimSummary(
   stubs: ClaimStub[] = [],
   info: Record<string, ClaimEmployerInfo> = {},
   useStubPay = false,
+  /** Payments: a shift with no rate counts the check paid for it (checkPayForUnrated). */
+  income: Income[] = [],
 ): ClaimSummary {
   if (!isClaimDay(from) || !isClaimDay(through) || through < from) return EMPTY;
 
@@ -656,11 +689,14 @@ export function claimSummary(
     }
     return name;
   };
+  const checkPay = income.length > 0 ? checkPayForUnrated(jobs, income, employers, payer) : new Map<string, number>();
   for (const job of jobs) {
     if (job.status === 'cancelled' || !isClaimDay(job.date) || job.date < from || job.date > through) continue;
     const week = weeks.get(weekEndingFor(job.date, weekEnd));
     if (!week) continue;
-    const gross = jobPayBreakdown(job, jobs, employers, payer).gross;
+    const estimate = jobPayBreakdown(job, jobs, employers, payer).gross;
+    const fromCheck = estimate > 0 ? undefined : checkPay.get(job.id);
+    const gross = fromCheck ?? estimate;
     const hours = job.pto ? 0 : netHoursWorked(job);
     // Nothing worked or paid: a plan, not work.
     if (gross <= 0 && hours <= 0) continue;
@@ -671,6 +707,7 @@ export function claimSummary(
     // One line an employer a week, however its name was typed ("Odeum", "odeum").
     let line = week.lines.find(l => !l.fromStub && l.employer.toLowerCase() === name.toLowerCase());
     if (!line) week.lines.push(line = { employer: name, hours: 0, gross: 0 });
+    if (fromCheck) line.fromCheck = true;
     line.hours += hours;
     line.gross += gross;
     week.hours += hours;
