@@ -33,7 +33,7 @@ export default function NetworkPage() {
   const [saving, setSaving] = useState(false);
   const markets = useMemo(() => byMarket(contacts), [contacts]);
   const unpinned = contacts.filter(c => !Number.isFinite(c.lat) || !Number.isFinite(c.lng)).length;
-  const companies = useMemo(() => [...new Set(contacts.map(c => c.company?.trim()).filter(Boolean) as string[])].sort(), [contacts]);
+  const companies = useMemo(() => [...new Set(contacts.map(c => c.company?.trim()).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [contacts]);
 
   const save = async () => {
     if (!editing) return;

@@ -39,6 +39,7 @@ import StubPhotoDialog from '@/components/StubPhotoDialog';
 import { ProjectHoursSummary } from '@/components/ProjectHoursSummary';
 import { projectHours } from '@/lib/projectHours';
 import { PROOF_LABELS, proofFromMatch, proofKindOf, type ProofKind } from '@/lib/paymentProof';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import CalendarKey from '@/components/CalendarKey';
 import ConferenceList from '@/components/ConferenceList';
 import { CONFERENCE_COLOUR, conferenceAlerts, conferenceDays, howFar, monthName, spanText, type ConferenceAlert } from '@/lib/conferences';
@@ -1826,7 +1827,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           <div className="neon-well space-y-2 p-2.5 text-left" data-testid="who-editor">
             <p className="neon-label text-[hsl(var(--sc-label))]">{whoEdit === 'client' ? 'Who you worked for' : 'Who paid you'}</p>
             <PickList value={whoDraft} onChange={setWhoDraft} onPick={name => saveWho(whoEdit, name)} autoFocus testId="who-input"
-              options={whoEdit === 'client' ? knownEmployers(data.jobs, data.employers).map(k => k.name) : knownPayrolls(data.jobs, data.employers)}
+              options={whoEdit === 'client' ? knownEmployers(data.jobs, data.employers).map(k => k.name).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })) : knownPayrolls(data.jobs, data.employers)}
               placeholder={whoEdit === 'client' ? 'Type or pick an employer' : 'Type or pick a payroll company'} />
             <div className="flex gap-2">
               <button type="button" onClick={() => setWhoEdit(null)} className="pixel-button pick-off flex-1 py-1.5 text-xs font-bold text-mono">Cancel</button>
@@ -2998,6 +2999,9 @@ export default function CalendarPage() {
   const payView = prefs.calendarPay ?? 'net';
   const shownPay = (job: Job) => jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView];
   const [currentDate, setCurrentDate] = useState(new Date());
+  // The month-jump box under the month's title, and the year it's showing.
+  const [monthPickOpen, setMonthPickOpen] = useState(false);
+  const [pickYear, setPickYear] = useState(() => new Date().getFullYear());
   // Shifts whose date has passed with no hours on them. This used to be the
   // Dashboard's hero card; it is about shifts, so it belongs here.
   const { jobsNeedingHours, oldestDays } = useNeedsHours(data.jobs);
@@ -3852,9 +3856,42 @@ export default function CalendarPage() {
           <ChevronLeft size={22} />
         </button>
         <div className="flex-1 flex items-center justify-center gap-2">
-          <h2 className="neon-title font-body text-base font-semibold tracking-wide">
-            {viewMode === 'month' ? format(currentDate, 'MMMM yyyy') : currentYear}
-          </h2>
+          {viewMode === 'month' ? (
+            // Tap the month to jump straight to any month: a year with arrows, its twelve months below.
+            <Popover open={monthPickOpen} onOpenChange={open => { setMonthPickOpen(open); if (open) setPickYear(currentDate.getFullYear()); }}>
+              <PopoverTrigger asChild>
+                <button type="button" aria-label="Jump to a month" data-testid="month-jump"
+                  className="neon-title flex items-center gap-1 font-body text-base font-semibold tracking-wide">
+                  {format(currentDate, 'MMMM yyyy')}
+                  <ChevronDown size={14} aria-hidden className={cn('transition-transform', monthPickOpen && 'rotate-180')} />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="center" className="w-72 p-3" data-testid="month-jump-box">
+                <div className="mb-2 flex items-center justify-between">
+                  <button type="button" aria-label="Year before" onClick={() => setPickYear(y => y - 1)} className="rounded-full p-1.5 hover:bg-secondary"><ChevronLeft size={16} /></button>
+                  <span className="font-mono text-sm font-bold">{pickYear}</span>
+                  <button type="button" aria-label="Year after" onClick={() => setPickYear(y => y + 1)} className="rounded-full p-1.5 hover:bg-secondary"><ChevronRight size={16} /></button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {Array.from({ length: 12 }, (_, m) => {
+                    const here = pickYear === currentDate.getFullYear() && m === currentDate.getMonth();
+                    const now = pickYear === today.getFullYear() && m === today.getMonth();
+                    return (
+                      <button key={m} type="button" data-testid="month-jump-option"
+                        onClick={() => { setCurrentDate(new Date(pickYear, m, 1)); setMonthPickOpen(false); }}
+                        className={cn('rounded-full py-1.5 text-xs font-semibold transition-colors',
+                          here ? 'bg-[hsl(var(--sc-head))] text-[hsl(var(--sc-on-head))]' : 'hover:bg-secondary',
+                          now && !here && 'ring-1 ring-[hsl(var(--sc-head)/0.6)]')}>
+                        {format(new Date(2000, m, 1), 'MMMM')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <h2 className="neon-title font-body text-base font-semibold tracking-wide">{currentYear}</h2>
+          )}
           <Button variant="outline" size="sm" className="h-6 text-[10px] px-2 rounded-full"
             onClick={() => { setCurrentDate(new Date()); setCurrentYear(new Date().getFullYear()); }}>
             Today

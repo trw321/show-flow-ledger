@@ -245,7 +245,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
               className="h-9 text-mono text-[13px]" data-testid="unclear-who" />
             <button type="button" onClick={() => void assign(who)} className="pixel-button pick-off shrink-0 px-2.5 text-[11px] font-bold text-mono">Set</button>
           </div>
-          <datalist id="claim-known-employers">{knownEmployers.filter(n => !isUnclearEmployer(n)).map(n => <option key={n} value={n} />)}</datalist>
+          <datalist id="claim-known-employers">{knownEmployers.filter(n => !isUnclearEmployer(n)).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })).map(n => <option key={n} value={n} />)}</datalist>
         </div>
       )}
 

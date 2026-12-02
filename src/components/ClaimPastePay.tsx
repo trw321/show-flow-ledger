@@ -177,7 +177,7 @@ export default function ClaimPastePay({ weekEnd, employerNames, colourOf, from, 
             <span className={LABEL}>Employer</span>
             <Input value={employer} list="claim-paste-employers" placeholder="Who you worked for, not the payroll site"
               onChange={e => setEmployer(e.target.value)} className="text-mono" data-testid="paste-employer" />
-            <datalist id="claim-paste-employers">{employerNames.map(n => <option key={n} value={n} />)}</datalist>
+            <datalist id="claim-paste-employers">{[...employerNames].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })).map(n => <option key={n} value={n} />)}</datalist>
           </label>
           <label className="block space-y-1">
             <span className={LABEL}>Hourly rate · optional</span>

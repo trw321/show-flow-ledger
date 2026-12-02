@@ -42,7 +42,7 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onByHand }: {
               if (file) { e.preventDefault(); onPhoto(file); }
             }}
             rows={text.includes('\n') ? 4 : 2}
-            placeholder="Paste anything: an offer, your hours, a plan… or add a photo"
+            placeholder="Paste anything: an offer, your hours, a plan… or upload a screenshot"
             aria-label="Paste an offer, hours or a plan"
             className="block w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed md:text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
             data-testid="catch-all-text"

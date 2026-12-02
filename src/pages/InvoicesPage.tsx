@@ -66,7 +66,7 @@ function InvoiceForm({ initial, onSave, onCancel }: {
     setLine(i, { ...patch, amount: l.quantity !== undefined && l.rate !== undefined ? Math.round(l.quantity * l.rate * 100) / 100 : l.amount });
   };
 
-  const clients = useMemo(() => [...new Set([...data.employers.map(e => e.name), ...data.jobs.map(j => j.client)].filter(Boolean))].sort(), [data.employers, data.jobs]);
+  const clients = useMemo(() => [...new Set([...data.employers.map(e => e.name), ...data.jobs.map(j => j.client)].filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [data.employers, data.jobs]);
   const billed = useMemo(() => alreadyInvoiced(data.invoices ?? [], initial.id), [data.invoices, initial.id]);
   const onThis = new Set(d.lines.flatMap(l => [l.jobId, l.crewShiftId]).filter(Boolean) as string[]);
   const today = localToday();
