@@ -578,10 +578,20 @@ function StubMark({ job, paidByHand, openProof = false, label }: { job: Job; pai
   const shiftPayment = data.income.find(i => i.jobId === job.id && i.status === 'paid' && !!i.proofRef)
     ?? data.income.find(i => i.jobId === job.id && i.status === 'paid');
   const payment = photoPayment ?? shiftPayment;
+  // A stub or check uploaded as a payment keeps its photo on the payment, not
+  // the shift: the shift had no mark, and the photo was only found through
+  // the shift's payment list. It gets the same mark, opening that payment.
+  const paymentPhoto = !job.payStub && shiftPayment?.proofRef ? shiftPayment : undefined;
   const mark = job.payStub
     ? job.payStubKind === 'check'
       ? { Icon: Banknote, label: 'Cheque photographed' }
       : { Icon: Receipt, label: 'Pay stub photographed' }
+    : paymentPhoto
+      ? paymentPhoto.matchProof?.kind === 'check'
+        ? { Icon: Banknote, label: 'Cheque photographed' }
+        : paymentPhoto.matchProof?.kind === 'deposit'
+          ? { Icon: Receipt, label: 'Deposit photographed' }
+          : { Icon: Receipt, label: 'Pay stub photographed' }
     : paidByHand
       ? { Icon: PenLine, label: 'Marked paid by hand — nothing checked against a document' }
       : null;
@@ -593,7 +603,7 @@ function StubMark({ job, paidByHand, openProof = false, label }: { job: Job; pai
   // A photo always opens: in the proof of the payment it proves, else on its
   // own, its shift's payment a tap away. Marked paid by hand (no photo) opens
   // the payment, where the mark isn't inside another button.
-  const clickable = !!job.payStub || (openProof && !!payment);
+  const clickable = !!job.payStub || !!paymentPhoto || (openProof && !!payment);
   if (!clickable) return <mark.Icon size={12} aria-label={mark.label} className="shrink-0 text-muted-foreground" />;
   return (
     <>
@@ -4281,10 +4291,13 @@ export default function CalendarPage() {
                   const paid = calls.every(c => paidJobIds.has(c.id));
                   const overdue = calls.some(c => isOverdueUpcoming(c));
                   const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                  const stubButton = (c: Job) => (c.payStub ? (
+                  // A photo on the shift, or on the payment for it (uploaded as a payment).
+                  const payPhoto = (c: Job) => (c.payStub ? undefined : data.income.find(i => i.jobId === c.id && i.status === 'paid' && !!i.proofRef));
+                  const stubButton = (c: Job) => (c.payStub || payPhoto(c) ? (
                     // A photo is there: its icon shows it. Replacing it is on the shift itself.
                     <span className="ml-auto flex items-center text-[10px] text-mono uppercase tracking-wider opacity-80 hover:opacity-100" data-testid="card-stub">
-                      <StubMark job={c} paidByHand={paidByHandJobIds.has(c.id)} label={c.payStubKind === 'check' ? 'check' : 'stub'} />
+                      <StubMark job={c} paidByHand={paidByHandJobIds.has(c.id)}
+                        label={(c.payStub ? c.payStubKind : payPhoto(c)?.matchProof?.kind) === 'check' ? 'check' : payPhoto(c)?.matchProof?.kind === 'deposit' ? 'deposit' : 'stub'} />
                     </span>
                   ) : (
                     <button

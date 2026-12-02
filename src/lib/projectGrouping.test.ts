@@ -160,8 +160,10 @@ describe('projectKeys: one answer for every screen', () => {
     expect(of('a')).toBe(of('b'));
   });
 
-  it('leaves a shift with no name and no number on its own', () => {
-    const of = key([job({ id: 'a', name: '' }), job({ id: 'b', name: '' })]);
+  it('leaves a shift with no name and no number on its own unless the days touch', () => {
+    // Back-to-back (or the same day) for the same employer is one run; see
+    // "shifts with no name and no number" below.
+    const of = key([job({ id: 'a', name: '' }), job({ id: 'b', name: '', date: '2026-09-24' })]);
     expect(of('a')).not.toBe(of('b'));
   });
 
@@ -224,5 +226,34 @@ describe('splitShifts: a split day is one shift', () => {
   it('survives a stored date that is not one', () => {
     const bad = job({ id: 'bad', name: 'OAR', date: 'Nov 5' });
     expect(ids(splitShifts([bad, { ...bad, id: 'bad2' }]))).toEqual([['bad', 'bad2']]);
+  });
+});
+
+describe('projectKeys: shifts with no name and no number', () => {
+  // As stored: Bristol Riverside, a Saturday and Sunday offered as one job,
+  // no show name and no job number. They were two one-day projects.
+  const blank = (id: string, date: string, client = 'Bristol Riverside Theatre') =>
+    ({ id, name: '', client, date, status: 'completed', hourlyRate: 0, createdAt: 'x' } as unknown as Job);
+
+  it('joins back-to-back days for the same employer', () => {
+    const keys = projectKeys([blank('sat', '2026-06-27'), blank('sun', '2026-06-28')]);
+    expect(keys.get('sat')).toBe(keys.get('sun'));
+    expect(isCallback(blank('sun', '2026-06-28'), [blank('sat', '2026-06-27'), blank('sun', '2026-06-28')])).toBe(true);
+  });
+
+  it('keeps a day with a gap, another employer, or no real date apart', () => {
+    const keys = projectKeys([
+      blank('sat', '2026-06-27'), blank('next', '2026-06-30'), blank('other', '2026-06-28', 'Someone Else'),
+      blank('nov', 'Nov 5'), blank('empty', ''), blank('noone', '2026-06-28', ''),
+    ]);
+    expect(keys.get('next')).not.toBe(keys.get('sat'));
+    expect(keys.get('other')).not.toBe(keys.get('sat'));
+    for (const id of ['nov', 'empty', 'noone']) expect(keys.get(id)).toBe('shift:' + id);
+  });
+
+  it('never joins a named or numbered shift', () => {
+    const named = { ...blank('named', '2026-06-28'), name: 'A Show' } as Job;
+    const keys = projectKeys([blank('sat', '2026-06-27'), named]);
+    expect(keys.get('named')).not.toBe(keys.get('sat'));
   });
 });

@@ -66,6 +66,7 @@ export function projectSiblingsToRelabel(job: Job, previousClient: string, all: 
 }
 
 const norm = (s?: string) => (s ?? '').trim().toLowerCase();
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A shift logged without its job number joins a numbered run of the same show this close to it. */
 const NEAR_RUN_DAYS = 14;
@@ -88,7 +89,9 @@ const NEW_RUN_GAP_DAYS = 7;
  *    employer's spelling ("BLACKPOINT PRODUCTION INC." is Blackpoint), for as
  *    long as the days keep coming. A week's gap starts a new project: the same
  *    show in March and in November is two jobs, paid twice.
- *  - A shift with no name and no number is a project of its own.
+ *  - A shift with no name and no number joins others like it for the same
+ *    employer on back-to-back days (Bristol's Saturday and Sunday); else
+ *    it's a project of its own, as is one with no employer or no real date.
  */
 export function projectKeys(jobs: Job[], employers: Employer[] = []): Map<string, string> {
   const keys = new Map<string, string>();
@@ -107,9 +110,14 @@ export function projectKeys(jobs: Job[], employers: Employer[] = []): Map<string
   }
 
   const loose = new Map<string, Job[]>();
+  const nameless = new Map<string, Job[]>();
   for (const j of jobs) {
     if (keys.has(j.id)) continue;
-    if (!norm(j.name)) { keys.set(j.id, 'shift:' + j.id); continue; }
+    if (!norm(j.name)) {
+      if (DAY.test(j.date ?? '') && norm(j.client)) nameless.set(employerOf(j.client), [...(nameless.get(employerOf(j.client)) ?? []), j]);
+      else keys.set(j.id, 'shift:' + j.id);
+      continue;
+    }
     const k = nameKey(j);
     let nearest: { job: Job; gap: number } | undefined;
     for (const n of numberedByName.get(k) ?? []) {
@@ -126,6 +134,19 @@ export function projectKeys(jobs: Job[], employers: Employer[] = []): Map<string
     byDate.forEach((j, i) => {
       if (i > 0 && differenceInCalendarDays(parseISO(j.date), parseISO(byDate[i - 1].date)) > NEW_RUN_GAP_DAYS) runStart = j.date;
       keys.set(j.id, `show:${k}:${runStart}`);
+    });
+  }
+
+  // No name and no number: only back-to-back days (or the same day) for the
+  // same employer are one run, a Saturday and Sunday offered as one job. A
+  // day's gap starts another: with no name to go on, a week's gap would join
+  // a venue's every booking into one.
+  for (const [emp, shifts] of nameless) {
+    const byDate = [...shifts].sort((a, b) => a.date.localeCompare(b.date));
+    let runStart = byDate[0].date;
+    byDate.forEach((j, i) => {
+      if (i > 0 && differenceInCalendarDays(parseISO(j.date), parseISO(byDate[i - 1].date)) > 1) runStart = j.date;
+      keys.set(j.id, `blank:${emp}:${runStart}`);
     });
   }
   return keys;
