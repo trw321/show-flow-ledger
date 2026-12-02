@@ -31,7 +31,7 @@ export interface ClaimLine {
   fromStub?: boolean;
   /** Its shifts are on the calendar, and a pay stub's figures for them stand in for the estimate. */
   perStub?: boolean;
-  /** Some of its shifts have no rate, so the check paid for them is their pay (see checkPayForUnrated). */
+  /** Some of its shifts have no rate, so the known gross of their payment is their pay (see checkPayForUnrated). */
   fromCheck?: boolean;
   /**
    * A pay stub covers these shifts and says this gross for them (its share
@@ -171,6 +171,12 @@ export interface ClaimStub {
   week?: string;
   /** Anything you wrote on it: what it was for, a check number. Never counted. */
   note?: string;
+  /** Its take-home (net pay), when read: kept apart from the gross and never counted. */
+  net?: number;
+  /** Put on the claim from the pay stub on this calendar shift (its id). */
+  fromShift?: string;
+  /** Read off the stub photo on this payment (its id). */
+  fromPayment?: string;
   /**
    * Its picture, as it was read (anything private painted out first): a
    * reference into the account's private stub storage, shown as its proof.
@@ -284,6 +290,7 @@ export const isClaimDay = (value: unknown): value is string =>
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 const cents = (n: number) => Math.round(n * 100) / 100;
+export const claimMoney = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** The most hours one day's work comes to: a stub with no more than this, and no days listed, was one day. */
 const ONE_DAY_HOURS = 16;
 
@@ -429,6 +436,9 @@ export function cleanStubs(raw: unknown): ClaimStub[] {
       ...(stubWeeks(r.weeks, start, end) ? { weeks: stubWeeks(r.weeks, start, end) } : {}),
       ...(isClaimDay(r.week) ? { week: r.week } : {}),
       ...(typeof r.note === 'string' && r.note.trim() ? { note: r.note.trim() } : {}),
+      ...(Number(r.net) > 0 && Number.isFinite(Number(r.net)) ? { net: cents(Number(r.net)) } : {}),
+      ...(typeof r.fromShift === 'string' ? { fromShift: r.fromShift } : {}),
+      ...(typeof r.fromPayment === 'string' ? { fromPayment: r.fromPayment } : {}),
       // A stored reference only (see stubStorage): never an image kept inline.
       ...(typeof r.photo === 'string' && r.photo.startsWith('storage:') ? { photo: r.photo } : {}),
     });
@@ -507,6 +517,10 @@ export interface ShiftStubOffClaim {
  * when each is a day those shifts were worked: a stub that prints a whole
  * week under its last day would put the pay in the wrong claim week.
  */
+/** Which shift's stub a claim stub is, for leaving it off once you've taken it off. */
+export const claimShiftStubKey = (jobId: string, stub: Pick<ClaimStub, 'start' | 'end' | 'gross'>) =>
+  `${jobId}|${stub.start}|${stub.end}|${Math.round((Number(stub.gross) || 0) * 100)}`;
+
 export function shiftStubsOffClaim(jobs: Job[], employers: Employer[], claimStubs: ClaimStub[], from: string, through: string): ShiftStubOffClaim[] {
   const key = (start: string, end: string, gross: number) => `${start}|${end}|${Math.round(gross * 100)}`;
   const seen = new Set(claimStubs.map(s => key(s.start, s.end, Number(s.gross) || 0)));
@@ -538,6 +552,8 @@ export function shiftStubsOffClaim(jobs: Job[], employers: Employer[], claimStub
         start, end,
         hours: roundHours(hours),
         gross: cents(gross),
+        ...(Number(p.netPay) > 0 ? { net: cents(Number(p.netPay)) } : {}),
+        fromShift: job.id,
         shiftIds: covers.map(j => j.id),
         ...(daysFit ? { days: [...byDay].sort((a, b) => a[0].localeCompare(b[0])).map(([date, h]) => ({ date, hours: roundHours(h) })) } : {}),
         // No photo of its own: the claim's proof shows the stub photo on a shift it pays.
@@ -621,30 +637,75 @@ export function shiftsStubFits(stub: Pick<ClaimStub, 'hours'>, shifts: Pick<Cove
  * nothing is counted twice.
  */
 /**
- * Pay for shifts with no rate, from the checks paid for them. The app can't
- * estimate a shift it has no rate for, so the claim had it at $0 even with
- * the check linked to it. A paid check whose shifts all lack a rate is shared
- * out over them by hours worked (evenly if none have hours). A check that
- * also paid a shift with a rate is left alone: that shift's estimate stands,
- * and there's no telling which part of the check was whose. A Local 8
- * savings-plan payout is never pay for a shift.
+ * A payment's gross, only when it's known: typed in as the gross, or read as
+ * the gross off its stub. A payment's amount is the take-home that landed,
+ * never the gross, so it's never used for one: the claim asks for gross pay,
+ * and net standing in for it under-reports every week it touches.
+ */
+export function knownGross(payment: Income): number | undefined {
+  const typed = payment.matchProof?.typed;
+  if (typed?.as === 'gross' && Number(typed.gross) > 0 && Number.isFinite(Number(typed.gross))) return cents(Number(typed.gross));
+  const read = Number(payment.matchProof?.read?.gross);
+  return read > 0 && Number.isFinite(read) ? cents(read) : undefined;
+}
+
+/**
+ * Gross for shifts with no rate, from the payments for them whose gross is
+ * known (knownGross). The app can't estimate a shift it has no rate for, so
+ * without this the claim had it at $0. Shared over the shifts the payment
+ * paid by hours worked (evenly if none have hours). A payment that also paid
+ * a shift with a rate is left alone: that shift's estimate stands, and
+ * there's no telling whose part was whose. A Local 8 savings-plan payout is
+ * never pay for a shift.
  */
 export function checkPayForUnrated(jobs: Job[], income: Income[], employers: Employer[], payer: PayerProfile): Map<string, number> {
   const out = new Map<string, number>();
   for (const check of income) {
-    if (check.status !== 'paid' || !check.jobId || !(check.amount > 0) || !Number.isFinite(check.amount)) continue;
+    if (check.status !== 'paid' || !check.jobId) continue;
     if (isSavingsPlanPayout(check.client, check.description)) continue;
+    const gross = knownGross(check);
+    if (gross === undefined) continue;
     const shifts = shiftsPaidBy(check, jobs, income, employers, payer).filter(j => j.status !== 'cancelled');
     if (shifts.length === 0) continue;
     if (shifts.some(j => jobPayBreakdown(j, jobs, employers, payer).gross > 0)) continue;
     const hours = shifts.map(j => netHoursWorked(j));
-    const total = hours.reduce((a, b) => a + b, 0);
+    const total = hours.reduce((x, y) => x + y, 0);
     shifts.forEach((j, i) => {
-      const share = total > 0 ? check.amount * (hours[i] / total) : check.amount / shifts.length;
+      const share = total > 0 ? gross * (hours[i] / total) : gross / shifts.length;
       out.set(j.id, cents((out.get(j.id) ?? 0) + share));
     });
   }
   return out;
+}
+
+/**
+ * Gross and net as read off a stub, put right: the bigger one is the gross
+ * (nothing is taken out to make the take-home bigger), so a pair read the
+ * wrong way round is turned back.
+ */
+export function settleGrossNet(gross: number, net?: number): { gross: number; net?: number } {
+  const g = Number.isFinite(gross) && gross > 0 ? cents(gross) : 0;
+  const n = net !== undefined && Number.isFinite(net) && net > 0 ? cents(net) : undefined;
+  if (g > 0 && n !== undefined && n > g) return { gross: n, net: g };
+  return n !== undefined ? { gross: g, net: n } : { gross: g };
+}
+
+/**
+ * Why a stub's gross may really be its take-home, or nothing when it looks
+ * right: the same as its net, or less than its hours at its straight rate
+ * (overtime only adds to that). Said on the stub, so the right figure can be
+ * put in; the claim needs the gross.
+ */
+export function grossDoubt(stub: { gross: number; net?: number; hours: number; rate?: number }): string | undefined {
+  if (!(stub.gross > 0)) return undefined;
+  if (stub.net && Math.abs(stub.gross - stub.net) < 0.005) {
+    return `Its gross is the same as its take-home (${claimMoney(stub.net)}): the gross may have been read as the net. Check the stub.`;
+  }
+  const floor = stub.rate && stub.hours > 0 ? stub.rate * stub.hours : 0;
+  if (floor > 0 && stub.gross + 1 < floor) {
+    return `${roundHours(stub.hours)} h at ${claimMoney(stub.rate!)} is ${claimMoney(floor)}, more than this gross of ${claimMoney(stub.gross)}: that may be the take-home. Check the stub's gross.`;
+  }
+  return undefined;
 }
 
 export function claimSummary(
@@ -1134,7 +1195,6 @@ export function stubsAddedText(added: ClaimStub[], uses: StubUse[]): string {
   return `${out}. ${them} outside the claim's dates, so not under an employer here.`;
 }
 
-export const claimMoney = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** A day as a claim form shows it: "Sat, Oct 31, 2026". */
 export const claimDay = (day: string, withWeekday = true) => format(parseISO(day), withWeekday ? 'EEE, MMM d, yyyy' : 'MMM d, yyyy');
 

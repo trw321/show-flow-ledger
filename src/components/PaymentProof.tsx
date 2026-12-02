@@ -286,7 +286,8 @@ export default function PaymentProof({ income, onClose }: { income: Income; onCl
         body: JSON.stringify({ imageBase64: small.split(',')[1], mimeType: 'image/jpeg', type: 'income' }),
       }).catch(() => null);
       const txn = resp?.ok ? (await resp.json()).transactions?.[0] : undefined;
-      const read = txn ? { amount: Math.abs(Number(txn.amount)), payer: txn.client, date: txn.date } : undefined;
+      // A stub's gross rides beside its net, never in its place (see knownGross).
+      const read = txn ? { amount: Math.abs(Number(txn.amount)), payer: txn.client, date: txn.date, ...(Number(txn.grossPay) > Math.abs(Number(txn.amount)) ? { gross: Math.round(Number(txn.grossPay) * 100) / 100 } : {}) } : undefined;
       const hoursOn = (txn?.breakdown ?? []).map((b: { date: string }) => b.date);
       const match = project.length > 0
         ? matchPaymentToProject({ amount: live.amount, date: live.date, payer: txn?.client ?? live.client, hoursOn: hoursOn.length ? hoursOn : undefined }, project, { allJobs: data.jobs, employers: data.employers, payer: prefs.payer, paidJobIds: paidIds })

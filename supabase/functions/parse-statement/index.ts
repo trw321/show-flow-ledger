@@ -262,6 +262,7 @@ If you can't determine the date, use today's date. Return ONLY valid JSON.`
                     payPeriodStart: { type: ["string", "null"], description: "First day of the pay period the stub covers, YYYY-MM-DD. Null if none is printed." },
                     payPeriodEnd: { type: ["string", "null"], description: "Last day of the pay period the stub covers, YYYY-MM-DD. Null if none is printed." },
                     kind: { type: "string", enum: ["stub", "check", "deposit", "statement", "invoice"], description: "What the image is: a pay stub (earnings and deductions), a check, a bank deposit (net amount landing in the bank), a bank statement, or an invoice." },
+                    grossPay: { type: ["number", "null"], description: "Pay stubs only: the GROSS pay for this paycheck, before any deductions: the Current (this period) column's earnings total, on the row with the hours total. Never the net pay (that is amount), never year-to-date. Null for a check, deposit, statement or invoice, or when no gross is printed." },
                     breakdown: {
                       type: ["array", "null"],
                       description: "Per-date hours breakdown from a payment note, e.g. '8/16 8 ST 1 OT' -> two entries for 2026-08-16. Null if the payment note doesn't itemize dates/hours.",
@@ -277,7 +278,7 @@ If you can't determine the date, use today's date. Return ONLY valid JSON.`
                       },
                     },
                   },
-                  required: ["client", "description", "amount", "date", "invoiceNumber", "payPeriodStart", "payPeriodEnd", "kind", "breakdown"],
+                  required: ["client", "description", "amount", "date", "invoiceNumber", "payPeriodStart", "payPeriodEnd", "kind", "grossPay", "breakdown"],
                   additionalProperties: false,
                 },
               },

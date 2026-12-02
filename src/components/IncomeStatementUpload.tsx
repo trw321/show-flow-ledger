@@ -45,6 +45,8 @@ export interface ParsedIncome {
   payPeriodEnd?: string;
   /** What the reader saw: a pay stub, a check, a bank deposit, a statement or an invoice. */
   kind?: 'stub' | 'check' | 'deposit' | 'statement' | 'invoice' | null;
+  /** A pay stub's gross, read apart from amount (the net that landed). */
+  grossPay?: number | null;
 }
 
 /** The days a stub paid for: the reader's pay period, else one written into its description. */
@@ -416,7 +418,12 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
           invoiceNumber: txn.invoiceNumber || undefined,
           jobId: links[i]?.job?.id || undefined,
           proofRef: proofRef ?? undefined,
-          matchProof: proofFromMatch(kindOfRead(txn, stubOnly.has(i)), links[i]?.match, { amount: Math.abs(txn.amount), payer: txn.client, date: txn.date }),
+          // A stub's gross is kept beside the net amount, never in place of it:
+          // the unemployment claim needs the gross, the ledger the net.
+          matchProof: proofFromMatch(kindOfRead(txn, stubOnly.has(i)), links[i]?.match, {
+            amount: Math.abs(txn.amount), payer: txn.client, date: txn.date,
+            ...(Number(txn.grossPay) > Math.abs(txn.amount) ? { gross: Math.round(Number(txn.grossPay) * 100) / 100 } : {}),
+          }),
         });
         count++;
       } catch (err) {

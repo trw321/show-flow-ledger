@@ -56,6 +56,8 @@ export interface UserPrefs {
   claimChecked: string[];
   /** Shifts kept on the calendar but left off the unemployment claim, by id. */
   claimLeftOut: string[];
+  /** Shift pay stubs taken off the claim after going on it by themselves: left off (see claimShiftStubKey). */
+  claimShiftSkipped?: string[];
   /** The unemployment claim's dates and the day its weeks end, kept so every device opens on them. */
   claimRange?: { from: string; through: string; weekEnd: number };
   /** On the claim, a pay stub's own pay for shifts already on the calendar, instead of their estimates. Off unless chosen. */
@@ -103,6 +105,7 @@ function loadPrefs(uid?: string | null): UserPrefs {
       claimEmployers: cleanClaimEmployers(parsed.claimEmployers),
       claimChecked: cleanChecked(parsed.claimChecked),
       claimLeftOut: cleanLeftOut(parsed.claimLeftOut),
+      claimShiftSkipped: cleanLeftOut(parsed.claimShiftSkipped),
       claimRange: cleanClaimRange(parsed.claimRange),
       claimUseStubPay: parsed.claimUseStubPay === true,
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts.filter((c: unknown) => !!c && typeof (c as NetworkContact).id === 'string' && typeof (c as NetworkContact).name === 'string') : [],
@@ -125,6 +128,11 @@ function savePrefs(prefs: UserPrefs, uid?: string | null) {
 
 interface UserPrefsContextValue {
   prefs: UserPrefs;
+  /**
+   * The saved settings have been read. Until then prefs are the defaults, and
+   * anything saved on its own (not from a tap) would write over the real ones.
+   */
+  prefsLoaded: boolean;
   setWorkerType: (type: WorkerType) => void;
   setTabEnabled: (tab: TabKey, enabled: boolean) => void;
   setPayer: (payer: PayerProfile) => void;
@@ -143,6 +151,7 @@ interface UserPrefsContextValue {
   setClaimLeftOut: (ids: string[]) => void;
   setClaimRange: (range: { from: string; through: string; weekEnd: number }) => void;
   setClaimUseStubPay: (on: boolean) => void;
+  setClaimShiftSkipped: (keys: string[]) => void;
 }
 
 const UserPrefsContext = createContext<UserPrefsContextValue | null>(null);
@@ -150,17 +159,20 @@ const UserPrefsContext = createContext<UserPrefsContextValue | null>(null);
 export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [prefs, setPrefsState] = useState<UserPrefs>(DEFAULT_PREFS);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       const uid = session?.user?.id ?? null;
       setUserId(uid);
       setPrefsState(loadPrefs(uid));
+      setPrefsLoaded(true);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
       const uid = session?.user?.id ?? null;
       setUserId(uid);
       setPrefsState(loadPrefs(uid));
+      setPrefsLoaded(true);
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -197,6 +209,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   const setClaimEmployers = (claimEmployers: Record<string, ClaimEmployerInfo>) => update({ ...prefs, claimEmployers });
   const setClaimChecked = (claimChecked: string[]) => update({ ...prefs, claimChecked });
   const setClaimLeftOut = (claimLeftOut: string[]) => update({ ...prefs, claimLeftOut });
+  const setClaimShiftSkipped = (claimShiftSkipped: string[]) => update({ ...prefs, claimShiftSkipped });
   const setClaimRange = (claimRange: { from: string; through: string; weekEnd: number }) => update({ ...prefs, claimRange });
   const setClaimUseStubPay = (claimUseStubPay: boolean) => update({ ...prefs, claimUseStubPay });
   const setReminder = (kind: ReminderKind, on: boolean) => update({ ...prefs, reminders: { ...prefs.reminders, [kind]: on } });
@@ -211,7 +224,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <UserPrefsContext.Provider value={{ prefs, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay }}>
+    <UserPrefsContext.Provider value={{ prefs, prefsLoaded, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimShiftSkipped, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay }}>
       {children}
     </UserPrefsContext.Provider>
   );

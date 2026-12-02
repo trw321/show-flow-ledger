@@ -11,6 +11,7 @@ import DateWheels, { Wheel } from '@/components/DateWheels';
 import CertifyPanel from '@/components/CertifyPanel';
 import ClaimPayStubs from '@/components/ClaimPayStubs';
 import ClaimShiftStubs from '@/components/ClaimShiftStubs';
+import ClaimPaymentStubs from '@/components/ClaimPaymentStubs';
 import ClaimPastePay from '@/components/ClaimPastePay';
 import ClaimStubProof from '@/components/ClaimStubProof';
 import ClaimEmployerCard, { type EmployerWeek } from '@/components/ClaimEmployerCard';
@@ -173,6 +174,8 @@ export default function UnemploymentPage() {
   const toggleChecked = (weekEnding: string) =>
     setClaimChecked(checked.has(weekEnding) ? prefs.claimChecked.filter(d => d !== weekEnding) : [...prefs.claimChecked, weekEnding]);
   const [stubRequest, setStubRequest] = useState<{ start: string; end: string; nonce: number } | null>(null);
+  // A payment's stub photo, read for its gross into the stub list to confirm.
+  const [stubRead, setStubRead] = useState<{ url: string; paymentId: string; photoRef: string; nonce: number } | null>(null);
 
   // Each employer's weeks with work, most recent first: shown when its box is tapped.
   const weeksOf = useMemo(() => {
@@ -241,7 +244,7 @@ export default function UnemploymentPage() {
       const base = { 'Week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
       return w.lines.length === 0
         ? [{ ...base, Employer: 'No work', Hours: 0, Gross: 0 }]
-        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (from the check: no rate)` : l.employer, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
+        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the payment's stub: no rate)` : l.employer, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
     }).concat(summary.unsplit.map(u => ({
       'Week ending': 'Not split by week', From: u.start, Through: u.end, 'Days worked': 0, Employer: `${u.employer} (pay stub, not averaged)`, Hours: u.hours, Gross: u.gross, __employer: u.employer,
     })));
@@ -350,9 +353,10 @@ export default function UnemploymentPage() {
 
         {/* Stubs on calendar shifts the claim doesn't have: a tap adds one. */}
         {!backwards && <ClaimShiftStubs jobs={claimJobs} from={range.from} through={range.through} />}
+        {!backwards && <ClaimPaymentStubs jobs={claimJobs} from={range.from} through={range.through} onRead={setStubRead} />}
 
         {/* Pay stubs, for work that isn't on the calendar. */}
-        <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} />
+        <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} />
 
         {/* The proof behind a week's line: its pay stubs, tapped. */}
         <ClaimStubProof open={!!proof} onClose={() => setProof(null)} week={proof?.week ?? null} line={proof?.line ?? null}
@@ -505,11 +509,11 @@ export default function UnemploymentPage() {
                                   Stub ›
                                 </button>
                               )}
-                              {/* No rate on these shifts: the check paid for them is what counts. */}
+                              {/* No rate on these shifts: the gross on their payment's stub is what counts. */}
                               {l.fromCheck && !l.fromStub && !l.perStub && (
-                                <span data-testid="check-tag" title="No rate on these shifts: this is the check paid for them"
+                                <span data-testid="check-tag" title="No rate on these shifts: this is the gross read off their payment's stub"
                                   className="shrink-0 border border-dot-paid px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-dot-paid">
-                                  Check
+                                  Gross
                                 </span>
                               )}
                             </span>

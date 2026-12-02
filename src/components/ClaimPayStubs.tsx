@@ -16,7 +16,7 @@ import { saveClaimStubPhoto } from '@/lib/claimStubPhoto';
 import { useData } from '@/lib/DataContext';
 import { localToday } from '@/lib/today';
 import {
-  claimDay, claimMoney, isClaimDay, OPEN_STUB_LIST_EVENT, readAmount, sameStub, stubDays, stubShifts, stubsAddedText, stubWeeks, weekEndingFor,
+  claimDay, claimMoney, claimShiftStubKey, grossDoubt, isClaimDay, OPEN_STUB_LIST_EVENT, readAmount, sameStub, settleGrossNet, stubDays, stubShifts, stubsAddedText, stubWeeks, weekEndingFor,
   type ClaimStub, type StubUse, type StubWeek, type WeekEnd,
 } from '@/lib/unemployment';
 import { openShiftAndReturn } from '@/lib/returnSpot';
@@ -56,6 +56,13 @@ interface Found {
   paidOn?: string;
   /** Which of the pictures read it was on: kept with it as its proof. */
   image?: number;
+  /** Its take-home, read apart from the gross and never counted. */
+  net?: number;
+  /** Why its gross may be its take-home (grossDoubt): not ticked until looked at. */
+  doubt?: string;
+  /** Read off this payment's stub photo: its photo is the proof, not uploaded again. */
+  fromPayment?: string;
+  photoRef?: string;
 }
 
 /** What a stub came to on the claim, in a tag and a few words. */
@@ -108,7 +115,7 @@ function StubStatus({ use }: { use?: StubUse }) {
  * which to keep. Only the summaries are kept, never the photo. With AI-free
  * mode on, nothing is sent and stubs are typed in.
  */
-export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, request }: {
+export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, request, readRequest }: {
   /** The stubs with pay periods in the claim's dates, and what became of each. */
   uses: StubUse[];
   employerNames: string[];
@@ -116,8 +123,10 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   colourOf: (name: string) => string;
   /** A week's "+": open the form set to that week. */
   request?: { start: string; end: string; nonce: number } | null;
+  /** A payment's stub photo to read for its gross: listed to confirm like any other. */
+  readRequest?: { url: string; paymentId: string; photoRef: string; nonce: number } | null;
 }) {
-  const { prefs, setClaimStubs } = useUserPrefs();
+  const { prefs, setClaimStubs, setClaimShiftSkipped } = useUserPrefs();
 
   const { data, addJob, updateJob } = useData();
   const { user } = useAuth();
@@ -203,6 +212,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [request?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const readFor = useRef<{ paymentId: string; photoRef: string } | null>(null);
   const startNew = () => {
     // The last full week, to roll from.
     const lastWeek = iso(addDays(parseISO(weekEndingFor(localToday(), weekEnd)), -7));
@@ -219,8 +229,11 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
 
   const remove = (s: ClaimStub) => {
     const before = stubs;
+    const skippedBefore = prefs.claimShiftSkipped ?? [];
     setClaimStubs(stubs.filter(x => x.id !== s.id));
-    toast(`Removed the ${s.employer} stub`, { action: { label: 'Undo', onClick: () => setClaimStubs(before) } });
+    // From a shift's stub: it would go straight back on, so it's kept off.
+    if (s.fromShift) setClaimShiftSkipped([...skippedBefore, claimShiftStubKey(s.fromShift, s)]);
+    toast(`Removed the ${s.employer} stub`, { action: { label: 'Undo', onClick: () => { setClaimStubs(before); if (s.fromShift) setClaimShiftSkipped(skippedBefore); } } });
   };
 
   /** What the reader finds on one picture. */
@@ -271,7 +284,8 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         const [a, b] = start && end && end < start ? [end, start] : [start, end];
         const employer = typeof r.employer === 'string' ? r.employer.trim() : '';
         const hours = Number(r.totalHours) > 0 ? Math.round(Number(r.totalHours) * 1000) / 1000 : 0;
-        const gross = Number(r.grossPay) > 0 ? Math.round(Number(r.grossPay) * 100) / 100 : 0;
+        // Gross and net read apart, and put right if read the wrong way round.
+        const { gross, net } = settleGrossNet(Number(r.grossPay), Number(r.netPay) > 0 ? Number(r.netPay) : undefined);
         const paidOnRead = isClaimDay(r.checkDate) ? r.checkDate : undefined;
         const already = employer && a && b ? sameStub(stubs, { employer, start: a, end: b, paidOn: paidOnRead }) : undefined;
         const complete = !!employer && !!a && !!b && (hours > 0 || gross > 0);
@@ -280,7 +294,9 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         const weeks = a && b ? stubWeeks(r.weekBreakdown, a, b) : undefined;
         const paidOn = isClaimDay(r.checkDate) ? r.checkDate : undefined;
         const image = Number.isInteger(r.__image) ? Number(r.__image) : undefined;
-        return { key: `${i}`, employer, start: a, end: b, hours, gross, already, keep: complete && !already, days, rate, weeks, paidOn, image };
+        const doubt = grossDoubt({ gross, net, hours, rate });
+        return { key: `${i}`, employer, start: a, end: b, hours, gross, already, keep: complete && !already && !doubt, days, rate, weeks, paidOn, image,
+          ...(net ? { net } : {}), ...(doubt ? { doubt } : {}), ...(readFor.current ? { fromPayment: readFor.current.paymentId, photoRef: readFor.current.photoRef } : {}) };
       });
       // The same paycheck read twice off one image is one.
       const seen = new Set<string>();
@@ -303,6 +319,16 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
 
   // Painted over: read every paycheck in it, and list them to confirm.
   const readPhoto = (edited: string) => readImages([edited]);
+
+  // A payment's stub photo: read for its gross, into the list to confirm.
+  useEffect(() => {
+    if (!readRequest) return;
+    readFor.current = { paymentId: readRequest.paymentId, photoRef: readRequest.photoRef };
+    setReadFrom("the payment's stub photo");
+    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    void readImages([readRequest.url]).finally(() => { readFor.current = null; });
+  }, [readRequest?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   /**
    * Stubs in any number of files: PDFs, photos, or a whole folder. A PDF has
@@ -398,7 +424,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       // Each picture a kept stub was read from goes up once, private to the
       // account, and every stub read off it keeps it as its proof.
       const photos = new Map<number, string | null>();
-      const pictures = [...new Set(kept.map(f => f.image).filter((n): n is number => n != null && !!foundImages[n]))];
+      const pictures = [...new Set(kept.filter(f => !f.photoRef).map(f => f.image).filter((n): n is number => n != null && !!foundImages[n]))];
       if (user) {
         for (const n of pictures) photos.set(n, await saveClaimStubPhoto(foundImages[n], user.id, `claim-${n}`));
         if ([...photos.values()].some(ref => !ref)) toast.error("Couldn't keep every photo. The stubs are added: add a photo from a stub's Stub tag.");
@@ -409,12 +435,13 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       const added: ClaimStub[] = [];
       for (const f of kept) {
         if (!f.employer || !f.start || !f.end || sameStub(list, { employer: f.employer, start: f.start, end: f.end, paidOn: f.paidOn })) continue;
-        const photo = f.image != null ? photos.get(f.image) : null;
+        const photo = f.photoRef ?? (f.image != null ? photos.get(f.image) : null);
         list = [...list, {
           id: crypto.randomUUID(), employer: f.employer, start: f.start, end: f.end, hours: f.hours, gross: f.gross, createdAt: now,
           ...(f.days ? { days: f.days } : {}), ...(f.rate ? { rate: f.rate } : {}),
           ...(f.weeks ? { weeks: f.weeks } : {}), ...(f.paidOn ? { paidOn: f.paidOn } : {}),
           ...(photo ? { photo } : {}),
+          ...(f.net ? { net: f.net } : {}), ...(f.fromPayment ? { fromPayment: f.fromPayment } : {}),
         }];
         added.push(list[list.length - 1]);
       }
@@ -531,6 +558,12 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                       {f.weeks && ` · ${f.weeks.length} week${f.weeks.length === 1 ? '' : 's'} on it`}
                       {f.paidOn && ` · paid ${claimDay(f.paidOn, false)}`}
                     </p>
+                    {f.net ? <p className="text-[11px] text-muted-foreground" data-testid="stub-found-net">Take-home {claimMoney(f.net)} · not counted (the claim is gross)</p> : null}
+                    {f.doubt && (
+                      <button type="button" onClick={() => fixFound(f)} className="mt-0.5 block text-left text-[11px] text-dot-overdue underline" data-testid="stub-found-doubt">
+                        <span className={cn(TAG, 'border-dot-overdue text-dot-overdue')}>Gross?</span> {f.doubt} Tap to fix it.
+                      </button>
+                    )}
                     {f.already && <p className="text-[11px] text-muted-foreground"><span className={cn(TAG, 'border-border text-muted-foreground')}>Already have it</span> not added twice</p>}
                     {!complete && !f.already && (
                       <button type="button" onClick={() => fixFound(f)} className="mt-0.5 text-[11px] text-[hsl(var(--sc-label))] underline">
@@ -572,6 +605,12 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                 </span>
               </div>
               {s.note && <p className="text-[11px] text-mono text-muted-foreground" data-testid="stub-note-shown">“{s.note}”</p>}
+              {s.net ? <p className="text-[11px] text-mono text-muted-foreground">Take-home {claimMoney(s.net)} · not counted</p> : null}
+              {grossDoubt(s) && (
+                <button type="button" onClick={() => edit(s)} className="mt-0.5 block text-left text-[11px] text-mono text-dot-overdue underline" data-testid="stub-doubt">
+                  <span className={cn(TAG, 'border-dot-overdue text-dot-overdue')}>Gross?</span> {grossDoubt(s)} Tap to fix it.
+                </button>
+              )}
               <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-mono" data-testid="stub-status">
                 <StubStatus use={uses.find(u => u.stub.id === s.id)} />
               </p>
