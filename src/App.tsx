@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'sonner';
+import { Toaster } from '@/components/ui/sonner';
 import { DataProvider } from '@/lib/DataContext';
 import { AuthProvider } from '@/lib/AuthContext';
 import LoadingScreen from '@/components/LoadingScreen';
@@ -59,7 +59,7 @@ export default function App() {
           </Route>
         </Routes>
       </BrowserRouter>
-      <Toaster richColors position="top-center" />
+      <Toaster position="top-center" />
     </DataProvider>
     </AuthProvider>
   );

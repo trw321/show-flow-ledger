@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { netFromGross, matchPaymentToProject, betterProject, bestProjectFor, projectOf, settleReadYear, payPeriodIn, rankedProjectsFor, type MatchContext } from './paymentMatch';
+import { netFromGross, matchPaymentToProject, betterProject, bestProjectFor, projectOf, settleReadYear, misreadYearPayments, payPeriodIn, rankedProjectsFor, type MatchContext } from './paymentMatch';
 import type { Job } from './store';
 
 const shift = (id: string, date: string, extra: Partial<Job> = {}): Job => ({
@@ -174,5 +174,30 @@ describe('a gross typed by hand', () => {
     const m = matchPaymentToProject({ amount: 0, date: '2026-10-16' }, gala, ctx(gala));
     expect(m.expectedGross).toBe(800);
     expect(m.expectedGross).toBeGreaterThanOrEqual(m.expected);
+  });
+});
+
+describe('payments already saved with a misread year', () => {
+  const rush = [shift('r1', '2026-10-16', { name: 'TEST Rush', client: 'TEST Palace' }), shift('r2', '2026-10-16', { name: 'TEST Rush', client: 'TEST Palace' })];
+  const oar = [shift('o1', '2026-08-12', { name: 'TEST OAR', client: 'TEST Nation' })];
+  const all = [shift('first', '2025-11-13'), ...rush, ...oar];
+
+  it('moves a linked check read as 2023 next to its shift', () => {
+    expect(misreadYearPayments([{ id: 'p', date: '2023-10-23', jobId: 'r2' }], all, [], '2026-12-02'))
+      .toEqual([{ id: 'p', date: '2026-10-23', readAs: '2023-10-23' }]);
+  });
+
+  it('moves an unlinked one when it sits right after your work that year', () => {
+    expect(misreadYearPayments([{ id: 'l', date: '2023-08-22' }], all, [], '2026-12-02'))
+      .toEqual([{ id: 'l', date: '2026-08-22', readAs: '2023-08-22' }]);
+  });
+
+  it('leaves payments from your logged years, bad dates and old dates with no work near alone', () => {
+    expect(misreadYearPayments([
+      { id: 'ok', date: '2026-10-23', jobId: 'r1' },
+      { id: 'bad', date: 'Nov 5' },
+      { id: 'blank', date: '' },
+      { id: 'lonely', date: '2023-03-02' },
+    ], all, [], '2026-12-02')).toEqual([]);
   });
 });

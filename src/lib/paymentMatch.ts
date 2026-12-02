@@ -389,3 +389,32 @@ export function settleReadYear(date: string, jobs: Job[], today: string): { date
   }
   return { date };
 }
+
+/**
+ * Payments already saved with a misread year, and the date each should have.
+ * Only ones dated before any work you've logged (a payment can't come before
+ * the work), and only when the same month and day this year or last sits
+ * right after your work: settleReadYear's own test. A payment linked to a
+ * shift is judged against that shift's project alone, so it lands next to it.
+ * Some were saved before the reader fixed years as it went; linking one later
+ * didn't fix it either.
+ */
+export function misreadYearPayments(
+  income: { id: string; date: string; jobId?: string }[],
+  jobs: Job[],
+  employers: Employer[],
+  today: string,
+): { id: string; date: string; readAs: string }[] {
+  const worked = jobs.filter(j => effectiveHoursWorked(j) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '')).map(j => j.date).sort();
+  if (worked.length === 0) return [];
+  const firstWork = worked[0];
+  const out: { id: string; date: string; readAs: string }[] = [];
+  for (const i of income) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(i.date ?? '') || i.date >= firstWork) continue;
+    const linked = i.jobId ? jobs.find(j => j.id === i.jobId) : undefined;
+    const against = linked ? projectOf(linked, jobs, employers) : jobs;
+    const { date, readAs } = settleReadYear(i.date, against, today);
+    if (readAs) out.push({ id: i.id, date, readAs });
+  }
+  return out;
+}

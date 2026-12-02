@@ -29,7 +29,7 @@ import { callText, explicitCalls, parseDayTimeline, withGapOnClock, COMPOSITE_LU
 import { ChevronLeft, ChevronRight, ChevronDown, Save, Star, ArrowLeft, Copy, X, Receipt, Pencil, Trash2, Phone, Download, Plus, MapPin, Check, Loader2, Zap, Eye, AlertTriangle, Flame, PenLine, Banknote, Wallet, Flag, Undo2, Presentation, ClipboardCheck } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay, isToday, isPast, isWithinInterval, parseISO, isValid, differenceInCalendarDays } from 'date-fns';
 import type { Employer, Job, CalendarEvent, Income, Invoice } from '@/lib/store';
-import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, projectOf, type FoundPayment, type ProjectMatch } from '@/lib/paymentMatch';
+import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, projectOf, misreadYearPayments, type FoundPayment, type ProjectMatch } from '@/lib/paymentMatch';
 import { payDueDate, payTimingTier, PAY_TIMING_LABELS, type PayTimingTier } from '@/lib/payTiming';
 import { employerCovers, paidShiftIds, periodNet, periodPayments, projectPeriods, shiftsPaidBy, type PayPeriod, type ProjectPeriod } from '@/lib/payPeriods';
 import { explainPay } from '@/lib/payExplain';
@@ -247,6 +247,12 @@ function conferenceItem(a: ConferenceAlert) {
   const due = `usually ${monthName(a.next.month)}`;
   return { title: c.name, detail: `Look up the ${a.next.year} dates · ${due}`, aside: 'dates?', line: `${c.name}: look up the ${a.next.year} dates · ${due}` };
 }
+
+/** Checks whose misread year was put back and then undone: left as they are on this device. */
+const YEAR_KEPT_KEY = 'showflow-year-kept';
+
+/** A name without a leading "The", "A" or "An", for where only part of it fits. */
+const withoutArticle = (name: string) => name.replace(/^(?:the|a|an)\s+(?=\S)/i, '');
 
 const conferenceColour = (alpha = 1) => (alpha === 1 ? `hsl(${CONFERENCE_COLOUR})` : `hsl(${CONFERENCE_COLOUR} / ${alpha})`);
 
@@ -3292,6 +3298,30 @@ export default function CalendarPage() {
   const undoToast = (message: string, undo: () => void) =>
     toast.success(message, { duration: 8000, action: { label: 'Undo', onClick: undo } });
 
+  // A check whose year was misread (a photo's "10/23/23" saved as 2023 when
+  // the work was 2026) is put in the year of the work, once, with an undo. An
+  // undone one is remembered on this device and left as it is.
+  const yearFixed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!authReady || data.jobs.length === 0) return;
+    const keptNow = (): string[] => {
+      try { return JSON.parse(localStorage.getItem(YEAR_KEPT_KEY) ?? '[]'); } catch { return []; }
+    };
+    const kept = keptNow();
+    const fixes = misreadYearPayments(data.income, data.jobs, data.employers, localToday())
+      .filter(f => !kept.includes(f.id) && !yearFixed.current.has(f.id));
+    for (const f of fixes) {
+      yearFixed.current.add(f.id);
+      void updateIncome(f.id, { date: f.date });
+      undoToast(`Check date fixed: ${showDay(f.readAs, 'MMM d, yyyy')} is ${showDay(f.date, 'MMM d, yyyy')}`, () => {
+        try { localStorage.setItem(YEAR_KEPT_KEY, JSON.stringify([...keptNow(), f.id])); } catch { /* storage off */ }
+        void updateIncome(f.id, { date: f.readAs });
+      });
+    }
+    // Run when the ledger changes; a fixed one no longer qualifies.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady, data.jobs, data.income, data.employers]);
+
   /**
    * The 💰 on a project. If it was paid once and then unmarked, that payment —
    * the real check, the real amount — is still here, set aside; it comes back
@@ -3582,7 +3612,9 @@ export default function CalendarPage() {
     }
     const first = [...data.jobs].filter(j => (projectKeyOf.get(j.id) ?? j.id) === key && j.status !== 'cancelled')
       .sort((a, b) => a.date.localeCompare(b.date))[0];
-    return first?.name?.trim() || projectNameOf.get(key) || '';
+    // A bar only has room for part of a name: "THE RUSH TRIBUTE PROJECT"
+    // reads as "RUSH TRIBUTE…", the words that say which show it is.
+    return withoutArticle(first?.name?.trim() || projectNameOf.get(key) || '');
   };
 
   // The month's employers, for the key: each one, its colour, and its days.
