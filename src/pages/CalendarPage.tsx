@@ -258,7 +258,7 @@ function CallbackMark({ job, allJobs, employers }: { job: Job; allJobs: Job[]; e
   if (!isCallback(job, allJobs, employers)) return null;
   return (
     <span role="img" aria-label="Callback" title="Callback" className="text-[11px] leading-none select-none">
-      📞
+      ☎️
     </span>
   );
 }

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CONFERENCE_COLOUR } from '@/lib/conferences';
 
 export interface KeyPlan {
   title: string;
@@ -36,8 +35,9 @@ export default function CalendarKey({ month, employers, plans }: {
           <ul className="mt-1.5 space-y-1.5" data-testid="key-employers">
             {employers.map(e => (
               <li key={e.title} className="flex items-center gap-2 text-[11px] text-mono">
-                <span className="h-1 w-6 shrink-0 rounded-full" style={{ background: e.color, boxShadow: `0 0 5px ${e.color}` }} aria-hidden />
-                <span className="min-w-0 flex-1 truncate font-bold" style={{ color: e.color }}>{e.title}</span>
+                <span className="h-1.5 w-6 shrink-0 rounded-full" style={{ background: e.color, boxShadow: `0 0 6px ${e.color}` }} aria-hidden />
+                {/* The colour is on the line; the name stays white so a dark colour still reads. */}
+                <span className="min-w-0 flex-1 truncate font-bold text-white">{e.title}</span>
               </li>
             ))}
           </ul>
@@ -52,25 +52,18 @@ export default function CalendarKey({ month, employers, plans }: {
               <li key={p.title} className="flex items-center gap-2 text-[11px] text-mono text-white">
                 <span className="key-swatch" style={{ background: p.color }} aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{p.title}</span>
-                <span className="shrink-0 text-white/60">{p.days.length > 5 ? `${p.days.length} days` : p.days.join(' ')}</span>
               </li>
             ))}
           </ul>
         )}
 
+        {/* Simple on purpose: the mark, then what it means. No dates. */}
         <p className="font-8bit mt-3 text-[7px] uppercase text-white/60">Marks</p>
-        <ul className="mt-1.5 space-y-1 text-[11px] text-mono text-white">
-          <li className="flex items-center gap-2">
-            <span className="w-9 shrink-0 text-right font-bold" style={{ color: `hsl(${CONFERENCE_COLOUR})` }} aria-hidden>19</span>
-            gold date: a conference
-          </li>
-          <li>📞 callback · 🤸 split, on the day's shifts</li>
-        </ul>
-
-        <p className="font-8bit mt-3 text-[7px] uppercase text-white/60">Days in a row</p>
-        <ul className="mt-1.5 flex gap-2 text-[11px] text-mono">
-          <li className="sheen-6 sheen-tag relative px-1.5 py-0.5 font-bold">6th 💰</li>
-          <li className="sheen-7 sheen-tag relative px-1.5 py-0.5 font-bold">7th 🤑</li>
+        <ul className="mt-1.5 space-y-1 text-[12px] text-mono text-white" data-testid="key-marks">
+          <li><span aria-hidden>☎️</span> Callback</li>
+          <li><span aria-hidden>🤸</span> Split shift</li>
+          <li><span aria-hidden>💰</span> 6th day</li>
+          <li><span aria-hidden>🤑</span> 7th day</li>
         </ul>
       </PopoverContent>
     </Popover>
