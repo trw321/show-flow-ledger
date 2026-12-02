@@ -122,6 +122,9 @@ export interface ClaimEmployerInfo {
 
 /** The key an employer's claim details are kept under. */
 export const claimEmployerKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+/** Looser: without punctuation or "Inc"/"LLC", for telling a copy of a stub. */
+const sameEmployerKey = (name: string) =>
+  name.toLowerCase().replace(/[.,/&-]/g, ' ').replace(/\b(inc|llc|co|corp|ltd|company)\b/g, '').replace(/\s+/g, ' ').trim();
 
 /** The name for the claim: the one you set, or the app's. */
 export const claimNameOf = (e: Pick<ClaimEmployer, 'name' | 'info'>) => e.info?.claimName || e.name;
@@ -314,8 +317,9 @@ export const otherCheck = (a: Partial<Pick<ClaimStub, 'paidOn'>>, b: Partial<Pic
  * there is one: adding it again would only be a copy.
  */
 export function sameStub(list: ClaimStub[], stub: Pick<ClaimStub, 'employer' | 'start' | 'end'> & Partial<Pick<ClaimStub, 'paidOn'>>, except?: string): ClaimStub | undefined {
-  const key = claimEmployerKey(stub.employer);
-  return list.find(o => o.id !== except && claimEmployerKey(o.employer) === key && o.start === stub.start && o.end === stub.end && !otherCheck(o, stub));
+  // "Live Nation Worldwide, Inc" and "…, Inc." are one employer.
+  const key = sameEmployerKey(stub.employer);
+  return list.find(o => o.id !== except && sameEmployerKey(o.employer) === key && o.start === stub.start && o.end === stub.end && !otherCheck(o, stub));
 }
 
 
@@ -789,7 +793,11 @@ export function claimSummary(
 
   // The employers the calendar knows, as it spells them: a stub typed another
   // way ("Blackpoint" for "BLACKPOINT PRODUCTION INC.") goes under theirs.
-  const calendarNames = [...new Set(jobs.filter(j => j.status !== 'cancelled' && j.client?.trim()).map(j => employerOf(j, employers).name))];
+  // Linked names too: "Live Nation Worldwide, Inc" finds "LIVE NATION", that
+  // "LIVE NATION / MASONIC" is linked into.
+  const calendarNames = [...new Set(jobs.filter(j => j.status !== 'cancelled' && j.client?.trim())
+    .flatMap(j => { const own = employerOf(j, employers).name; return [own, linkedName(own)]; }))];
+  const stubNames = new Map<string, string>();
   const stubEmployer = (typed: string): string => {
     const { name } = employerOf({ client: typed } as Job, employers);
     if (calendarNames.some(n => n.toLowerCase() === name.toLowerCase())) return linkedName(name);
@@ -798,7 +806,11 @@ export function claimSummary(
       const score = nameSimilarity(name, n);
       if (score >= AUTO_MATCH_THRESHOLD && (!best || score > best.score)) best = { name: n, score };
     }
-    return linkedName(best?.name ?? name);
+    if (best) return linkedName(best.name);
+    // Not on the calendar: stubs spelled a little differently ("Inc", "Inc.") are one employer.
+    const k = sameEmployerKey(name);
+    if (!stubNames.has(k)) stubNames.set(k, name);
+    return linkedName(stubNames.get(k)!);
   };
   const unsplit: ClaimUnsplit[] = [];
 
@@ -923,8 +935,11 @@ export function claimSummary(
     const id = name.toLowerCase();
     // The calendar first: its shifts for this employer in the stub's pay
     // period, or just the ones you've said it paid.
+    // By the name the shift counts under, so a linked name's shifts are found
+    // (OAR, "LIVE NATION / MASONIC" linked into "LIVE NATION": its stub was
+    // counted on top of the shifts it paid).
     const inDates = jobs.filter(j => j.status !== 'cancelled' && isClaimDay(j.date) && j.date >= stub.start && j.date <= stub.end
-      && employerOf(j, employers).name.toLowerCase() === id);
+      && linkedName(employerOf(j, employers).name).toLowerCase() === id);
     const paidShift = (j: Job) => !stub.shiftIds || stub.shiftIds.includes(j.id);
     const shifts = inDates.filter(paidShift);
     const asCovered = (j: Job): CoveredShift => ({

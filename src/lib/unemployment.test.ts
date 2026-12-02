@@ -794,3 +794,33 @@ describe('gross and take-home are kept apart on stubs', () => {
     expect(off.stub).toMatchObject({ gross: 828.64, net: 640.12, fromShift: 'j1' });
   });
 });
+
+describe('a stub from the payroll company pays the shifts under a linked name (OAR)', () => {
+  // As stored: OAR's two calls on Aug 12, 2026 under "LIVE NATION / MASONIC",
+  // linked into "LIVE NATION"; the stub "Live Nation Worldwide, Inc", saved
+  // twice, once as "…, Inc.". It was counted on top of the shifts, twice.
+  const oar = (id: string, start: string, end: string, h: number) =>
+    job(id, '2026-08-12', 'LIVE NATION / MASONIC', { name: 'OAR', jobNumber: '2026-2626', startTime: start, endTime: end, hourlyRate: 41.6, hoursWorked: h });
+  const jobs = [oar('oar1', '09:00 AM', '2p', 5), oar('oar2', '10:30 PM', '3:00 AM', 4.5), job('eoi', '2026-05-27', 'LIVE NATION', { hourlyRate: 55.72 })];
+  const stub = (id: string, employer: string, hours: number) => ({ id, employer, start: '2026-08-09', end: '2026-08-15', hours, gross: 561.6, createdAt: 'x' });
+  const info = { 'live nation / masonic': { linkTo: 'LIVE NATION' } };
+  const run = (stubs: ReturnType<typeof stub>[]) => claimSummary(jobs, [], EMPTY_PROFILE, '2026-08-01', '2026-08-31', 6, stubs, info);
+
+  it('counts the stub in place of the shifts, once', () => {
+    const s = run([stub('a', 'Live Nation Worldwide, Inc', 9.5), stub('b', 'Live Nation Worldwide, Inc.', 10.5)]);
+    const week = s.weeks.find(w => w.weekEnding === '2026-08-15')!;
+    expect(week.gross).toBeCloseTo(561.6, 2);
+    expect(week.lines.map(l => l.employer)).toEqual(['LIVE NATION']);
+    expect(s.gross).toBeCloseTo(561.6, 2);
+  });
+
+  it('knows a stub spelled "Inc." is a copy of one spelled "Inc"', () => {
+    expect(sameStub([stub('a', 'Live Nation Worldwide, Inc', 9.5)], stub('b', 'Live Nation Worldwide, Inc.', 10.5))?.id).toBe('a');
+    expect(sameStub([stub('a', 'Live Nation Worldwide, Inc', 9.5)], stub('b', 'GSW Arena LLC', 9.5))).toBeUndefined();
+  });
+
+  it('keeps two copies of a stub for work not on the calendar to one', () => {
+    const s = claimSummary([], [], EMPTY_PROFILE, '2026-08-01', '2026-08-31', 6, [stub('a', 'Acme Rigging, Inc', 8), stub('b', 'ACME RIGGING INC.', 8)]);
+    expect(s.gross).toBeCloseTo(561.6, 2);
+  });
+});

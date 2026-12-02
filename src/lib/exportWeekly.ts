@@ -1,3 +1,4 @@
+import { samePaycheckGroups } from './samePaycheck';
 import { format } from 'date-fns';
 import * as XLSX from 'xlsx';
 import type { Job, Expense, Income, Employer } from './store';
@@ -35,11 +36,15 @@ export function ledgerRows(jobs: Job[], expenses: Expense[], income: Income[], e
   // Paid income actually received against a job, summed — separate from the
   // estimated/expected pay the calculator produces, so the two can be
   // compared side by side instead of only ever showing one number.
+  // One paycheck once, however it was recorded (its check, its stub, the
+  // bank's line): the same rule the calendar counts by (samePaycheckGroups).
   const paidByJobId = new Map<string, number>();
+  const byJob = new Map<string, Income[]>();
   for (const i of income) {
-    if (i.status === 'paid' && i.jobId) {
-      paidByJobId.set(i.jobId, (paidByJobId.get(i.jobId) ?? 0) + i.amount);
-    }
+    if (i.status === 'paid' && i.jobId) byJob.set(i.jobId, [...(byJob.get(i.jobId) ?? []), i]);
+  }
+  for (const [jobId, list] of byJob) {
+    paidByJobId.set(jobId, samePaycheckGroups(list, { money: true }).reduce((t, g) => t + g.first.amount, 0));
   }
 
   // Build one flat row per job

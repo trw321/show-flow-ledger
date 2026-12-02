@@ -1,3 +1,4 @@
+import { isSamePaycheck } from './samePaycheck';
 import { addDays, differenceInCalendarDays, endOfMonth, format, isValid, parseISO } from 'date-fns';
 import type { Employer, Income, Job } from './store';
 import { resolveEmployer } from './employerMatch';
@@ -285,14 +286,14 @@ export function employerCovers(
         && employerKeyOf(projects.get(projectKey(j))![0].client, employers) === ek)
       .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     const taken = new Set<string>();
-    // The same payment saved twice on one shift is one payment. The same
+    // One paycheck recorded twice on one shift (the check's photo, the
+    // bank's line for it) is one payment (see isSamePaycheck). The same
     // amount on two shifts is two: a flat $240 a day, paid day by day.
-    const seen = new Set<string>();
+    const kept: Income[] = [];
     for (const p of [...payments].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
       const own = projectKey(jobById.get(p.jobId!)!);
-      const same = `${p.amount}|${p.date}|${p.jobId}`;
-      if (seen.has(same)) { out.set(p.id, []); continue; }
-      seen.add(same);
+      if (kept.some(k => isSamePaycheck(k, p))) { out.set(p.id, []); continue; }
+      kept.push(p);
       const marked = proofKindOf(p) === 'marked';
       // A date that can't be read reaches no further than its own project.
       const from = isDay(p.date) ? ymd(addDays(parseISO(p.date), -EMPLOYER_REACH_DAYS)) : '9999';
