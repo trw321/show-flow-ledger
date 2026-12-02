@@ -32,6 +32,7 @@ import type { Employer, Job, CalendarEvent, Income, Invoice } from '@/lib/store'
 import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, projectOf, misreadYearPayments, type FoundPayment, type ProjectMatch } from '@/lib/paymentMatch';
 import { payDueDate, payTimingTier, PAY_TIMING_LABELS, type PayTimingTier } from '@/lib/payTiming';
 import { employerCovers, paidShiftIds, periodNet, periodPayments, projectPeriods, shiftsPaidBy, type PayPeriod, type ProjectPeriod } from '@/lib/payPeriods';
+import { samePaycheckGroups } from '@/lib/samePaycheck';
 import { explainPay } from '@/lib/payExplain';
 import PayEstimateCard from '@/components/PayEstimateCard';
 import PaymentProof, { ProofOpen, SourceTag, WhoPaid } from '@/components/PaymentProof';
@@ -85,7 +86,7 @@ import { EMPLOYER_COLOURS, employerColours, employerId, employerInk } from '@/li
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
 import { roundHours } from '@/lib/hoursFormat';
-import { sameClockTime } from '@/lib/clock';
+import { hoursOffTimes, sameClockTime } from '@/lib/clock';
 
 /** The money's colours, in the order they're worked out (see moneyTone), and what the key prints. */
 export const SHIFT_STATES = [
@@ -1428,7 +1429,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     [project, data.jobs, data.employers, prefs.payer, payView],
   );
   // Money that came in: a "Mark paid" tap is your word at the estimate, not money, so it's counted apart.
-  const projectMoneyIn = samePaymentGroups(projectPayments.filter(i => i.status === 'paid' && proofKindOf(i) !== 'marked')).reduce((sum, g) => sum + g.first.amount, 0);
+  const projectMoneyIn = samePaycheckGroups(projectPayments.filter(i => i.status === 'paid' && proofKindOf(i) !== 'marked'), { money: true }).reduce((sum, g) => sum + g.first.amount, 0);
   const projectMarked = projectPayments.filter(i => proofKindOf(i) === 'marked').length;
   const wholeProjectHours = useMemo(
     () => (project.length > 1 ? projectHours(project, data.jobs, data.employers, prefs.payer, paidIds) : null),
@@ -1444,7 +1445,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     const days = new Set(dates).size;
     return `${first === last ? first : `${first} – ${last}`} · ${days} day${days === 1 ? '' : 's'}`;
   })();
-  const moneyIn = samePaymentGroups(projectPayments.filter(i => i.status === 'paid'));
+  const moneyIn = samePaycheckGroups(projectPayments.filter(i => i.status === 'paid'), { money: true });
   const receivedVsEstimate = moneyIn.length > 0
     ? explainPay({ ...worth, received: moneyIn.reduce((sum, g) => sum + g.first.amount, 0), jobs: project.filter(j => paidIds.has(j.id)) })
     : null;
@@ -3040,6 +3041,8 @@ export default function CalendarPage() {
   const location = useLocation();
   /** The page a shift was opened from, when it was: closing the shift goes back to it. */
   const returnTo = useRef<string | null>(null);
+  /** A shift opened from a project's list of days: closing it goes back to that list. */
+  const fromProject = useRef<string | null>(null);
   const [addingEventDate, setAddingEventDate] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   // What the catch-all box was given, read in the add dialog. n keeps two
@@ -3679,6 +3682,7 @@ export default function CalendarPage() {
     setSelectedDate(null); setSelectedJobId(null); setAddingEventDate(null); setEditingEventId(null);
     // A shift opened from another page: back to that page, where it was left.
     if (returnTo.current) { returnTo.current = null; navigate(-1); }
+    else if (fromProject.current) { setProjectShown(fromProject.current); fromProject.current = null; }
   };
   // Opened from the unemployment claim, a shift or call can be left off the
   // claim instead of deleted: it stays on the calendar, and the claim lists it
@@ -4303,11 +4307,12 @@ export default function CalendarPage() {
                     <button
                       type="button"
                       onClick={e => { e.stopPropagation(); setOpenStubFor(c.id); setSelectedJobId(c.id); }}
-                      className="ml-auto flex items-center gap-1 text-[10px] text-mono uppercase tracking-wider opacity-80 hover:opacity-100"
-                      aria-label="Add a pay stub photo"
+                      className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mono uppercase tracking-wider opacity-80 hover:opacity-100"
+                      aria-label="Add proof of pay: a stub, check or deposit"
+                      data-testid="add-proof"
                     >
-                      <StubMark job={c} paidByHand={paidByHandJobIds.has(c.id)} />
-                      <span>+ stub</span>
+                      <Banknote size={13} aria-hidden />
+                      <span>+ proof</span>
                     </button>
                   ));
                   return (
@@ -4362,7 +4367,8 @@ export default function CalendarPage() {
                       {(() => {
                         const key = projectGroupKey(job);
                         const linked = (incomeByProject.get(key) ?? []).filter(i => i.status === 'paid');
-                        const groups = samePaymentGroups([...linked, ...(reachedFrom.get(key) ?? []).filter(i => !linked.includes(i))]);
+                        // One paycheck once: its check, its stub and the bank's line for it are one.
+                        const groups = samePaycheckGroups([...linked, ...(reachedFrom.get(key) ?? []).filter(i => !linked.includes(i))], { money: true });
                         if (groups.length === 0) return null;
                         const actual = groups.reduce((sum, g) => sum + g.first.amount, 0);
                         const worked = data.jobs.filter(j => projectGroupKey(j) === key && effectiveHoursWorked(j) > 0);
@@ -4387,6 +4393,24 @@ export default function CalendarPage() {
                           </div>
                         );
                       })()}
+                      {calls.map(c => {
+                        const off = hoursOffTimes(c);
+                        if (!off) return null;
+                        const fix = (h: number, done?: string) => {
+                          void updateJob(c.id, { hoursWorked: h });
+                          if (done) toast.success(done, { duration: 8000, action: { label: 'Undo', onClick: () => void updateJob(c.id, { hoursWorked: off.saved }) } });
+                        };
+                        return (
+                          <div key={`off-${c.id}`} className="flex flex-wrap items-center gap-2 text-[11px] text-warning font-medium" data-testid="hours-off">
+                            <span>⚠ {c.startTime} – {c.endTime} is {roundHours(off.times)}h on the clock, but {roundHours(off.saved)}h is saved</span>
+                            <button type="button" data-testid="hours-off-fix"
+                              onClick={e => { e.stopPropagation(); fix(off.times, `${showDay(c.date, 'MMM d')}: ${roundHours(off.times)}h on the clock, as its times say`); }}
+                              className="pixel-button pick-off px-2 py-0.5 text-[11px] font-bold text-foreground">
+                              Use {roundHours(off.times)}h
+                            </button>
+                          </div>
+                        );
+                      })}
                       {calls.some(c => c.startTime && !c.endTime) && (
                         <p className="text-[10px] text-warning font-medium">⚠ No end time set — tap to add it</p>
                       )}
@@ -4491,22 +4515,7 @@ export default function CalendarPage() {
                     )}
                   </div>
                 )}
-                {/* A shift on this very day, without leaving it. */}
-                <button
-                  onClick={() => setAddShiftDate(selectedDate)}
-                  className="w-full flex items-center justify-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 py-2 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
-                  data-testid="add-shift-on-day"
-                >
-                  <Plus size={13} /> add a shift on {selectedDate && format(new Date(selectedDate + 'T12:00:00'), 'EEE, MMM d')}
-                </button>
-                {addingEventDate !== selectedDate && (
-                  <button
-                    onClick={() => setAddingEventDate(selectedDate)}
-                    className="w-full flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border py-2 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
-                  >
-                    <Plus size={13} /> make a plan for this day
-                  </button>
-                )}
+                {/* Adding a shift or a plan is the box at the top's job (owner, 2026-12-02). */}
               </div>
             </>
           ) : (
@@ -4515,7 +4524,7 @@ export default function CalendarPage() {
               openStubOnMount={openStubFor === selectedJob.id}
               onStubOpened={() => setOpenStubFor(null)}
               // Back goes where the shift came from: the day, or the page that opened it.
-              onBack={() => (returnTo.current ? closeDialog() : setSelectedJobId(null))}
+              onBack={() => (returnTo.current || fromProject.current ? closeDialog() : setSelectedJobId(null))}
               onOpenCall={id => setSelectedJobId(id)}
               onLeaveOffClaim={fromClaim ? leaveOffClaim : undefined}
               onSave={(updates) => { updateJob(selectedJob.id, updates); setSelectedJobId(null); toast.success('Job updated'); }}
@@ -4598,7 +4607,7 @@ export default function CalendarPage() {
                     return (
                       <li key={job.id}>
                         {/* A split day opens on the day, where both calls are. */}
-                        <button type="button" data-testid="project-day" onClick={() => { setProjectShown(null); if (split) { setSelectedDate(job.date); setSelectedJobId(null); } else openShift(job); }}
+                        <button type="button" data-testid="project-day" onClick={() => { fromProject.current = projectShown; setProjectShown(null); if (split) { setSelectedDate(job.date); setSelectedJobId(null); } else openShift(job); }}
                           className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-secondary/40 active:bg-secondary/60">
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-1.5 text-sm font-medium">
@@ -4811,7 +4820,7 @@ export default function CalendarPage() {
                             const lead = worked[0] ?? p.jobs[0];
                             const payments = paidBy.get(i) ?? [];
                             const coming = (incomeByProject.get(key) ?? []).filter(x => x.status === 'pending' && p.jobs.some(j => j.id === x.jobId));
-                            const sum = (list: Income[]) => samePaymentGroups(list).reduce((total, g) => total + g.first.amount, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                            const sum = (list: Income[]) => samePaycheckGroups(list, { money: true }).reduce((total, g) => total + g.first.amount, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                             const sameCheck = payments.some(x => [...paidBy].some(([n, list]) => n !== i && list.includes(x)));
                             const due = worked.length > 0 ? payDueFor(worked) : null;
                             const late = due ? differenceInCalendarDays(new Date(), parseISO(due)) : 0;
@@ -4870,12 +4879,12 @@ export default function CalendarPage() {
                         const paidDays = workedSoFar.filter(j => paidJobIds.has(j.id));
                         // Recorded but not in yet: a pay stub, or a payment set back.
                         const coming = (incomeByProject.get(key) ?? []).filter(i => i.status === 'pending');
-                        const comingTotal = samePaymentGroups(coming).reduce((sum, g) => sum + g.first.amount, 0);
+                        const comingTotal = samePaycheckGroups(coming, { money: true }).reduce((sum, g) => sum + g.first.amount, 0);
                         const comingLabel = coming.some(i => /stub/i.test(i.description)) ? 'Stub in' : 'Recorded';
                         if (payments.length > 0) {
                           // Repeats of one payment are counted once here and flagged:
                           // the same $296 saved fifteen times is one $296.
-                          const groups = samePaymentGroups(payments);
+                          const groups = samePaycheckGroups(payments, { money: true });
                           const repeated = groups.reduce((n, g) => n + g.repeats.length, 0);
                           const total = groups.reduce((sum, g) => sum + g.first.amount, 0);
                           const last = payments.map(i => i.date).sort().pop()!;
@@ -4900,7 +4909,7 @@ export default function CalendarPage() {
                                       · {paidDays.length > 0 ? `for ${dayRuns(paidDays.map(j => j.date))}` : 'went to earlier work'}
                                     </span>
                                   )}
-                                  {repeated > 0 && <span className="shrink-0 text-warning">· {repeated} repeated</span>}
+                                  {repeated > 0 && <span className="shrink-0 text-warning">· {repeated} more record{repeated === 1 ? '' : 's'} of the same pay, counted once</span>}
                                   {comingTotal > 0 && <span className="shrink-0 text-dot-pending">· ${Math.round(comingTotal).toLocaleString()} coming</span>}
                                 </button>
                                 {linked.length > 0 && (

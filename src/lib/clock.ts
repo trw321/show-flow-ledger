@@ -66,3 +66,19 @@ export function clockSpanHours(startTime?: string, endTime?: string): number {
   if (Number.isNaN(e) || e - s === 24 * 60) return 0;
   return (e - s) / 60;
 }
+
+/**
+ * A shift's saved clock hours that its own times don't add up to: Sept 11,
+ * 2026 (YBCA) was saved as 10 hours on the clock for 8:00 AM to 5:00 PM,
+ * which is 9, so it paid 9 hours worked instead of 8 after its lunch. The
+ * saved hours win in the pay maths (they can be an actual time worked), so
+ * this is shown, never fixed on its own. A day entered as calls, or times
+ * that can't be read, say nothing.
+ */
+export function hoursOffTimes(job: { hoursWorked?: number; startTime?: string; endTime?: string; callTimeline?: string }): { saved: number; times: number } | undefined {
+  const saved = Number(job.hoursWorked);
+  if (!(saved > 0) || job.callTimeline) return undefined;
+  const times = clockSpanHours(job.startTime, job.endTime);
+  if (!(times > 0)) return undefined;
+  return Math.abs(saved - times) >= 0.25 ? { saved, times } : undefined;
+}

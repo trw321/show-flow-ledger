@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clockSpanHours, endAfterStart, clockMinutes } from './clock';
+import { clockSpanHours, endAfterStart, clockMinutes, hoursOffTimes } from './clock';
 import { calculateNightHours, effectiveHoursWorked } from './payCalc';
 import type { Job } from './store';
 import { needsHours } from './useNeedsHours';
@@ -58,5 +58,22 @@ describe('a start and end at the same time', () => {
 
   it('still reads an overnight call as one', () => {
     expect(clockSpanHours('10:00 PM', '9:00 PM')).toBe(23);
+  });
+});
+
+describe('hoursOffTimes', () => {
+  it('flags saved hours its own times don\'t add up to (Sept 11, YBCA: 10 saved for 8 to 5)', () => {
+    expect(hoursOffTimes({ hoursWorked: 10, startTime: '08:00 AM', endTime: '05:00 PM' })).toEqual({ saved: 10, times: 9 });
+    expect(hoursOffTimes({ hoursWorked: 9, startTime: '08:00 AM', endTime: '05:00 PM' })).toBeUndefined();
+  });
+
+  it('says nothing without both times, for a day of calls, or for messy stored values', () => {
+    expect(hoursOffTimes({ hoursWorked: 10, startTime: '08:00 AM' })).toBeUndefined();
+    expect(hoursOffTimes({ hoursWorked: 10, startTime: '08:00 AM', endTime: '05:00 PM', callTimeline: '8-12, 1-5' })).toBeUndefined();
+    expect(hoursOffTimes({ hoursWorked: 10, startTime: 'Nov 5', endTime: '' })).toBeUndefined();
+    expect(hoursOffTimes({ hoursWorked: undefined, startTime: '8', endTime: '5' })).toBeUndefined();
+    expect(hoursOffTimes({ hoursWorked: 10, startTime: '08:00 AM', endTime: '18' })).toBeUndefined();
+    expect(hoursOffTimes({ hoursWorked: 4.5, startTime: '10:30 PM', endTime: '3:00 AM' })).toBeUndefined();
+    expect(hoursOffTimes({ hoursWorked: 10, startTime: '4:00 PM', endTime: '4:00 PM' })).toBeUndefined();
   });
 });
