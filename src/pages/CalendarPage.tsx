@@ -34,7 +34,7 @@ import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, 
 import { payDueDate, payTimingTier, PAY_TIMING_LABELS, type PayTimingTier } from '@/lib/payTiming';
 import { employerCovers, paidShiftIds, periodNet, periodPayments, projectPeriods, shiftsPaidBy, type PayPeriod, type ProjectPeriod } from '@/lib/payPeriods';
 import { samePaycheckGroups } from '@/lib/samePaycheck';
-import { paidFigures } from '@/lib/paidFigures';
+import { paidFigures, realVsEstimate } from '@/lib/paidFigures';
 import { explainPay } from '@/lib/payExplain';
 import PayEstimateCard from '@/components/PayEstimateCard';
 import PaymentProof, { ProofOpen, SourceTag, WhoPaid } from '@/components/PaymentProof';
@@ -3192,6 +3192,39 @@ export default function CalendarPage() {
     return map;
   }, [data.jobs, data.income, data.employers, prefs.payer, projectKeyOf]);
 
+  // Payments that pay days on other projects too: their amount isn't one project's.
+  const sharedPayIds = useMemo(() => new Set([...reachedFrom.values()].flat().map(p => p.id)), [reachedFrom]);
+  /**
+   * A project paid in full: what really came in, beside its estimate (see
+   * realVsEstimate). Only when every day worked is paid by its own payments:
+   * a payment shared with other projects, or days paid from another one's,
+   * keep the estimate.
+   */
+  const projectReal = (key: string) => {
+    const jobs = data.jobs.filter(j => projectGroupKey(j) === key && j.status !== 'cancelled');
+    const worked = jobs.filter(j => j.date <= localToday() && effectiveHoursWorked(j) > 0);
+    if (worked.length === 0 || worked.some(j => !paidJobIds.has(j.id))) return null;
+    if ((reachedFrom.get(key) ?? []).length > 0) return null;
+    const payments = (incomeByProject.get(key) ?? []).filter(i => i.status === 'paid');
+    if (payments.length === 0 || payments.some(p => sharedPayIds.has(p.id))) return null;
+    const estimate = worked.reduce((sum, j) => {
+      const b = jobPayBreakdown(j, data.jobs, data.employers, prefs.payer);
+      // Gross as a stub prints it: vacation paid in the check is in it.
+      return { gross: sum.gross + b.gross + b.vacation, net: sum.net + b.net };
+    }, { gross: 0, net: 0 });
+    return realVsEstimate(paidFigures(payments, data.jobs), estimate);
+  };
+  /** The real number and its hand, for a project paid in full. */
+  const realText = (r: NonNullable<ReturnType<typeof projectReal>>, cents = false) => {
+    const money = (n: number) => '$' + (cents ? n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n).toLocaleString());
+    return (
+      <span data-testid="real-pay" title={`${r.basis === 'gross' ? 'Gross on the pay stub' : 'Take-home that came in'}${r.said ? `: ${r.said} (${money(r.estimate)})` : ''}`}
+        aria-label={`Paid ${money(r.amount)} ${r.basis}${r.said ? `, ${r.said}, ${money(r.estimate)}` : ''}`}>
+        {money(r.amount)}{r.mark && <span className="ml-0.5" data-testid="estimate-mark" aria-hidden>{r.mark}</span>}
+      </span>
+    );
+  };
+
   // The first day worked for each employer: where a slow first check's wait
   // starts from.
   const firstDayAt = useMemo(() => {
@@ -4306,6 +4339,10 @@ export default function CalendarPage() {
                   const hours = calls.reduce((s, c) => s + netHoursWorked(c), 0);
                   const earned = calls.reduce((s, c) => s + shownPay(c), 0);
                   const paid = calls.every(c => paidJobIds.has(c.id));
+                  // The day is the whole project and it's paid: what really came in.
+                  const dayKey = projectGroupKey(job);
+                  const wholeProject = data.jobs.every(j => projectGroupKey(j) !== dayKey || j.status === 'cancelled' || calls.some(c => c.id === j.id));
+                  const real = paid && wholeProject ? projectReal(dayKey) : null;
                   const overdue = calls.some(c => isOverdueUpcoming(c));
                   const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                   // A photo on the shift, or on the payment for it (uploaded as a payment).
@@ -4369,7 +4406,8 @@ export default function CalendarPage() {
                         <div className="flex items-center gap-3 text-xs text-mono">
                           {job.startTime && <span>{job.startTime}{job.endTime ? ` – ${job.endTime}` : ''}</span>}
                           {hours > 0 && <span>{roundHours(hours)}h</span>}
-                          {earned > 0 && <span className="font-semibold">{paid && <span className="font-normal opacity-70">exp. </span>}{money(earned)}</span>}
+                          {real ? <span className="font-semibold">{realText(real, true)} <span className="font-normal opacity-70">{real.basis}</span></span>
+                            : earned > 0 && <span className="font-semibold">{paid && <span className="font-normal opacity-70">exp. </span>}{money(earned)}</span>}
                           {job.hoursPlanned && <span className="text-[10px] text-mono uppercase tracking-wider text-accent">planned</span>}
                           {stubButton(job)}
                         </div>
@@ -4383,19 +4421,23 @@ export default function CalendarPage() {
                         // One paycheck once: its check, its stub and the bank's line for it are one.
                         const groups = samePaycheckGroups([...linked, ...(reachedFrom.get(key) ?? []).filter(i => !linked.includes(i))], { money: true });
                         if (groups.length === 0) return null;
-                        const actual = groups.reduce((sum, g) => sum + g.first.amount, 0);
                         const worked = data.jobs.filter(j => projectGroupKey(j) === key && effectiveHoursWorked(j) > 0);
                         // A part payment is checked against the days it reached.
                         const reached = worked.filter(j => paidJobIds.has(j.id));
                         const owed = worked.filter(j => !paidJobIds.has(j.id) && j.date <= localToday());
-                        const expected = (owed.length > 0 && reached.length > 0 ? reached : worked).reduce((sum, j) => sum + shownPay(j), 0);
+                        // Paid in full: like for like, the stub's gross against the gross
+                        // estimate, or what landed against the take-home one.
+                        const real = projectReal(key);
+                        const actual = real ? real.amount : groups.reduce((sum, g) => sum + g.first.amount, 0);
+                        const expected = real ? real.estimate : (owed.length > 0 && reached.length > 0 ? reached : worked).reduce((sum, j) => sum + shownPay(j), 0);
+                        const basis = real ? real.basis : payView;
                         const gap = actual - expected;
                         const fmt = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                         return (
                           <div className="space-y-1 border-t border-current/20 pt-1.5 text-[11px] text-mono">
                             <p>
-                              <span className="font-bold">Paid {fmt(actual)}</span>
-                              <span className="opacity-70"> · expected {fmt(expected)} {payView}</span>
+                              <span className="font-bold">Paid {fmt(actual)}{real ? ` ${real.basis}` : ''}</span>
+                              <span className="opacity-70"> · expected {fmt(expected)} {basis}</span>
                               {Math.abs(gap) >= 0.01 && <span className={cn('ml-1 font-bold', gap > 0 ? 'text-dot-paid' : 'text-warning')}>({gap > 0 ? '+' : '−'}{fmt(Math.abs(gap))})</span>}
                               <span className="opacity-60"> · {owed.length > 0 && reached.length > 0 ? `for ${dayRuns(reached.map(j => j.date))}` : 'whole project'}</span>
                             </p>
@@ -4599,6 +4641,7 @@ export default function CalendarPage() {
               : first.slice(0, 7) === last.slice(0, 7) ? `${showDay(first)}–${showDay(last, 'd')}`
               : `${showDay(first)} – ${showDay(last)}`;
             const total = days.reduce((sum, j) => sum + shownPay(j), 0);
+            const real = projectReal(projectShown);
             return (
               <>
                 <DialogHeader className="text-left">
@@ -4608,7 +4651,8 @@ export default function CalendarPage() {
                   </DialogTitle>
                   <DialogDescription>
                     {days[0].name ? `${days[0].name} · ` : ''}{span} · {dayCount} day{dayCount === 1 ? '' : 's'}
-                    {total > 0 && <> · <span className={cn('font-semibold', moneyTone(days, paidJobIds, latePayIds))}>${Math.round(total).toLocaleString()}</span> est. {payView}</>}
+                    {real ? <> · <span className={cn('font-semibold', moneyTone(days, paidJobIds, latePayIds))}>{realText(real)}</span> paid {real.basis}</>
+                      : total > 0 && <> · <span className={cn('font-semibold', moneyTone(days, paidJobIds, latePayIds))}>${Math.round(total).toLocaleString()}</span> est. {payView}</>}
                   </DialogDescription>
                 </DialogHeader>
                 <ul className="divide-y divide-border/60 border border-border">
@@ -4752,6 +4796,8 @@ export default function CalendarPage() {
                   return { net: sum.net + b.net, gross: sum.gross + b.gross };
                 }, { net: 0, gross: 0 });
                 const totalEarned = totals[payView];
+                // Paid in full: what really came in, not the estimate.
+                const real = projectReal(key);
                 const last = jobs[jobs.length - 1];
                 // A split is two calls on one day, not two days.
                 const dayCount = new Set(jobs.map(j => j.date)).size;
@@ -4796,7 +4842,11 @@ export default function CalendarPage() {
                           {jobs.some(j => j.needsReview) && <Flag size={11} className="inline mr-1 -mt-0.5 text-warning" aria-label="Flagged to check later" />}
                           {first.name || first.client}
                         </p>
-                        {totalEarned > 0 ? (
+                        {real ? (
+                          <span className={cn('shrink-0 text-xs text-mono font-bold', moneyTone(jobs, paidJobIds, latePayIds))} data-testid="project-pay">
+                            {realText(real)}
+                          </span>
+                        ) : totalEarned > 0 ? (
                           <span className={cn('shrink-0 text-xs text-mono font-bold', moneyTone(jobs, paidJobIds, latePayIds))} data-testid="project-pay">
                             ${Math.round(totalEarned).toLocaleString()}
                           </span>

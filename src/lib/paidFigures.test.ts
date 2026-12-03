@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paidFigures } from './paidFigures';
+import { paidFigures, realVsEstimate } from './paidFigures';
 import type { Income, Job } from './store';
 
 // Yerba Buena, Sep 2026: $818.67 landed, $991.68 gross on its stub.
@@ -51,5 +51,26 @@ describe('a stub read onto its shift: its gross counts for its payment (Stanford
   it('a gross and net read the wrong way round are put right', () => {
     const swapped = { ...shift, stubParsed: { grossPay: 718.52, netPay: 925.83 } } as Job;
     expect(paidFigures([{ ...pay, amount: 718.52 } as Income], [swapped]).stubGross).toBe(925.83);
+  });
+});
+
+describe('realVsEstimate: the real number, and how the estimate did', () => {
+  const paid = (p: Partial<ReturnType<typeof paidFigures>>) => ({ landed: 0, stubGross: 0, stubNet: 0, stubs: 0, netOnly: 0, paychecks: 1, ...p });
+  const est = { gross: 900, net: 700 };
+  it('uses the gross when every paycheck has its stub, else the take-home', () => {
+    expect(realVsEstimate(paid({ stubs: 1, stubGross: 925.83, stubNet: 718.52, landed: 718.52 }), est)).toMatchObject({ amount: 925.83, basis: 'gross', estimate: 900, mark: '🫴' });
+    expect(realVsEstimate(paid({ paychecks: 2, stubs: 1, stubGross: 500, stubNet: 400, netOnly: 300, landed: 700 }), est)).toMatchObject({ amount: 700, basis: 'net', mark: '🤙' });
+  });
+  it('low five when more came in, high five when less, hang loose within $25', () => {
+    expect(realVsEstimate(paid({ landed: 725.01 }), est)?.mark).toBe('🫴');
+    expect(realVsEstimate(paid({ landed: 674.99 }), est)?.mark).toBe('✋');
+    expect(realVsEstimate(paid({ landed: 725 }), est)?.mark).toBe('🤙');
+    expect(realVsEstimate(paid({ landed: 675 }), est)).toMatchObject({ mark: '🤙', off: -25, said: 'on the estimate' });
+  });
+  it('no mark without an estimate; nothing without money in', () => {
+    expect(realVsEstimate(paid({ landed: 445.3 }), { gross: 0, net: 0 })).toEqual({ amount: 445.3, basis: 'net', estimate: 0, off: 445.3 });
+    expect(realVsEstimate(paid({ paychecks: 0 }), est)).toBeNull();
+    expect(realVsEstimate(paid({ landed: NaN }), est)).toBeNull();
+    expect(realVsEstimate(paid({ landed: 700 }), { gross: NaN, net: NaN })).toMatchObject({ estimate: 0 });
   });
 });
