@@ -1,6 +1,6 @@
 import { localToday } from './today';
 import { describe, it, expect } from 'vitest';
-import { hourUpdateToEntry, matchEntries, notedAsCallback, type SmartImportHourUpdate, type HoursEntry } from './hoursMatching';
+import { hourUpdateToEntry, matchEntries, notedAsCallback, reviewedMeal, type SmartImportHourUpdate, type HoursEntry } from './hoursMatching';
 import { calculateDayPay, calculateExpectedPay, offClockMealMinutes, netHoursWorked, jobPayBreakdown, effectiveHoursWorked, dayMultiplierFor } from './payCalc';
 import type { Employer, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
@@ -608,5 +608,43 @@ describe('a day rate', () => {
 
   it('leaves an hourly day exactly as it was when no day rate is set', () => {
     expect(calculateDayPay(10, 50, 0, 0, 1).totalPay).toBe(8 * 50 + 2 * 75);
+  });
+});
+
+describe('reviewedMeal: the meal set on an hours row before it is saved', () => {
+  const row = (extra: Partial<HoursEntry> = {}): HoursEntry => ({ date: '2026-03-14', startTime: '10:00 AM', endTime: '02:00 PM', paid: false, ...extra });
+
+  it('a call under five hours with no meal noted had none', () => {
+    expect(reviewedMeal(row()).duration).toBe(0);
+    expect(reviewedMeal(row({ hoursWorked: 4.5 })).duration).toBe(0);
+  });
+
+  it('a longer call with no meal noted is left unset, not guessed', () => {
+    expect(reviewedMeal(row({ startTime: '08:00 AM', endTime: '05:00 PM' })).duration).toBeUndefined();
+    // Missing or bad times: nothing to go on.
+    expect(reviewedMeal(row({ startTime: undefined, endTime: undefined })).duration).toBeUndefined();
+    expect(reviewedMeal(row({ startTime: 'Nov 5', endTime: '' })).duration).toBeUndefined();
+  });
+
+  it('what was read stands until you change it', () => {
+    const m = reviewedMeal(row({ startTime: '07:00 AM', endTime: '03:30 PM', mealDuration: 30, mealOnClock: true, mealPenalties: 1 }));
+    expect(m).toMatchObject({ duration: 30, onClock: true, penalties: 1, needsLength: false, edited: { meal: false, penalties: false } });
+  });
+
+  it('you can say on the clock, no meal, or add MPs', () => {
+    const long = row({ startTime: '08:00 AM', endTime: '05:00 PM', mealDuration: 60, mealOnClock: false });
+    expect(reviewedMeal(long, { onClock: true })).toMatchObject({ duration: 60, onClock: true, edited: { meal: true } });
+    expect(reviewedMeal(long, { duration: 0 })).toMatchObject({ duration: 0, onClock: false, edited: { meal: true } });
+    expect(reviewedMeal(long, { penalties: 2 })).toMatchObject({ penalties: 2, edited: { penalties: true } });
+    // Tapping the length again clears it, even over what was read.
+    expect(reviewedMeal(long, { duration: undefined }).duration).toBeUndefined();
+  });
+
+  it('a walk away with no length must be answered, and is off the clock unless you say', () => {
+    const walk = row({ startTime: '08:00 AM', endTime: '05:00 PM', mealDurationUnknown: true });
+    expect(reviewedMeal(walk).needsLength).toBe(true);
+    expect(reviewedMeal(walk, { duration: 45 })).toMatchObject({ duration: 45, onClock: false, needsLength: false });
+    expect(reviewedMeal(walk, { duration: 30, onClock: true })).toMatchObject({ onClock: true });
+    expect(reviewedMeal(walk, { duration: 0 }).needsLength).toBe(false);
   });
 });

@@ -95,6 +95,47 @@ function rawClockedHours(u: SmartImportHourUpdate): number | undefined {
   return undefined;
 }
 
+/** What you set on an hours row before saving it: the meal and meal penalties, over what was read. */
+export interface HoursMealEdit {
+  /** 0 is "no meal". Set only once tapped; tapping the same length again clears it. */
+  duration?: 0 | 30 | 45 | 60;
+  onClock?: boolean;
+  penalties?: number;
+}
+
+/** No meal is owed before five hours, so a call that short with none noted had none. */
+export const NO_MEAL_UNDER_HOURS = 5;
+
+/** The hours a row covers: its saved hours, or its times. */
+export function entryHours(entry: HoursEntry): number {
+  if (entry.hoursWorked && entry.hoursWorked > 0) return entry.hoursWorked;
+  return entry.startTime && entry.endTime ? calcHours(entry.startTime, entry.endTime) : 0;
+}
+
+/**
+ * An hours row's meal as it will be saved: what you tapped, else what was
+ * read, else "no meal" for a call under five hours. A walk away with no
+ * length has none until you say (needsLength), since it comes off your pay.
+ * edited: you changed it here, so it replaces what a shift already had.
+ */
+export function reviewedMeal(entry: HoursEntry, edit: HoursMealEdit = {}): {
+  duration?: 0 | 30 | 45 | 60; onClock: boolean; penalties: number; needsLength: boolean; edited: { meal: boolean; penalties: boolean };
+} {
+  const mealEdited = 'duration' in edit || 'onClock' in edit;
+  const hours = entryHours(entry);
+  const read = entry.mealDurationUnknown ? undefined
+    : entry.mealDuration ?? (hours > 0 && hours < NO_MEAL_UNDER_HOURS ? 0 : undefined);
+  const duration = 'duration' in edit ? edit.duration : read;
+  // A walk away is off the clock unless you say it was paid.
+  const onClock = edit.onClock ?? (entry.mealDurationUnknown ? false : entry.mealOnClock ?? false);
+  const penalties = Math.max(0, Math.round(edit.penalties ?? entry.mealPenalties ?? 0));
+  return {
+    duration, onClock: duration ? onClock : false, penalties,
+    needsLength: !!entry.mealDurationUnknown && duration === undefined,
+    edited: { meal: mealEdited, penalties: 'penalties' in edit },
+  };
+}
+
 export function hourUpdateToEntry(u: SmartImportHourUpdate): HoursEntry {
   return {
     date: u.date,

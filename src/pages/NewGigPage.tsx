@@ -22,10 +22,11 @@ import type { Job, CalendarEvent, EmployerRole } from '@/lib/store';
 import { contractsWorked } from '@/lib/contracts';
 import VortexCanvas from '@/components/VortexCanvas';
 import EmployerCombobox from '@/components/EmployerCombobox';
+import { MealChoice, MealPenaltyCounter } from '@/components/MealPick';
 import ManualEmployerPanel from '@/components/ManualEmployerPanel';
 import { useCelebration } from '@/components/Celebration';
 import {
-  hourUpdateToEntry, matchEntries as matchHourEntries, calcHours,
+  hourUpdateToEntry, matchEntries as matchHourEntries, calcHours, reviewedMeal, type HoursMealEdit,
   type HoursEntry, type MatchResult as HoursMatchResult, type SmartImportHourUpdate,
 } from '@/lib/hoursMatching';
 import { useSwipe } from '@/lib/useSwipe';
@@ -282,9 +283,11 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => (forDate ? new Date(forDate + 'T12:00:00') : new Date()));
   const [hoursResults, setHoursResults] = useState<HoursMatchResult[]>([]);
   const [hoursAccepted, setHoursAccepted] = useState<Set<number>>(new Set());
-  // How long each unstated walk away actually was, answered per row. The parser
-  // used to assume an hour; an hour off the clock is an hour of pay, so it asks.
-  const [mealAnswers, setMealAnswers] = useState<Record<number, 30 | 45 | 60>>({});
+  // Each row's meal and meal penalties as you set them: none, a length on or
+  // off the clock, MPs. An unstated walk away still has to be answered, since an
+  // hour off the clock is an hour of pay (the parser used to assume one).
+  const [mealEdits, setMealEdits] = useState<Record<number, HoursMealEdit>>({});
+  const editMeal = (idx: number, change: HoursMealEdit) => setMealEdits(prev => ({ ...prev, [idx]: { ...prev[idx], ...change } }));
   // A suggested employer turned down, by the hours card it was on.
   const [whoDeclined, setWhoDeclined] = useState<Record<number, boolean>>({});
   /**
@@ -418,6 +421,7 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
     setHoursResults(results);
     setHoursAccepted(new Set());
     setWhoDeclined({});
+    setMealEdits({});
     setVortexPhase('flash');
     setTimeout(() => {
       setVortexPhase('settling');
@@ -582,20 +586,23 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
 
   const handleApplyHours = async (result: HoursMatchResult, idx: number) => {
     const { matchedJob } = result;
-    const answered = mealAnswers[idx];
-    // The answer to an unstated walk away becomes the meal itself. hoursWorked
-    // stays the full span — calculateDayPay is what does the deduction.
-    const entry: HoursEntry = result.entry.mealDurationUnknown && answered !== undefined
-      ? { ...result.entry, mealDuration: answered, mealOnClock: false, mealDurationUnknown: false }
-      : result.entry;
+    // The meal as set on the row. hoursWorked stays the full span —
+    // calculateDayPay is what does the deduction.
+    const meal = reviewedMeal(result.entry, mealEdits[idx]);
+    if (meal.needsLength) return;
+    const entry: HoursEntry = {
+      ...result.entry, mealDuration: meal.duration, mealOnClock: meal.duration ? meal.onClock : undefined,
+      mealPenalties: meal.penalties, mealDurationUnknown: undefined,
+    };
     if (matchedJob) {
       const updates: Partial<Job> = {};
       if (entry.endTime && !matchedJob.endTime) updates.endTime = entry.endTime;
-      if (entry.mealDuration !== undefined && matchedJob.mealDuration === undefined) {
+      // What you set here replaces the shift's; what was only read fills a blank.
+      if (entry.mealDuration !== undefined && (meal.edited.meal || matchedJob.mealDuration === undefined)) {
         updates.mealDuration = entry.mealDuration;
         updates.mealOnClock = entry.mealOnClock;
       }
-      if (entry.mealPenalties && !matchedJob.mealPenalties) updates.mealPenalties = entry.mealPenalties;
+      if (meal.edited.penalties ? meal.penalties !== (matchedJob.mealPenalties ?? 0) : entry.mealPenalties && !matchedJob.mealPenalties) updates.mealPenalties = entry.mealPenalties;
       if (entry.minimumHours && !matchedJob.minimumHours) updates.minimumHours = entry.minimumHours;
       if (entry.payrollCompany && !matchedJob.payrollCompany) updates.payrollCompany = entry.payrollCompany;
       if (entry.startTime && !matchedJob.startTime) updates.startTime = entry.startTime;
@@ -652,7 +659,7 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
         setText('');
         setHoursResults([]);
         setHoursAccepted(new Set());
-        setMealAnswers({});
+        setMealEdits({});
         onComplete?.();
       }, 900);
     }
@@ -772,7 +779,7 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
   const handleClear = () => {
     setText(''); setJobs([]); setSelected(new Set()); setAddedDates([]); setStep('input');
     setVortexPhase('idle'); setManualOpen(!!prefs.aiFreeMode); setManual(EMPTY_MANUAL); setExtraDates([]);
-    setHoursResults([]); setHoursAccepted(new Set()); setMealAnswers({}); setWhoDeclined({});
+    setHoursResults([]); setHoursAccepted(new Set()); setMealEdits({}); setWhoDeclined({});
     setEvents([]); setSelectedEvents(new Set());
   };
 
@@ -1462,9 +1469,6 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
                     {result.entry.startTime && `${result.entry.startTime}${result.entry.endTime ? ` – ${result.entry.endTime}` : ''} · `}
                     {result.entry.hoursWorked ? `${result.entry.hoursWorked}h` : ''}
                     {result.entry.hourlyRate ? ` · $${result.entry.hourlyRate}/hr` : ''}
-                    {result.entry.mealDurationUnknown
-                      ? ' · walk away, length not stated'
-                      : result.entry.mealDuration !== undefined ? ` · ${result.entry.mealDuration === 0 ? 'no meal' : `${result.entry.mealDuration}min ${result.entry.mealOnClock ? 'on' : 'off'} clock`}` : ''}
                   </p>
                 )}
                 {result.entry.notes && !result.entry.startTime && (
@@ -1510,38 +1514,33 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
                   </div>
                 )}
 
-                {result.entry.mealDurationUnknown && (
-                  <div className="rounded-md border border-warning/40 bg-warning/5 p-2.5 space-y-2">
-                    <p className="text-[11px] flex items-start gap-1.5">
-                      <AlertTriangle size={11} className="text-warning shrink-0 mt-0.5" />
-                      <span>The note says a walk away but not how long. It comes off your pay, so it is not guessed — how long was it?</span>
-                    </p>
-                    <div className="flex gap-1.5">
-                      {([30, 45, 60] as const).map(mins => (
-                        <button
-                          key={mins}
-                          type="button"
-                          onClick={() => setMealAnswers(prev => ({ ...prev, [idx]: mins }))}
-                          className={cn(
-                            'flex-1 py-1.5 rounded-md border text-[11px] text-mono transition-colors',
-                            mealAnswers[idx] === mins
-                              ? 'border-accent bg-accent/15 text-accent font-semibold'
-                              : 'border-border bg-card hover:bg-secondary/40'
-                          )}
-                        >
-                          {mins}min
-                        </button>
-                      ))}
+                {/* The meal, every row: none, a length on or off the clock, and MPs. Saved with the hours. */}
+                {(() => {
+                  const meal = reviewedMeal(result.entry, mealEdits[idx]);
+                  const rate = result.entry.hourlyRate || result.matchedJob?.hourlyRate || 0;
+                  return (
+                    <div className={cn('rounded-md border p-2.5 space-y-2', meal.needsLength ? 'border-warning/40 bg-warning/5' : 'border-border')} data-testid="hours-meal">
+                      {result.entry.mealDurationUnknown ? (
+                        <p className="text-[11px] flex items-start gap-1.5">
+                          <AlertTriangle size={11} className="text-warning shrink-0 mt-0.5" />
+                          <span>The note says a walk away but not how long. Off the clock it comes off your pay, so it is not guessed. How long was it?</span>
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground">Meal</p>
+                      )}
+                      <MealChoice withNone duration={meal.duration} onClock={meal.onClock}
+                        onDuration={value => editMeal(idx, { duration: value })} onOnClock={value => editMeal(idx, { onClock: value })} />
+                      <MealPenaltyCounter count={meal.penalties} rate={rate} onChange={n => editMeal(idx, { penalties: n })} />
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 <button
-                  disabled={result.entry.mealDurationUnknown && mealAnswers[idx] === undefined}
+                  disabled={reviewedMeal(result.entry, mealEdits[idx]).needsLength}
                   onClick={() => handleApplyHours(result, idx)}
                   className={cn(
                     "w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-body transition-colors",
-                    result.entry.mealDurationUnknown && mealAnswers[idx] === undefined && "opacity-40 cursor-not-allowed",
+                    reviewedMeal(result.entry, mealEdits[idx]).needsLength && "opacity-40 cursor-not-allowed",
                     result.matchedJob
                       ? "bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20"
                       : "bg-accent/10 text-accent border border-accent/20 hover:bg-accent/20"
