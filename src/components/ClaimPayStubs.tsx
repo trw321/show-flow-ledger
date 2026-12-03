@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { CalendarPlus, Camera, Check, ChevronDown, ChevronRight, FolderOpen, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import StubEditor from '@/components/StubEditor';
+import StubPhoto from '@/components/StubPhoto';
 import ClaimStubForm, { type StubDraft } from '@/components/ClaimStubForm';
 import { multiWeek, periodText } from '@/lib/stubPeriod';
 import { aiFetch } from '@/lib/aiSwitch';
@@ -16,7 +17,7 @@ import { saveClaimStubPhoto } from '@/lib/claimStubPhoto';
 import { useData } from '@/lib/DataContext';
 import { localToday } from '@/lib/today';
 import {
-  claimDay, claimMoney, claimShiftStubKey, grossDoubt, isClaimDay, OPEN_STUB_LIST_EVENT, readAmount, sameStub, settleGrossNet, stubDays, stubShifts, stubsAddedText, stubWeeks, weekEndingFor,
+  claimDay, claimMoney, claimShiftStubKey, grossDoubt, isClaimDay, OPEN_STUB_LIST_EVENT, readAmount, sameStub, settleGrossNet, stubsSavedTwice, stubDays, stubShifts, stubsAddedText, stubWeeks, weekEndingFor,
   type ClaimStub, type StubUse, type StubWeek, type WeekEnd,
 } from '@/lib/unemployment';
 import { openShiftAndReturn } from '@/lib/returnSpot';
@@ -474,6 +475,9 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   };
 
   const listed = [...stubs].sort((a, b) => b.end.localeCompare(a.end));
+  /** One paycheck that looks saved under two names: said at the top, folded or not. */
+  const twice = stubsSavedTwice(stubs);
+  const [twicePhoto, setTwicePhoto] = useState<string | null>(null);
   const keeping = found?.filter(f => f.keep).length ?? 0;
 
   return (
@@ -582,6 +586,38 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
               {saving ? 'Saving the stubs and photos…' : `Add ${keeping} stub${keeping === 1 ? '' : 's'}`}
             </button>
           </div>
+        </div>
+      )}
+
+      {twice.length > 0 && (
+        <div className="space-y-2 border border-dot-overdue p-2.5" role="alert" data-testid="stubs-saved-twice">
+          <p className="text-[11px] text-mono leading-snug">
+            <span className={cn(TAG, 'border-dot-overdue text-dot-overdue')}>Saved twice?</span>{' '}
+            {twice.length === 1 ? 'Two stubs have' : `${twice.length} pairs of stubs have`} the same gross and pay period under different employer names:
+            likely one paycheck. Both are on the claim until one is removed. Check what each stub says and keep the right one.
+          </p>
+          {twice.map(([a, b]) => (
+            <ul key={a.id + b.id} className="space-y-2 border-t border-border/60 pt-2" data-testid="stubs-twice-pair">
+              {[a, b].map(s => (
+                <li key={s.id} className="space-y-1 text-[11px] text-mono">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 truncate font-bold" style={{ color: colourOf(s.employer) }}>{s.employer}</span>
+                    <span className="shrink-0 font-bold">{claimMoney(s.gross)}</span>
+                  </div>
+                  <p className="text-muted-foreground">{periodText(s.start, s.end)} · {s.hours} h{s.paidOn ? ` · paid ${claimDay(s.paidOn, false)}` : ''}{s.net ? ` · take-home ${claimMoney(s.net)}` : ''}</p>
+                  <div className="flex gap-1.5">
+                    <button type="button" disabled={!s.photo} onClick={() => setTwicePhoto(p => (p === s.id ? null : s.id))} data-testid="twice-photo"
+                      className={cn('pixel-button flex-1 py-1 text-[11px] font-bold', twicePhoto === s.id ? 'pick-on' : 'pick-off')}>
+                      {s.photo ? (twicePhoto === s.id ? 'Hide stub' : 'See stub') : 'No photo saved'}
+                    </button>
+                    <button type="button" onClick={() => remove(s)} data-testid="twice-remove"
+                      className="pixel-button pick-off flex-1 py-1 text-[11px] font-bold">Remove this one</button>
+                  </div>
+                  {twicePhoto === s.id && s.photo && <StubPhoto photoRef={s.photo} />}
+                </li>
+              ))}
+            </ul>
+          ))}
         </div>
       )}
 

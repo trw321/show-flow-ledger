@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Income, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -976,5 +976,27 @@ describe('Elliott Lewis, Apr 2026: a shift with no rate and no stub, a deposit t
   it('leaves a pending payment out', () => {
     const s = run([deposit('a', 445.3, { status: 'pending' })]);
     expect(s.weeks.find(w => w.weekEnding === '2026-05-02')!.lines[0].gross).toBe(0);
+  });
+});
+
+describe('stubsSavedTwice: one paycheck under two names', () => {
+  // As saved, Jan-Feb 2026.
+  const st = (id: string, employer: string, start: string, end: string, gross: number, hours = 0) => ({ id, employer, start, end, gross, hours, createdAt: 'x' }) as ClaimStub;
+  const real = [
+    st('f998', 'COAST TO COAST PRODUCTION SUPPORT', '2026-01-25', '2026-02-07', 1361.92, 20),
+    st('353a', 'Cast & Crew Productions', '2026-01-25', '2026-02-07', 1361.92),
+    st('3c22', 'Coast2Coast', '2026-01-27', '2026-01-31', 445.44, 10),
+    st('53c4', 'COAST TO COAST PRODUCTION SUPPORT', '2026-02-01', '2026-02-14', 742.86, 11),
+    st('7023', 'Cast & Crew Productions', '2026-02-01', '2026-02-14', 742.86),
+    st('fc3b', 'Coast2Coast', '2026-02-03', '2026-02-09', 381.2, 6),
+  ];
+  it('finds the two Cast & Crew / Coast to Coast pairs, and nothing else', () => {
+    expect(stubsSavedTwice(real).map(([a, b]) => [a.id, b.id])).toEqual([['f998', '353a'], ['53c4', '7023']]);
+  });
+  it("leaves alone the same employer's copy, different pay, other dates, and bad stored stubs", () => {
+    expect(stubsSavedTwice([st('a', 'GSW Arena LLC', '2026-03-08', '2026-03-14', 500), st('b', 'GSW ARENA LLC', '2026-03-08', '2026-03-14', 500)])).toEqual([]);
+    expect(stubsSavedTwice([st('a', 'A', '2026-03-08', '2026-03-14', 500), st('b', 'B', '2026-03-08', '2026-03-14', 500.01)])).toEqual([]);
+    expect(stubsSavedTwice([st('a', 'A', '2026-03-08', '2026-03-14', 500), st('b', 'B', '2026-03-15', '2026-03-21', 500)])).toEqual([]);
+    expect(stubsSavedTwice([st('a', 'A', 'Nov 5', '2026-03-14', 500), st('b', 'B', '2026-03-08', '2026-03-14', 500), { ...st('c', 'C', '2026-03-08', '2026-03-14', 0) }, { id: 'd', start: '2026-03-08', end: '2026-03-14', gross: 500 } as ClaimStub])).toEqual([]);
   });
 });

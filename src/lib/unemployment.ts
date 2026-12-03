@@ -318,6 +318,28 @@ export const otherCheck = (a: Partial<Pick<ClaimStub, 'paidOn'>>, b: Partial<Pic
   !!a.paidOn && !!b.paidOn && a.paidOn !== b.paidOn;
 
 /**
+ * Pay stubs that look like one paycheck saved under two employer names: the
+ * same gross to the cent, pay periods that overlap, and names that aren't one
+ * employer's (Jan 2026: $1,361.92 for Jan 25 - Feb 7 saved as "Cast & Crew
+ * Productions" and as "COAST TO COAST PRODUCTION SUPPORT"). Only pointed out:
+ * which name is right is on the stub, so neither is dropped. Each pair once.
+ */
+export function stubsSavedTwice(stubs: ClaimStub[]): [ClaimStub, ClaimStub][] {
+  const ok = stubs.filter(s => isClaimDay(s.start) && isClaimDay(s.end) && s.end >= s.start && Number(s.gross) > 0 && typeof s.employer === 'string');
+  const out: [ClaimStub, ClaimStub][] = [];
+  for (let i = 0; i < ok.length; i++) {
+    for (let j = i + 1; j < ok.length; j++) {
+      const [a, b] = [ok[i], ok[j]];
+      if (Math.round(a.gross * 100) !== Math.round(b.gross * 100)) continue;
+      if (a.start > b.end || b.start > a.end) continue;
+      if (sameEmployerKey(a.employer) === sameEmployerKey(b.employer)) continue;
+      out.push([a, b]);
+    }
+  }
+  return out;
+}
+
+/**
  * The stub already kept for the same employer and the same pay period, if
  * there is one: adding it again would only be a copy.
  */
