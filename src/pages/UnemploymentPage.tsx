@@ -244,7 +244,7 @@ export default function UnemploymentPage() {
       const base = { 'Week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
       return w.lines.length === 0
         ? [{ ...base, Employer: 'No work', Hours: 0, Gross: 0 }]
-        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the payment's stub: no rate)` : l.employer, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
+        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the payment's stub: no rate)` : `${l.employer} (estimate: no pay stub)`, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
     }).concat(summary.unsplit.map(u => ({
       'Week ending': 'Not split by week', From: u.start, Through: u.end, 'Days worked': 0, Employer: `${u.employer} (pay stub, not averaged)`, Hours: u.hours, Gross: u.gross, __employer: u.employer,
     })));
@@ -516,6 +516,13 @@ export default function UnemploymentPage() {
                                   Gross
                                 </span>
                               )}
+                              {/* No pay stub behind it: the app's estimate of the gross. Never a check's take-home. */}
+                              {!l.fromStub && !l.perStub && !l.fromCheck && (
+                                <span data-testid="estimate-tag" title="No pay stub: the app's estimate of the gross from your shifts. A check or deposit is take-home, so it's never counted."
+                                  className="shrink-0 border border-muted-foreground/60 px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-muted-foreground">
+                                  Est.
+                                </span>
+                              )}
                             </span>
                             <span className="shrink-0 text-muted-foreground">{l.hours} h · {claimMoney(l.gross)}</span>
                             {/* A pay stub for these shifts, beside the estimate that's counted. */}
@@ -605,7 +612,8 @@ export default function UnemploymentPage() {
             )}
 
             <p className="text-[10px] text-mono leading-relaxed text-muted-foreground">
-              Gross is the app's estimate from your shifts, before taxes and dues, counted in the week the work was done.
+              Every amount is gross, before taxes and dues, counted in the week the work was done. STUB: the gross printed on a pay stub.
+              EST.: no stub yet, so the app's estimate from your shifts. A check or deposit is take-home, so it's never counted here.
               Weeks run {weekRun(range.weekEnd)}. Check it against your pay stubs before you file.
             </p>
           </>

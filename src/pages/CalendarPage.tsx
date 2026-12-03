@@ -1769,6 +1769,26 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             </div>
           );
         })()}
+        {/* Saved hours its own times don't add up to: shown here too, where a project's day opens. */}
+        {(() => {
+          const off = hoursOffTimes(job);
+          if (!off) return null;
+          return (
+            <div className="flex flex-wrap items-center gap-2 border border-warning/40 bg-warning/10 p-2 text-[11px] text-warning font-medium" data-testid="shift-hours-off">
+              <span className="min-w-0 flex-1">⚠ {job.startTime} – {job.endTime} is {roundHours(off.times)}h on the clock, but {roundHours(off.saved)}h is saved, so it pays for {roundHours(off.saved - off.times)}h more than its times.</span>
+              <button type="button" data-testid="shift-hours-off-fix"
+                onClick={() => {
+                  void updateJobDirect(job.id, { hoursWorked: off.times });
+                  // The edit form too, so saving it later doesn't put the old hours back.
+                  setHoursWorked(String(roundHours(off.times)));
+                  toast.success(`${showDay(job.date, 'MMM d')}: ${roundHours(off.times)}h on the clock, as its times say`, { duration: 8000, action: { label: 'Undo', onClick: () => { void updateJobDirect(job.id, { hoursWorked: off.saved }); setHoursWorked(String(off.saved)); } } });
+                }}
+                className="pixel-button pick-off shrink-0 px-2 py-0.5 text-[11px] font-bold text-foreground">
+                Use {roundHours(off.times)}h
+              </button>
+            </div>
+          );
+        })()}
         <div className="min-w-0 flex items-center gap-2">
           <DialogTitle className="min-w-0 flex-1 text-left text-mono text-sm leading-snug break-words">
             {job.name}{dayCalls.length > 1 && <span className="ml-1.5" role="img" aria-label="split shift">🤸</span>}

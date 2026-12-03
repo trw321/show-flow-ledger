@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Income, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, grossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -822,5 +822,38 @@ describe('a stub from the payroll company pays the shifts under a linked name (O
   it('keeps two copies of a stub for work not on the calendar to one', () => {
     const s = claimSummary([], [], EMPTY_PROFILE, '2026-08-01', '2026-08-31', 6, [stub('a', 'Acme Rigging, Inc', 8), stub('b', 'ACME RIGGING INC.', 8)]);
     expect(s.gross).toBeCloseTo(561.6, 2);
+  });
+});
+
+describe('a stub gross that is really the take-home is not believed (Yerba Buena, Sep 2026)', () => {
+  // As stored: two 8-to-5 days at $57.39 with an hour's lunch, a stub saved as
+  // $818.67 for 16 h at $51.79, and a payment of $818.67 on its pay date.
+  const yb = (id: string, date: string) => job(id, date, 'YBCA YERBA BUENA CENTER FOR THE ARTS', { startTime: '08:00 AM', endTime: '05:00 PM', hoursWorked: 9, mealDuration: 60, hourlyRate: 57.39 });
+  const jobs = [yb('d1', '2026-09-10'), yb('d2', '2026-09-11')];
+  const stub = { id: 'yb', employer: 'Yerba Buena Center for the Arts', start: '2026-09-07', end: '2026-09-20', hours: 16, gross: 818.67, rate: 51.79, paidOn: '2026-09-25', createdAt: 'x' };
+  const paid = { id: 'p', jobId: 'd2', client: 'YERBA BUENA CTR', description: 'Earnings Statement for 09/25/2026', amount: 818.67, date: '2026-09-25', status: 'paid' as const, createdAt: 'x' } as Income;
+  const run = (s: typeof stub, income: Income[] = []) => claimSummary(jobs, [], EMPTY_PROFILE, '2026-09-01', '2026-09-30', 6, [s], {}, false, income);
+
+  it('counts the calendar estimate, and says why', () => {
+    const s = run(stub, [paid]);
+    expect(s.gross).toBeCloseTo(918.24, 2);
+    expect(s.stubs[0].usesPay).toBeFalsy();
+    expect(s.stubs[0].doubt).toMatch(/828.64/);
+  });
+
+  it('a gross the same as a payment that came in is the take-home', () => {
+    const fine = { ...stub, gross: 818.67, rate: undefined };
+    expect(stubGrossDoubt(fine, [paid])).toMatch(/take-home/);
+    expect(stubGrossDoubt(fine, [{ ...paid, date: '2026-12-25' }])).toBeUndefined();
+    expect(stubGrossDoubt(fine, [{ ...paid, status: 'pending' as const }])).toBeUndefined();
+    expect(stubGrossDoubt(fine, [{ ...paid, date: 'Nov 5' }])).toBeUndefined();
+  });
+
+  it('believes a real gross', () => {
+    const real = { ...stub, gross: 918.24 };
+    const s = run(real, [paid]);
+    expect(s.stubs[0].usesPay).toBe(true);
+    expect(s.stubs[0].doubt).toBeUndefined();
+    expect(s.gross).toBeCloseTo(918.24, 2);
   });
 });

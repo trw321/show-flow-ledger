@@ -266,6 +266,8 @@ export interface StubUse {
    * one set of shifts fits clearly better than any other.
    */
   fits?: string[];
+  /** Why its gross may be the take-home (see stubGrossDoubt): not believed over the calendar while it is. */
+  doubt?: string;
 }
 
 export interface ClaimSummary {
@@ -712,6 +714,24 @@ export function grossDoubt(stub: { gross: number; net?: number; hours: number; r
   return undefined;
 }
 
+/**
+ * A stub's gross that may really be its take-home: grossDoubt's reasons, or
+ * the same amount to the cent as a payment that came in for its pay period.
+ * A payment's amount is what landed, so a gross equal to one is the net
+ * (Yerba Buena, Sep 2026: saved as $818.67, the Sep 25 deposit's amount).
+ */
+export function stubGrossDoubt(stub: ClaimStub, income: Income[] = []): string | undefined {
+  const own = grossDoubt(stub);
+  if (own) return own;
+  if (!(stub.gross > 0)) return undefined;
+  const until = iso(addDays(parseISO(stub.paidOn && isClaimDay(stub.paidOn) ? stub.paidOn : stub.end), 21));
+  const landed = income.find(i => i.status === 'paid' && Math.round(Number(i.amount) * 100) === Math.round(stub.gross * 100)
+    && isClaimDay(i.date) && i.date >= stub.start && i.date <= until);
+  return landed
+    ? `Its gross is the same as the ${claimMoney(stub.gross)} that came in on ${format(parseISO(landed.date), "MMM d, yyyy")}: that's the take-home, not the gross. Check the stub.`
+    : undefined;
+}
+
 export function claimSummary(
   jobs: Job[],
   employers: Employer[],
@@ -976,8 +996,10 @@ export function claimSummary(
     if (worked.length > 0) {
       const estimate = worked.reduce((t, x) => t + x.gross, 0);
       const workedHours = worked.reduce((t, x) => t + x.hours, 0);
-      // Believed, unless you've said the calendar's estimate is right instead.
-      const usesPay = useStubPay || !stub.useEstimate;
+      // Believed, unless you've said the calendar's estimate is right instead,
+      // or its gross may be the take-home: then the estimate counts, beside it.
+      const doubt = stubGrossDoubt(stub, income);
+      const usesPay = !doubt && (useStubPay || !stub.useEstimate);
       // Each shift's part of the stub: as their estimates are, else their hours, else evenly.
       const part = (x: { gross: number; hours: number }) =>
         estimate > 0 ? x.gross / estimate : workedHours > 0 ? x.hours / workedHours : 1 / worked.length;
@@ -1146,6 +1168,10 @@ export function claimSummary(
     ? { byStretch: best(e => [e.spanDays, e.days, e.hours])!, byDays: best(e => [e.days, e.hours, e.spanDays])! }
     : undefined;
   const unsplitList = unsplit.map(u => ({ ...u, employer: spelling(u.employer), hours: roundHours(u.hours), gross: cents(u.gross) }));
+  for (const u of stubUses) {
+    const d = stubGrossDoubt(u.stub, income);
+    if (d) u.doubt = d;
+  }
   return {
     weeks: weekList,
     employers: employerList,
