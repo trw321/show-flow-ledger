@@ -244,7 +244,7 @@ export default function UnemploymentPage() {
       const base = { 'Week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
       return w.lines.length === 0
         ? [{ ...base, Employer: 'No work', Hours: 0, Gross: 0 }]
-        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the payment's stub: no rate)` : `${l.employer} (estimate: no pay stub)`, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
+        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the paycheck's stub)` : `${l.employer} (estimate: no pay stub)`, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
     }).concat(summary.unsplit.map(u => ({
       'Week ending': 'Not split by week', From: u.start, Through: u.end, 'Days worked': 0, Employer: `${u.employer} (pay stub, not averaged)`, Hours: u.hours, Gross: u.gross, __employer: u.employer,
     })));
@@ -509,11 +509,11 @@ export default function UnemploymentPage() {
                                   Stub ›
                                 </button>
                               )}
-                              {/* No rate on these shifts: the gross on their payment's stub is what counts. */}
+                              {/* The gross on the stub of the paycheck for these shifts: it beats the estimate. */}
                               {l.fromCheck && !l.fromStub && !l.perStub && (
-                                <span data-testid="check-tag" title="No rate on these shifts: this is the gross read off their payment's stub"
-                                  className="shrink-0 border border-dot-paid px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-dot-paid">
-                                  Gross
+                                <span data-testid="check-tag" title="The gross, before dues and taxes, on the stub of the paycheck for these shifts"
+                                  className="shrink-0 border border-[hsl(46_100%_58%)] px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-[hsl(46_100%_58%)]">
+                                  Stub
                                 </span>
                               )}
                               {/* No pay stub behind it: the app's estimate of the gross. Never a check's take-home. */}
@@ -529,7 +529,7 @@ export default function UnemploymentPage() {
                             {l.stubSays != null && (
                               <button type="button" onClick={() => setProof({ week: w, line: l })} data-testid="stub-says"
                                 className="basis-full text-right text-[11px] text-[hsl(46_100%_58%)] underline underline-offset-2">
-                                pay stub says {claimMoney(l.stubSays)} · estimate counted ›
+                                a saved stub says {claimMoney(l.stubSays)} · {l.fromCheck ? "the paycheck's stub" : 'estimate'} counted ›
                               </button>
                             )}
                           </li>
@@ -612,7 +612,7 @@ export default function UnemploymentPage() {
             )}
 
             <p className="text-[10px] text-mono leading-relaxed text-muted-foreground">
-              Every amount is gross, before taxes and dues, counted in the week the work was done. STUB: the gross printed on a pay stub.
+              Every amount is gross, before taxes and dues, counted in the week the work was done. STUB: the gross printed on a pay stub, yours on the claim or a paycheck's.
               EST.: no stub yet, so the app's estimate from your shifts. A check or deposit is take-home, so it's never counted here.
               Weeks run {weekRun(range.weekEnd)}. Check it against your pay stubs before you file.
             </p>

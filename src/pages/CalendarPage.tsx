@@ -34,6 +34,7 @@ import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, 
 import { payDueDate, payTimingTier, PAY_TIMING_LABELS, type PayTimingTier } from '@/lib/payTiming';
 import { employerCovers, paidShiftIds, periodNet, periodPayments, projectPeriods, shiftsPaidBy, type PayPeriod, type ProjectPeriod } from '@/lib/payPeriods';
 import { samePaycheckGroups } from '@/lib/samePaycheck';
+import { paidFigures } from '@/lib/paidFigures';
 import { explainPay } from '@/lib/payExplain';
 import PayEstimateCard from '@/components/PayEstimateCard';
 import PaymentProof, { ProofOpen, SourceTag, WhoPaid } from '@/components/PaymentProof';
@@ -1356,12 +1357,19 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
       && shiftsPaidBy(i, data.jobs, data.income, data.employers, prefs.payer).some(j => j.id === job.id));
     return { worked, amount, paid: paidIds.has(job.id), paidBy };
   }, [job, data.jobs, data.income, data.employers, prefs.payer, payView, projectPayments, paidIds]);
+  // The estimate both ways: gross before dues and taxes, and the take-home.
   const projectEstimate = useMemo(
-    () => project.reduce((sum, j) => sum + (j.date <= localToday() ? jobPayBreakdown(j, data.jobs, data.employers, prefs.payer)[payView] : 0), 0),
-    [project, data.jobs, data.employers, prefs.payer, payView],
+    () => project.reduce((sum, j) => {
+      if (j.date > localToday()) return sum;
+      const b = jobPayBreakdown(j, data.jobs, data.employers, prefs.payer);
+      return { gross: sum.gross + b.gross, net: sum.net + b.net };
+    }, { gross: 0, net: 0 }),
+    [project, data.jobs, data.employers, prefs.payer],
   );
-  // Money that came in: a "Mark paid" tap is your word at the estimate, not money, so it's counted apart.
-  const projectMoneyIn = samePaycheckGroups(projectPayments.filter(i => i.status === 'paid' && proofKindOf(i) !== 'marked'), { money: true }).reduce((sum, g) => sum + g.first.amount, 0);
+  // Money that came in, each paycheck once, its pay stub first: a stub's gross
+  // is the gross; a deposit or an amount typed by hand is take-home only. A
+  // "Mark paid" tap is your word at the estimate, not money, so it's counted apart.
+  const projectPaid = paidFigures(projectPayments);
   const projectMarked = projectPayments.filter(i => proofKindOf(i) === 'marked').length;
   const wholeProjectHours = useMemo(
     () => (project.length > 1 ? projectHours(project, data.jobs, data.employers, prefs.payer, paidIds) : null),
@@ -1854,11 +1862,27 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                     <span className="block neon-label text-[hsl(var(--sc-label))]">
                       {project.length > 1 ? `Whole project · ${projectSpan}` : 'Payments'}
                     </span>
-                    <span className="block text-xs">
-                      <span className="text-dot-paid font-semibold">{moneyText(projectMoneyIn)} in</span>
-                      {projectEstimate > 0 && <span className="text-muted-foreground"> of {moneyText(projectEstimate)} est.</span>}
-                      <span className="text-muted-foreground"> · {projectPayments.length} payment{projectPayments.length === 1 ? '' : 's'}</span>
-                      {projectMarked > 0 && <span className="text-muted-foreground"> · {projectMarked} marked paid by you</span>}
+                    {/* Like against like: the gross (before dues) from a pay stub
+                        beside the estimated gross, and the take-home that came in
+                        beside the estimated take-home. */}
+                    <span className="mt-0.5 grid grid-cols-[auto_1fr] gap-x-2 text-xs" data-testid="project-paid">
+                      <span className="text-muted-foreground">Gross</span>
+                      <span>
+                        {projectPaid.stubs > 0
+                          ? <span className="font-semibold text-[hsl(46_100%_58%)]" data-testid="project-stub-gross">{moneyText(projectPaid.stubGross)} on the stub{projectPaid.stubs > 1 ? 's' : ''}</span>
+                          : <span className="text-muted-foreground">no pay stub yet</span>}
+                        {projectEstimate.gross > 0 && <span className="text-muted-foreground"> · est. {moneyText(projectEstimate.gross)}</span>}
+                      </span>
+                      <span className="text-muted-foreground">Net</span>
+                      <span>
+                        <span className="text-dot-paid font-semibold">{moneyText(projectPaid.landed)} in</span>
+                        {projectEstimate.net > 0 && <span className="text-muted-foreground"> · est. {moneyText(projectEstimate.net)}</span>}
+                      </span>
+                    </span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      {projectPaid.paychecks} paycheck{projectPaid.paychecks === 1 ? '' : 's'}
+                      {projectPayments.filter(i => i.status === 'paid' && proofKindOf(i) !== 'marked').length > projectPaid.paychecks ? ' · the same paycheck recorded more than once is counted once' : ''}
+                      {projectMarked > 0 && ` · ${projectMarked} marked paid by you`}
                     </span>
                   </span>
                 </button>

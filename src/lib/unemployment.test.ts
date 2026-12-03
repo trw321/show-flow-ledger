@@ -754,10 +754,10 @@ describe('a shift with no rate counts its payment only when the gross is known',
     expect(week(s, '2026-07-04').gross).toBeCloseTo(120, 2);
   });
 
-  it('leaves a rated shift at its estimate, and ignores unpaid, unlinked, savings-plan or nonsense payments', () => {
+  it('a stub beats the estimate on a rated shift too, and unpaid, unlinked, savings-plan or nonsense payments count nothing', () => {
     const rated = { ...bristol, hourlyRate: 50 };
-    expect(week(run([rated], [withGross(999)]), '2026-07-04').lines[0]).toMatchObject({ gross: 300 });
-    expect(week(run([rated], [withGross(999)]), '2026-07-04').lines[0].fromCheck).toBeUndefined();
+    expect(week(run([rated], [net]), '2026-07-04').lines[0]).toMatchObject({ gross: 300 });
+    expect(week(run([rated], [withGross(999)]), '2026-07-04').lines[0]).toMatchObject({ gross: 999, fromCheck: true });
     const g = withGross(300);
     for (const bad of [{ ...g, status: 'pending' as const }, { ...g, jobId: undefined }, { ...g, description: 'Supplemental Savings Plan' }, withGross(NaN), { ...g, jobId: 'gone' }]) {
       expect(week(run([bristol], [bad as Income]), '2026-07-04').gross).toBe(0);
@@ -855,5 +855,50 @@ describe('a stub gross that is really the take-home is not believed (Yerba Buena
     expect(s.stubs[0].usesPay).toBe(true);
     expect(s.stubs[0].doubt).toBeUndefined();
     expect(s.gross).toBeCloseTo(918.24, 2);
+  });
+});
+
+describe('the pay stub reigns over the estimate and the deposit, counted once (Yerba Buena, Sep 2026)', () => {
+  // As it really is: two 8 AM to 5 PM days at $57.39, an hour's lunch off,
+  // and the Sep 25 check: $818.67 landed, $991.68 gross on its stub.
+  const base = { client: 'YBCA YERBA BUENA CENTER FOR THE ARTS', hourlyRate: 57.39, startTime: '08:00 AM', endTime: '05:00 PM', hoursWorked: 9, mealDuration: 60 as const, mealOnClock: false };
+  const d1 = job('yb1', '2026-09-10', base.client, base);
+  const d2 = job('yb2', '2026-09-11', base.client, base);
+  const deposit = { id: 'dep', jobId: 'yb1', client: 'YERBA BUENA CTR', description: 'Direct deposit', amount: 818.67, date: '2026-09-25', status: 'paid' as const, createdAt: 'x' } as Income;
+  const stubPay = { ...deposit, id: 'stub', description: 'Payroll Net Check', proofRef: 'p.jpg', matchProof: { kind: 'stub' as const, at: 'x', read: { amount: 818.67, gross: 991.68 } } } as Income;
+  const run = (income: Income[], stubs: ClaimStub[] = []) => claimSummary([d1, d2], [], EMPTY_PROFILE, '2026-09-01', '2026-09-30', 6, stubs, {}, false, income);
+  const sep12 = (s: ReturnType<typeof run>) => s.weeks.find(w => w.weekEnding === '2026-09-12')!;
+
+  it('only a deposit: the estimate, never the take-home', () => {
+    expect(sep12(run([deposit])).gross).toBeCloseTo(918.24, 2);
+    expect(sep12(run([deposit])).lines[0].fromCheck).toBeUndefined();
+  });
+
+  it('a stub: its gross, before dues, in place of the estimate', () => {
+    const line = sep12(run([stubPay])).lines[0];
+    expect(line.gross).toBeCloseTo(991.68, 2);
+    expect(line.fromCheck).toBe(true);
+  });
+
+  it('the deposit and the stub for the same pay count once', () => {
+    expect(sep12(run([deposit, stubPay])).gross).toBeCloseTo(991.68, 2);
+    expect(run([deposit, stubPay]).gross).toBeCloseTo(991.68, 2);
+  });
+
+  it('a stub on the claim too still counts once', () => {
+    const onClaim: ClaimStub = { id: 'c', employer: 'Yerba Buena Center for the Arts', start: '2026-09-07', end: '2026-09-20', hours: 16, gross: 991.68, rate: 57.39, paidOn: '2026-09-25', createdAt: 'x' };
+    const s = run([deposit, stubPay], [onClaim]);
+    expect(s.gross).toBeCloseTo(991.68, 2);
+  });
+
+  it("a claim stub holding the take-home isn't believed: the check's stub counts", () => {
+    const misread: ClaimStub = { id: 'c', employer: 'Yerba Buena Center for the Arts', start: '2026-09-07', end: '2026-09-20', hours: 16, gross: 818.67, rate: 51.79, paidOn: '2026-09-25', createdAt: 'x' };
+    expect(run([stubPay], [misread]).gross).toBeCloseTo(991.68, 2);
+  });
+
+  it('a gross read under what landed is a misread, not a gross', () => {
+    const low = { ...stubPay, matchProof: { kind: 'stub' as const, at: 'x', read: { amount: 818.67, gross: 518.67 } } } as Income;
+    expect(knownGross(low)).toBeUndefined();
+    expect(sep12(run([low])).gross).toBeCloseTo(918.24, 2);
   });
 });
