@@ -26,19 +26,23 @@ export default function PickList({ value, onChange, onPick, options, placeholder
   const [all, setAll] = useState(false);
   const listId = useId();
   const seen = new Set<string>();
+  // Each name once, A to Z whatever its case ("odeum" beside "Odeum Labor").
   const names = options.map(n => n.trim()).filter(n => {
     const k = n.toLowerCase();
     if (!n || seen.has(k)) return false;
     seen.add(k);
     return true;
-  });
+  }).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   const typed = value.trim().toLowerCase();
+  // A name already picked isn't a search: the whole list shows, to change it
+  // (tapping Change on YBCA's stub listed only YBCA, so Bristol couldn't be found).
+  const picked = !!typed && names.some(n => n.toLowerCase() === typed);
   // The name typed in full first, then names that start with it, then a word in them that does, then the rest that hold it.
   const rank = (n: string) => {
     const l = n.toLowerCase();
     return l === typed ? -1 : l.startsWith(typed) ? 0 : l.split(/[\s/.,&-]+/).some(w => w.startsWith(typed)) ? 1 : 2;
   };
-  const shown = all || !typed ? names
+  const shown = all || !typed || picked ? names
     : names.filter(n => n.toLowerCase().includes(typed)).sort((a, b) => rank(a) - rank(b));
   // Near the bottom of the screen the list would sit under the tab bar: bring it up, once, as it opens.
   const listRef = useRef<HTMLUListElement>(null);

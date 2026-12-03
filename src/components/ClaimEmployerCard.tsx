@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { addDays, format, parseISO } from 'date-fns';
 import { ChevronDown, ChevronRight, Copy, Link2, Pencil, Plus, Unlink } from 'lucide-react';
-import { nameSimilarity } from '@/lib/employerMatch';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import DateWheels from '@/components/DateWheels';
@@ -100,7 +99,9 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   const stubWeekEnd = weekEndingFor(isClaimDay(e.lastDay) ? e.lastDay : localToday(), weekEnd);
   const stubStart = format(addDays(parseISO(stubWeekEnd), -6), 'yyyy-MM-dd');
   // The likeliest first: the names most like this one.
-  const choices = [...linkChoices].sort((a, b) => nameSimilarity(e.name, b) - nameSimilarity(e.name, a) || a.localeCompare(b));
+  // A to Z, like every employer list (owner, 2026-12-02).
+  const choices = [...new Map(linkChoices.map(n => [n.trim().toLowerCase(), n.trim()])).values()]
+    .filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   const unclear = isUnclearEmployer(e.name);
   const guess = unclear ? shifts.map(j => suggestEmployer(j, knownEmployers)).find(Boolean) : undefined;
   const thisYear = Number(localToday().slice(0, 4));
