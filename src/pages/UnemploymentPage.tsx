@@ -252,6 +252,7 @@ export default function UnemploymentPage() {
       __employer: e.name,
       Employer: claimNameOf(e),
       'On the calendar as': e.info?.claimName ? e.name : '',
+      'Payroll names': (e.info?.payrollNames ?? []).join('; '),
       Address: e.info?.address ?? '', Phone: e.info?.phone ?? '', Note: e.info?.note ?? '',
       'Worked for longest': [summary.longest?.byStretch === e.name && 'Longest, first day to last', summary.longest?.byDays === e.name && 'Most days worked'].filter(Boolean).join('; '),
       'Paid by': e.paidBy ?? '', 'First day': e.firstDay, 'Last day': e.lastDay, 'How long': howLongText(e.firstDay, e.lastDay),

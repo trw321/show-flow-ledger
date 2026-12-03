@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Income, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -998,5 +998,34 @@ describe('stubsSavedTwice: one paycheck under two names', () => {
     expect(stubsSavedTwice([st('a', 'A', '2026-03-08', '2026-03-14', 500), st('b', 'B', '2026-03-08', '2026-03-14', 500.01)])).toEqual([]);
     expect(stubsSavedTwice([st('a', 'A', '2026-03-08', '2026-03-14', 500), st('b', 'B', '2026-03-15', '2026-03-21', 500)])).toEqual([]);
     expect(stubsSavedTwice([st('a', 'A', 'Nov 5', '2026-03-14', 500), st('b', 'B', '2026-03-08', '2026-03-14', 500), { ...st('c', 'C', '2026-03-08', '2026-03-14', 0) }, { id: 'd', start: '2026-03-08', end: '2026-03-14', gross: 500 } as ClaimStub])).toEqual([]);
+  });
+});
+
+describe('payroll names: one employer, paid under other official names', () => {
+  // Theatrical Resources: its stubs say controlling employer Theatrical
+  // Resources, payroll employer Cast & Crew Production Services.
+  const tr = [job('tr1', '2026-01-31', 'THEATRICAL RESOURCES', { hourlyRate: 57.32, hoursWorked: 11 }), job('tr2', '2026-02-01', 'THEATRICAL RESOURCES', { hourlyRate: 57.32, hoursWorked: 11 })];
+  const cc = { id: '353a', employer: 'Cast & Crew Productions', start: '2026-01-25', end: '2026-02-07', gross: 1361.92, hours: 0, createdAt: 'x' } as ClaimStub;
+  const run = (info: Record<string, unknown>) => claimSummary(tr, [], EMPTY_PROFILE, '2026-01-01', '2026-02-28', 6, [cc], cleanClaimEmployers(info), false, []);
+
+  it('keeps them as text, trimmed, each once, at most 10', () => {
+    expect(cleanPayrollNames([' Cast & Crew  Production Services ', 'cast & crew production services', '', 5, null, 'Entertainment Partners'])).toEqual(['Cast & Crew Production Services', 'Entertainment Partners']);
+    expect(cleanPayrollNames('Cast & Crew')).toBeUndefined();
+    expect(cleanPayrollNames([])).toBeUndefined();
+    expect(cleanPayrollNames(Array.from({ length: 15 }, (_, i) => 'P' + i))).toHaveLength(10);
+    expect(cleanClaimEmployers({ 'theatrical resources': { payrollNames: ['Cast & Crew Production Services'] } })['theatrical resources'].payrollNames).toEqual(['Cast & Crew Production Services']);
+  });
+
+  it('counts a stub under a payroll name with its employer', () => {
+    expect(run({}).employers.map(e => e.name).sort()).toEqual(['Cast & Crew Productions', 'THEATRICAL RESOURCES']);
+    const s = run({ 'theatrical resources': { payrollNames: ['Cast & Crew Production Services'] } });
+    expect(s.employers.map(e => e.name)).toEqual(['THEATRICAL RESOURCES']);
+    expect(s.stubs[0]).toMatchObject({ employer: 'THEATRICAL RESOURCES', usesPay: true });
+    expect(s.gross).toBeCloseTo(1361.92, 2);
+  });
+
+  it('leaves a payroll name two employers both list where it is', () => {
+    const s = run({ 'theatrical resources': { payrollNames: ['Cast & Crew Production Services'] }, 'other show': { payrollNames: ['Cast & Crew Production Services'] } });
+    expect(s.employers.map(e => e.name).sort()).toEqual(['Cast & Crew Productions', 'THEATRICAL RESOURCES']);
   });
 });

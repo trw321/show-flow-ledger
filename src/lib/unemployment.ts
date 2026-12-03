@@ -110,6 +110,13 @@ export interface ClaimEmployer {
  */
 export interface ClaimEmployerInfo {
   claimName?: string;
+  /**
+   * The other official names it pays under: payroll companies or employers
+   * of record printed on its stubs (Theatrical Resources, paid through "Cast
+   * & Crew Production Services"). A stub under one of them counts here,
+   * unless two employers both list it.
+   */
+  payrollNames?: string[];
   address?: string;
   phone?: string;
   note?: string;
@@ -351,6 +358,22 @@ export function sameStub(list: ClaimStub[], stub: Pick<ClaimStub, 'employer' | '
 
 
 /** Employers' claim details as stored, made safe to read: text trimmed, days only if real. */
+/** Payroll names as stored: text only, trimmed, each once (ignoring case), at most 10. None: undefined. */
+export function cleanPayrollNames(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const x of raw) {
+    if (typeof x !== 'string') continue;
+    const name = x.trim().replace(/\s+/g, ' ');
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(name);
+    if (out.length >= 10) break;
+  }
+  return out.length ? out : undefined;
+}
+
 export function cleanClaimEmployers(raw: unknown): Record<string, ClaimEmployerInfo> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out: Record<string, ClaimEmployerInfo> = {};
@@ -360,6 +383,7 @@ export function cleanClaimEmployers(raw: unknown): Record<string, ClaimEmployerI
     const text = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : undefined);
     const info: ClaimEmployerInfo = {
       claimName: text(v.claimName), address: text(v.address), phone: text(v.phone), note: text(v.note),
+      payrollNames: cleanPayrollNames(v.payrollNames),
       firstDay: isClaimDay(v.firstDay) ? v.firstDay : undefined,
       lastDay: isClaimDay(v.lastDay) ? v.lastDay : undefined,
       linkTo: text(v.linkTo) && claimEmployerKey(text(v.linkTo)!) !== claimEmployerKey(key) ? text(v.linkTo) : undefined,
@@ -917,7 +941,34 @@ export function claimSummary(
   const calendarNames = [...new Set(jobs.filter(j => j.status !== 'cancelled' && j.client?.trim())
     .flatMap(j => { const own = employerOf(j, employers).name; return [own, linkedName(own)]; }))];
   const stubNames = new Map<string, string>();
+  // Payroll names you've given an employer: a stub printed with one goes
+  // under that employer. A name two employers both list is left alone.
+  const payrollOwners = new Map<string, { name: string; owners: Set<string> }>();
+  for (const [key, v] of Object.entries(info)) {
+    for (const p of v.payrollNames ?? []) {
+      const k = sameEmployerKey(p);
+      if (!k) continue;
+      const cur = payrollOwners.get(k) ?? { name: p, owners: new Set<string>() };
+      cur.owners.add(key);
+      payrollOwners.set(k, cur);
+    }
+  }
+  const byPayrollName = (typed: string): string | undefined => {
+    let best: { owner: string; score: number } | undefined;
+    for (const [k, { name, owners }] of payrollOwners) {
+      if (owners.size !== 1) continue;
+      // As typed, so "Cast & Crew Productions" on a stub finds "Cast & Crew Production Services".
+      const score = sameEmployerKey(typed) === k ? 1 : nameSimilarity(typed, name);
+      if (score >= AUTO_MATCH_THRESHOLD && (!best || score > best.score)) best = { owner: [...owners][0], score };
+    }
+    if (!best) return undefined;
+    // Its name as the calendar or its stubs spell it.
+    return calendarNames.find(n => claimEmployerKey(n) === best!.owner)
+      ?? stubs.find(s => typeof s.employer === 'string' && claimEmployerKey(s.employer) === best!.owner)?.employer;
+  };
   const stubEmployer = (typed: string): string => {
+    const owner = byPayrollName(typed);
+    if (owner && claimEmployerKey(owner) !== claimEmployerKey(typed)) return linkedName(owner);
     const { name } = employerOf({ client: typed } as Job, employers);
     if (calendarNames.some(n => n.toLowerCase() === name.toLowerCase())) return linkedName(name);
     let best: { name: string; score: number } | undefined;

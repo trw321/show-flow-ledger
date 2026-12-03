@@ -15,7 +15,7 @@ import { roundHours } from '@/lib/hoursFormat';
 import { compareCalls, netHoursWorked } from '@/lib/payCalc';
 import { splitShifts } from '@/lib/projectGrouping';
 import {
-  claimDay, claimEmployerKey, claimMoney, claimNameOf, howLongText, isClaimDay, isUnclearEmployer, suggestEmployer, weekEndingFor,
+  claimDay, claimEmployerKey, claimMoney, claimNameOf, cleanPayrollNames, howLongText, isClaimDay, isUnclearEmployer, suggestEmployer, weekEndingFor,
   type ClaimEmployer, type ClaimEmployerInfo, type ClaimStub, type WeekEnd,
 } from '@/lib/unemployment';
 import { openDayAndReturn, openShiftAndReturn } from '@/lib/returnSpot';
@@ -97,6 +97,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   };
   const key = claimEmployerKey(e.name);
   const [draft, setDraft] = useState<ClaimEmployerInfo | null>(null);
+  /** The payroll names being typed, one a line: split when saved, so a line can be started. */
+  const [payrollText, setPayrollText] = useState('');
   const [who, setWho] = useState('');
   /** Picking the employer this one is the same as. */
   const [linking, setLinking] = useState(false);
@@ -126,6 +128,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   const save = () => {
     if (!draft) return;
     const clean = Object.fromEntries(Object.entries(draft).filter(([, v]) => typeof v === 'string' && v.trim())) as ClaimEmployerInfo;
+    const payrollNames = cleanPayrollNames(payrollText.split(/\n|;/));
+    if (payrollNames) clean.payrollNames = payrollNames;
     const next = { ...prefs.claimEmployers };
     if (Object.keys(clean).length) next[key] = clean; else delete next[key];
     setClaimEmployers(next);
@@ -192,6 +196,9 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         </span>
       </div>
       {e.info?.claimName && <p className="text-[11px] text-mono text-muted-foreground">On the calendar as {e.name}</p>}
+      {!!e.info?.payrollNames?.length && (
+        <p className="text-[11px] text-mono text-muted-foreground" data-testid="employer-payroll-shown">Payroll: {e.info.payrollNames.join(' · ')}</p>
+      )}
       <p className="mt-1 flex flex-wrap items-center gap-1.5">
         {longest === 'stretch' && <span className={cn(TAG, 'border-[hsl(46_100%_58%)] text-[hsl(46_100%_58%)]')}>Longest</span>}
         {longest === 'days' && <span className={cn(TAG, 'border-[hsl(46_100%_58%)] text-[hsl(46_100%_58%)]')}>Most days</span>}
@@ -374,7 +381,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
             </div>
           )}
           {open && <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setDraft({ ...(e.info ?? {}) })} data-testid="employer-edit"
+            <button type="button" onClick={() => { setDraft({ ...(e.info ?? {}) }); setPayrollText((e.info?.payrollNames ?? []).join('\n')); }} data-testid="employer-edit"
               className="pixel-button pick-off flex min-w-[5.5rem] flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold text-mono">
               <Pencil size={12} aria-hidden /> Edit
             </button>
@@ -385,7 +392,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
               </button>
             )}
             {(e.info?.address || e.info?.phone) && (
-              <button type="button" onClick={() => void copyText([claimNameOf(e), e.info?.address, e.info?.phone].filter(Boolean).join('\n'))}
+              <button type="button" onClick={() => void copyText([claimNameOf(e), ...(e.info?.payrollNames ?? []).map(p => `Payroll: ${p}`), e.info?.address, e.info?.phone].filter(Boolean).join('\n'))}
                 className="pixel-button pick-off flex min-w-[5.5rem] flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold text-mono">
                 <Copy size={12} aria-hidden /> Copy details
               </button>
@@ -429,6 +436,12 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                 onChange={ev => setDraft({ ...draft, [field]: ev.target.value })} className="text-mono text-[13px]" data-testid={`employer-${field}`} />
             </label>
           ))}
+          <label className="block space-y-1">
+            <span className={LABEL}>Payroll names</span>
+            <Textarea value={payrollText} rows={2} placeholder={'Other official names on its stubs, one a line\nCast & Crew Production Services'}
+              onChange={ev => setPayrollText(ev.target.value)} className="text-mono text-[13px]" data-testid="employer-payroll-names" />
+            <span className="block text-[11px] text-mono text-muted-foreground">Payroll companies or employers of record it pays you through. A stub under one of these names counts here.</span>
+          </label>
           <label className="block space-y-1">
             <span className={LABEL}>Note</span>
             <Textarea value={draft.note ?? ''} rows={2} placeholder="Reason for leaving, who to ask for"
