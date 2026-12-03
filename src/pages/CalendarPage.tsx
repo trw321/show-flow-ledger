@@ -1362,7 +1362,8 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     () => project.reduce((sum, j) => {
       if (j.date > localToday()) return sum;
       const b = jobPayBreakdown(j, data.jobs, data.employers, prefs.payer);
-      return { gross: sum.gross + b.gross, net: sum.net + b.net };
+      // Gross as a stub prints it: vacation paid in the check is in it.
+      return { gross: sum.gross + b.gross + b.vacation, net: sum.net + b.net };
     }, { gross: 0, net: 0 }),
     [project, data.jobs, data.employers, prefs.payer],
   );

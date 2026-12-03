@@ -896,6 +896,13 @@ describe('the pay stub reigns over the estimate and the deposit, counted once (Y
     expect(run([stubPay], [misread]).gross).toBeCloseTo(991.68, 2);
   });
 
+  it('8% vacation paid in the check is in the estimated gross, as on the stub', () => {
+    const ybca = { id: 'e', name: base.client, vacationPercent: 8, createdAt: 'x' } as Employer;
+    const s = claimSummary([d1, d2], [ybca], EMPTY_PROFILE, '2026-09-01', '2026-09-30', 6, [], {}, false, [deposit]);
+    // 16 h x $57.39 = $918.24, + 8% = $991.70: the stub's $991.68 rounds the rate first.
+    expect(s.gross).toBeCloseTo(991.7, 2);
+  });
+
   it('a gross read under what landed is a misread, not a gross', () => {
     const low = { ...stubPay, matchProof: { kind: 'stub' as const, at: 'x', read: { amount: 818.67, gross: 518.67 } } } as Income;
     expect(knownGross(low)).toBeUndefined();

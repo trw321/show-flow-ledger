@@ -659,6 +659,17 @@ export function knownGross(payment: Income): number | undefined {
 }
 
 /**
+ * A shift's gross wages as a pay stub prints them: the app's gross, plus the
+ * vacation pay (fringe) that comes in the same check. The app keeps vacation
+ * apart from its gross elsewhere; a claim asks for wages, and a stub's gross
+ * has it in (Yerba Buena, Sep 2026: 16 h at $57.39 + 8% = $991.68 gross).
+ */
+export function wagesGross(job: Job, jobs: Job[], employers: Employer[], payer: PayerProfile): number {
+  const b = jobPayBreakdown(job, jobs, employers, payer);
+  return b.gross + b.vacation;
+}
+
+/**
  * Gross from the pay stubs of the payments for your shifts (knownGross: read
  * off the stub, or typed as the gross). A stub is what was really paid, so it
  * takes the place of the app's estimate, rate or no rate; without a stub the
@@ -682,7 +693,7 @@ export function checkPayFromStubs(jobs: Job[], income: Income[], employers: Empl
     const gross = knownGross(check)!;
     const shifts = shiftsPaidBy(check, jobs, once, employers, payer).filter(j => j.status !== 'cancelled');
     if (shifts.length === 0) continue;
-    const estimates = shifts.map(j => jobPayBreakdown(j, jobs, employers, payer).gross);
+    const estimates = shifts.map(j => wagesGross(j, jobs, employers, payer));
     const estimate = estimates.reduce((x, y) => x + y, 0);
     const hours = shifts.map(j => netHoursWorked(j));
     const total = hours.reduce((x, y) => x + y, 0);
@@ -789,7 +800,7 @@ export function claimSummary(
     if (job.status === 'cancelled' || !isClaimDay(job.date) || job.date < from || job.date > through) continue;
     const week = weeks.get(weekEndingFor(job.date, weekEnd));
     if (!week) continue;
-    const estimate = jobPayBreakdown(job, jobs, employers, payer).gross;
+    const estimate = wagesGross(job, jobs, employers, payer);
     const fromCheck = checkPay.get(job.id);
     const gross = fromCheck ?? estimate;
     const hours = job.pto ? 0 : netHoursWorked(job);
@@ -973,7 +984,7 @@ export function claimSummary(
     const paidShift = (j: Job) => !stub.shiftIds || stub.shiftIds.includes(j.id);
     const shifts = inDates.filter(paidShift);
     const asCovered = (j: Job): CoveredShift => ({
-      jobId: j.id, date: j.date, hours: roundHours(j.pto ? 0 : netHoursWorked(j)), estimate: cents(jobPayBreakdown(j, jobs, employers, payer).gross), share: 0,
+      jobId: j.id, date: j.date, hours: roundHours(j.pto ? 0 : netHoursWorked(j)), estimate: cents(wagesGross(j, jobs, employers, payer)), share: 0,
       ...(Number(j.hourlyRate) > 0 ? { rate: Number(j.hourlyRate) } : {}),
     });
     const left = inDates.filter(j => !paidShift(j)).map(asCovered).filter(c => c.hours > 0 || c.estimate > 0);
@@ -981,7 +992,7 @@ export function claimSummary(
     if (left.length > 0 || fits) stubExtras.set(stub.id, { ...(left.length > 0 ? { left } : {}), ...(fits ? { fits } : {}) });
     // gross: the estimate, to compare with; counted: what its line has for it (a payment's stub, else the estimate).
     const workedAll = shifts.map(j => {
-      const gross = jobPayBreakdown(j, jobs, employers, payer).gross;
+      const gross = wagesGross(j, jobs, employers, payer);
       return { job: j, date: j.date, hours: j.pto ? 0 : netHoursWorked(j), gross, counted: checkPay.get(j.id) ?? gross };
     })
       .filter(x => x.hours > 0 || x.counted > 0)

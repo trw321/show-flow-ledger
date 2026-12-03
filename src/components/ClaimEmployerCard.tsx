@@ -191,7 +191,14 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         {unclear && <span className={cn(TAG, 'border-dot-overdue text-dot-overdue')} data-testid="unclear-tag">Not sure who this is</span>}
         {e.datesSet && <span className={cn(TAG, 'border-border text-muted-foreground')}>Days set by you</span>}
       </p>
-      {e.paidBy && <p className="text-[11px] text-mono text-muted-foreground">Paid by {e.paidBy}</p>}
+      {/* Folded: the dates, days and hours in a line. The rest opens with a tap. */}
+      {!open && !draft && (
+        <button type="button" onClick={() => setOpen(true)} data-testid="employer-folded"
+          className="mt-0.5 block w-full text-left text-[11px] text-mono text-muted-foreground active:opacity-70">
+          {e.firstDay === e.lastDay ? claimDay(e.firstDay, false) : `${claimDay(e.firstDay, false)} – ${claimDay(e.lastDay, false)}`} · {e.days} day{e.days === 1 ? '' : 's'}{e.fromStub ? ' + stubs' : ''} · {e.hours} h
+        </button>
+      )}
+      {open && e.paidBy && <p className="text-[11px] text-mono text-muted-foreground">Paid by {e.paidBy}</p>}
       {/* A stub standing in for more days than its hours cover: its figures replace them all, so say so, and offer the days it fits. */}
       {stubFits.map(({ stub, fits, days }) => (
         <div key={stub.id} className="mt-2 space-y-1.5 border border-[hsl(46_100%_58%/0.55)] p-2" data-testid="employer-stub-fits">
@@ -205,7 +212,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         </div>
       ))}
       {/* Other names counted here: each can be unlinked. */}
-      {e.linked && e.linked.length > 0 && (
+      {open && e.linked && e.linked.length > 0 && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-mono text-muted-foreground" data-testid="employer-linked">
           <span>Also counts:</span>
           {e.linked.map(n => (
@@ -216,10 +223,10 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           ))}
         </div>
       )}
-      {(e.info?.address || e.info?.phone) && (
+      {open && (e.info?.address || e.info?.phone) && (
         <p className="mt-1 text-[11px] text-mono">{[e.info.address, e.info.phone].filter(Boolean).join(' · ')}</p>
       )}
-      {e.info?.note && <p className="text-[11px] text-mono text-muted-foreground">{e.info.note}</p>}
+      {open && e.info?.note && <p className="text-[11px] text-mono text-muted-foreground">{e.info.note}</p>}
 
       {/* An employer the app couldn't name: what it was going on, and the fix. */}
       {unclear && shifts.length > 0 && (
@@ -250,9 +257,9 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         </div>
       )}
 
-      {!draft ? (
+      {!draft ? (open || addingStub || linking) && (
         <>
-          <dl onClick={() => setOpen(o => !o)} className="mt-2 grid cursor-pointer grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5 text-[12px] text-mono">
+          {open && <dl onClick={() => setOpen(o => !o)} className="mt-2 grid cursor-pointer grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5 text-[12px] text-mono">
             <dt className={LABEL}>First day</dt><dd className="text-right">{claimDay(e.firstDay, false)}</dd>
             <dt className={LABEL}>Last day</dt><dd className="text-right">{claimDay(e.lastDay, false)}</dd>
             <dt className={LABEL}>How long</dt><dd className="text-right" data-testid="how-long">{howLongText(e.firstDay, e.lastDay)}</dd>
@@ -268,7 +275,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                 </dd>
               </>
             )}
-          </dl>
+          </dl>}
 
           {/* Its weeks, opened by a tap on the box. */}
           {open && (
@@ -349,7 +356,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
               )}
             </div>
           )}
-          <div className="mt-2 flex flex-wrap gap-2">
+          {open && <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" onClick={() => setDraft({ ...(e.info ?? {}) })} data-testid="employer-edit"
               className="pixel-button pick-off flex min-w-[5.5rem] flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold text-mono">
               <Pencil size={12} aria-hidden /> Edit
@@ -366,7 +373,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                 <Copy size={12} aria-hidden /> Copy details
               </button>
             )}
-          </div>
+          </div>}
           {/* A pay stub for this employer, typed in right here. */}
           {addingStub && (
             // This box's employer, already in: asked only when the app couldn't name it.
