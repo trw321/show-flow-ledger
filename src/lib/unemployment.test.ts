@@ -722,17 +722,19 @@ describe("a pay stub on a calendar shift, onto the claim", () => {
 
 });
 
-describe('a shift with no rate counts its payment only when the gross is known', () => {
+describe('a shift with no rate counts its payment: the gross when known, else the take-home marked NET', () => {
   // As it really was: Bristol Riverside, Jun 28, 1:30-7:30, no rate, with a
-  // $241.64 payment linked. A payment's amount is the take-home: never gross.
+  // $241.64 payment linked. A payment's amount is the take-home: never taken
+  // as gross, but counted as NET rather than $0 (owner, 2026-12-02: "not the
+  // net one i have added, why?").
   const bristol = job('br', '2026-06-28', 'Bristol Riverside Theatre', { hourlyRate: undefined, hoursWorked: undefined, startTime: '01:30 PM', endTime: '07:30 PM' });
   const net = { id: 'c', jobId: 'br', client: 'BRISTOL RIVERSIDE THEATER COMPANY, INC.', description: 'Regular Pay', amount: 241.64, date: '2026-07-02', status: 'paid' as const, createdAt: 'x' } as Income;
   const withGross = (gross: number) => ({ ...net, matchProof: { kind: 'stub' as const, at: 'x', read: { amount: 241.64, gross } } }) as Income;
   const run = (jobs: Job[], income: Income[]) => claimSummary(jobs, [], EMPTY_PROFILE, '2026-06-01', '2026-07-31', 6, [], {}, false, income);
   const week = (s: ReturnType<typeof run>, end: string) => s.weeks.find(w => w.weekEnding === end)!;
 
-  it('never takes the take-home as gross', () => {
-    expect(week(run([bristol], [net]), '2026-07-04').gross).toBe(0);
+  it('never takes the take-home as gross: it counts, marked NET', () => {
+    expect(week(run([bristol], [net]), '2026-07-04').lines[0]).toMatchObject({ gross: 241.64, fromNet: true });
     expect(knownGross(net)).toBeUndefined();
   });
 
@@ -744,7 +746,7 @@ describe('a shift with no rate counts its payment only when the gross is known',
   it('counts a gross typed in as gross, not a net typed in', () => {
     const typed = (as: 'gross' | 'net') => ({ ...net, matchProof: { kind: 'manual' as const, at: 'x', typed: { as, gross: as === 'gross' ? 280 : undefined } } }) as Income;
     expect(week(run([bristol], [typed('gross')]), '2026-07-04').gross).toBe(280);
-    expect(week(run([bristol], [typed('net')]), '2026-07-04').gross).toBe(0);
+    expect(week(run([bristol], [typed('net')]), '2026-07-04').lines[0]).toMatchObject({ gross: 241.64, fromNet: true });
   });
 
   it('shares a known gross over the unrated days it paid, by hours', () => {
@@ -759,7 +761,9 @@ describe('a shift with no rate counts its payment only when the gross is known',
     expect(week(run([rated], [net]), '2026-07-04').lines[0]).toMatchObject({ gross: 300 });
     expect(week(run([rated], [withGross(999)]), '2026-07-04').lines[0]).toMatchObject({ gross: 999, fromCheck: true });
     const g = withGross(300);
-    for (const bad of [{ ...g, status: 'pending' as const }, { ...g, jobId: undefined }, { ...g, description: 'Supplemental Savings Plan' }, withGross(NaN), { ...g, jobId: 'gone' }]) {
+    // A gross read as nonsense: what came in still counts, as NET.
+    expect(week(run([bristol], [withGross(NaN)]), '2026-07-04').lines[0]).toMatchObject({ gross: 241.64, fromNet: true });
+    for (const bad of [{ ...g, status: 'pending' as const }, { ...g, jobId: undefined }, { ...g, description: 'Supplemental Savings Plan' }, { ...g, jobId: 'gone' }]) {
       expect(week(run([bristol], [bad as Income]), '2026-07-04').gross).toBe(0);
     }
   });
@@ -938,5 +942,39 @@ describe('Bristol Riverside, Jun 2026: a stub read a little off, a shift with no
       expect(byWeek['2026-07-04']).toBeGreaterThan(130);
       expect(byWeek['2026-06-27'] + byWeek['2026-07-04']).toBeCloseTo(287.75, 2);
     }
+  });
+});
+
+describe('Elliott Lewis, Apr 2026: a shift with no rate and no stub, a deposit typed in', () => {
+  const payer = { locals: [{ local: '8', unionDuesPercent: 4 }] };
+  const unrated = job('a', '2026-04-30', 'Elliott Lewis', { hourlyRate: undefined, hoursWorked: 10, startTime: '8:00 AM', endTime: '6:00 PM' });
+  const rated = job('b', '2026-09-28', 'Elliott Lewis', { hourlyRate: 50, hoursWorked: 4, startTime: '8:00 AM', endTime: '12:00 PM' });
+  const deposit = (jobId: string, amount: number, extra: Partial<Income> = {}) => ({ id: 'p' + jobId, jobId, client: 'Elliott Lewis', description: 'Added by hand', amount, date: '2026-05-07', status: 'paid', createdAt: 'x', enteredByHand: true, matchProof: { kind: 'manual' }, ...extra }) as unknown as Income;
+  const run = (income: Income[], jobs = [unrated, rated]) => claimSummary(jobs, [], payer as never, '2026-04-01', '2026-09-30', 6, [], {}, false, income);
+
+  it('counts what came in, marked as take-home', () => {
+    const s = run([deposit('a', 445.3)]);
+    const line = s.weeks.find(w => w.weekEnding === '2026-05-02')!.lines[0];
+    expect(line).toMatchObject({ gross: 445.3, hours: 10, fromNet: true });
+    expect(s.gross).toBeCloseTo(645.3, 2);
+  });
+
+  it("keeps a rated shift's estimate over its deposit", () => {
+    const s = run([deposit('b', 150, { date: '2026-10-05' })]);
+    const line = s.weeks.find(w => w.weekEnding === '2026-10-03')!.lines[0];
+    expect(line.gross).toBe(200);
+    expect(line.fromNet).toBeUndefined();
+  });
+
+  it("uses a stub's gross over what came in", () => {
+    const s = run([deposit('a', 445.3, { matchProof: { kind: 'stub', read: { amount: 445.3, gross: 520 } } } as Partial<Income>)]);
+    const line = s.weeks.find(w => w.weekEnding === '2026-05-02')!.lines[0];
+    expect(line).toMatchObject({ gross: 520, fromCheck: true });
+    expect(line.fromNet).toBeUndefined();
+  });
+
+  it('leaves a pending payment out', () => {
+    const s = run([deposit('a', 445.3, { status: 'pending' })]);
+    expect(s.weeks.find(w => w.weekEnding === '2026-05-02')!.lines[0].gross).toBe(0);
   });
 });

@@ -34,6 +34,8 @@ export interface ClaimLine {
   perStub?: boolean;
   /** Some of its shifts have no rate, so the known gross of their payment is their pay (see checkPayForUnrated). */
   fromCheck?: boolean;
+  /** Shifts with no rate and no stub: the take-home that came in for them counts (see netPayForUnpriced). Less than the gross. */
+  fromNet?: boolean;
   /**
    * A pay stub covers these shifts and says this gross for them (its share
    * of the week), shown beside the estimate. Not counted: the estimate is,
@@ -726,6 +728,33 @@ export function checkPayFromStubs(jobs: Job[], income: Income[], employers: Empl
 }
 
 /**
+ * What came in for shifts the app can't price (no rate) and no stub covers:
+ * the payment's amount, shared by hours. It's take-home, so less than the
+ * gross, but nearer than the $0 an estimate with no rate comes to (Elliott
+ * Lewis, Apr 30 2026: 10 h, no rate, a $445.30 deposit typed in). Only when
+ * none of the shifts it paid has an estimate: a shift with a rate keeps its
+ * estimated gross, and a stub's gross always wins.
+ */
+export function netPayForUnpriced(jobs: Job[], income: Income[], employers: Employer[], payer: PayerProfile, checkPay: Map<string, number>): Map<string, number> {
+  const out = new Map<string, number>();
+  const paid = income.filter(c => c.status === 'paid' && c.jobId && !isSavingsPlanPayout(c.client, c.description));
+  const groups = samePaycheckGroups(paid, { money: true });
+  const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
+  const once = income.filter(i => !dropped.has(i.id));
+  for (const { first, repeats } of groups) {
+    if ([first, ...repeats].some(c => knownGross(c, jobs) !== undefined)) continue;
+    const amount = Number(first.amount);
+    if (!(amount > 0) || !Number.isFinite(amount)) continue;
+    const shifts = shiftsPaidBy(first, jobs, once, employers, payer).filter(j => j.status !== 'cancelled');
+    if (shifts.length === 0 || shifts.some(j => checkPay.has(j.id) || wagesGross(j, jobs, employers, payer) > 0)) continue;
+    const hours = shifts.map(j => netHoursWorked(j));
+    const total = hours.reduce((x, y) => x + y, 0);
+    shifts.forEach((j, i) => out.set(j.id, cents((out.get(j.id) ?? 0) + amount * (total > 0 ? hours[i] / total : 1 / shifts.length))));
+  }
+  return out;
+}
+
+/**
  * Gross and net as read off a stub, put right: the bigger one is the gross
  * (nothing is taken out to make the take-home bigger), so a pair read the
  * wrong way round is turned back.
@@ -820,13 +849,15 @@ export function claimSummary(
     return name;
   };
   const checkPay = income.length > 0 ? checkPayFromStubs(jobs, income, employers, payer) : new Map<string, number>();
+  const netPay = income.length > 0 ? netPayForUnpriced(jobs, income, employers, payer, checkPay) : new Map<string, number>();
   for (const job of jobs) {
     if (job.status === 'cancelled' || !isClaimDay(job.date) || job.date < from || job.date > through) continue;
     const week = weeks.get(weekEndingFor(job.date, weekEnd));
     if (!week) continue;
     const estimate = wagesGross(job, jobs, employers, payer);
     const fromCheck = checkPay.get(job.id);
-    const gross = fromCheck ?? estimate;
+    const fromNet = fromCheck === undefined ? netPay.get(job.id) : undefined;
+    const gross = fromCheck ?? fromNet ?? estimate;
     const hours = job.pto ? 0 : netHoursWorked(job);
     // Nothing worked or paid: a plan, not work.
     if (gross <= 0 && hours <= 0) continue;
@@ -838,6 +869,7 @@ export function claimSummary(
     let line = week.lines.find(l => !l.fromStub && l.employer.toLowerCase() === name.toLowerCase());
     if (!line) week.lines.push(line = { employer: name, hours: 0, gross: 0 });
     if (fromCheck) line.fromCheck = true;
+    if (fromNet) line.fromNet = true;
     line.hours += hours;
     line.gross += gross;
     week.hours += hours;
@@ -1018,7 +1050,7 @@ export function claimSummary(
     // gross: the estimate, to compare with; counted: what its line has for it (a payment's stub, else the estimate).
     const workedAll = shifts.map(j => {
       const gross = wagesGross(j, jobs, employers, payer);
-      return { job: j, date: j.date, hours: j.pto ? 0 : netHoursWorked(j), gross, counted: checkPay.get(j.id) ?? gross };
+      return { job: j, date: j.date, hours: j.pto ? 0 : netHoursWorked(j), gross, counted: checkPay.get(j.id) ?? netPay.get(j.id) ?? gross };
     })
       .filter(x => x.hours > 0 || x.counted > 0)
       .sort((x, y) => x.date.localeCompare(y.date));
