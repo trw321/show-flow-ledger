@@ -5,7 +5,11 @@ function normalize(s: string): string {
     .toLowerCase()
     .trim()
     .replace(/[.,/]/g, ' ')
-    .replace(/\b(inc|llc|co|corp|productions?|prod)\b/g, '')
+    // One name however it's spelled: "Bristol Riverside Theatre" is
+    // "BRISTOL RIVERSIDE THEATER COMPANY, INC." on its pay stub.
+    .replace(/\btheatre\b/g, 'theater')
+    .replace(/\bcentre\b/g, 'center')
+    .replace(/\b(inc|incorporated|llc|ltd|co|company|corp|corporation|productions?|prod)\b/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

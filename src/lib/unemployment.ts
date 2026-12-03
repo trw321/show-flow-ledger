@@ -679,6 +679,16 @@ export function wagesGross(job: Job, jobs: Job[], employers: Employer[], payer: 
 }
 
 /**
+ * Whether a stub's pay is shared over its shifts as their estimates are:
+ * only when every shift worked has one. A shift with hours and no rate would
+ * get none of it, so then it goes by hours (Bristol Riverside, Jun 2026: the
+ * Jun 28 shift had no rate, and the stub's $287.75 all went on Jun 27).
+ */
+function sharesByEstimate(shifts: { gross: number; hours: number }[]): boolean {
+  return shifts.some(x => x.gross > 0) && shifts.every(x => x.gross > 0 || x.hours <= 0);
+}
+
+/**
  * Gross from the pay stubs of the payments for your shifts (knownGross: read
  * off the stub, or typed as the gross). A stub is what was really paid, so it
  * takes the place of the app's estimate, rate or no rate; without a stub the
@@ -706,8 +716,9 @@ export function checkPayFromStubs(jobs: Job[], income: Income[], employers: Empl
     const estimate = estimates.reduce((x, y) => x + y, 0);
     const hours = shifts.map(j => netHoursWorked(j));
     const total = hours.reduce((x, y) => x + y, 0);
+    const byEstimate = sharesByEstimate(shifts.map((_, i) => ({ gross: estimates[i], hours: hours[i] })));
     shifts.forEach((j, i) => {
-      const share = estimate > 0 ? estimates[i] / estimate : total > 0 ? hours[i] / total : 1 / shifts.length;
+      const share = byEstimate ? estimates[i] / estimate : total > 0 ? hours[i] / total : 1 / shifts.length;
       out.set(j.id, cents((out.get(j.id) ?? 0) + gross * share));
     });
   }
@@ -738,7 +749,11 @@ export function grossDoubt(stub: { gross: number; net?: number; hours: number; r
     return `Its gross is the same as its take-home (${claimMoney(stub.net)}): the gross may have been read as the net. Check the stub.`;
   }
   const floor = stub.rate && stub.hours > 0 ? stub.rate * stub.hours : 0;
-  if (floor > 0 && stub.gross + 1 < floor) {
+  // A take-home under it says the gross isn't the take-home: the rate or
+  // hours were read a little off (Bristol Riverside, Jun 2026: $287.75 gross,
+  // $241.69 net, read as 12.75 h at $23; 12.5 h at $23.02 is $287.75).
+  const netUnder = stub.net !== undefined && stub.net > 0 && stub.net + 0.005 < stub.gross;
+  if (floor > 0 && stub.gross + 1 < floor && !netUnder) {
     return `${roundHours(stub.hours)} h at ${claimMoney(stub.rate!)} is ${claimMoney(floor)}, more than this gross of ${claimMoney(stub.gross)}: that may be the take-home. Check the stub's gross.`;
   }
   return undefined;
@@ -928,9 +943,10 @@ export function claimSummary(
       const estimate = covered.reduce((t, x) => t + x.gross, 0);
       // The part of the stub its shifts on the calendar account for, by hours.
       const part = stub.hours > 0 && calHours > 0 ? Math.min(1, calHours / stub.hours) : 1;
+      const byEstimate = sharesByEstimate(covered);
       for (const x of covered) {
         if (x.date < from || x.date > through) continue;
-        const share = estimate > 0 ? x.gross / estimate : calHours > 0 ? x.hours / calHours : 1 / covered.length;
+        const share = byEstimate ? x.gross / estimate : calHours > 0 ? x.hours / calHours : 1 / covered.length;
         const hShare = calHours > 0 ? x.hours / calHours : share;
         put(weekEndingFor(x.date, weekEnd), stub.gross * part * share, stub.hours > 0 ? stub.hours * part * hShare : x.hours);
       }
@@ -1035,8 +1051,9 @@ export function claimSummary(
       const doubt = stubGrossDoubt(stub, income);
       const usesPay = !doubt && (useStubPay || !stub.useEstimate);
       // Each shift's part of the stub: as their estimates are, else their hours, else evenly.
+      const byEstimate = sharesByEstimate(worked);
       const part = (x: { gross: number; hours: number }) =>
-        estimate > 0 ? x.gross / estimate : workedHours > 0 ? x.hours / workedHours : 1 / worked.length;
+        byEstimate ? x.gross / estimate : workedHours > 0 ? x.hours / workedHours : 1 / worked.length;
       const covered: CoveredShift[] = worked.map(x => ({
         jobId: x.job.id, date: x.date, hours: roundHours(x.hours), estimate: cents(x.gross), share: cents(stub.gross * part(x)),
         ...(Number(x.job.hourlyRate) > 0 ? { rate: Number(x.job.hourlyRate) } : {}),
@@ -1060,7 +1077,7 @@ export function claimSummary(
           perWeek.set(k, { gross: cur.gross + x.gross, hours: cur.hours + x.hours, n: cur.n + 1 });
         }
         const share = (w: { gross: number; hours: number; n: number }) =>
-          estimate > 0 ? w.gross / estimate : workedHours > 0 ? w.hours / workedHours : w.n / worked.length;
+          byEstimate ? w.gross / estimate : workedHours > 0 ? w.hours / workedHours : w.n / worked.length;
         const said = { gross: 0, hours: 0, estimate: 0 };
         for (const [ending, w] of perWeek) {
           const line = weeks.get(ending)?.lines.find(l => !l.fromStub && l.employer.toLowerCase() === id);

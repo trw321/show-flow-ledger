@@ -909,3 +909,34 @@ describe('the pay stub reigns over the estimate and the deposit, counted once (Y
     expect(sep12(run([low])).gross).toBeCloseTo(918.24, 2);
   });
 });
+
+describe('Bristol Riverside, Jun 2026: a stub read a little off, a shift with no rate', () => {
+  // Real records: Jun 27 at $23.02 for 6.5 h; Jun 28, 6 h with no rate yet.
+  // The stub: $287.75 gross, $241.69 take-home, read as 12.75 h at $23
+  // (12.5 h at $23.02 is $287.75).
+  const payer = { locals: [{ local: '8', unionDuesPercent: 4 }] };
+  const shifts = [
+    job('a', '2026-06-27', 'Bristol Riverside Theatre', { startTime: '01:30 PM', endTime: '08:00 PM', hourlyRate: 23.02, hoursWorked: 6.5, local: 'ia8' }),
+    job('b', '2026-06-28', 'Bristol Riverside Theatre', { startTime: '01:30 PM', endTime: '07:30 PM', hourlyRate: undefined, hoursWorked: undefined, local: 'ia8' }),
+  ];
+  const income = [{ id: 'p', jobId: 'b', client: 'BRISTOL RIVERSIDE THEATER COMPANY, INC.', description: 'Regular Pay', amount: 241.64, date: '2026-07-02', status: 'paid', proofRef: 'storage:x.jpg', createdAt: 'x', matchProof: { kind: 'stub', read: { date: '2026-07-02', amount: 241.64 } } }] as unknown as Income[];
+  const stub: ClaimStub = { id: 's', employer: 'Bristol Riverside Theater Company, Inc.', start: '2026-06-22', end: '2026-06-28', hours: 12.75, gross: 287.75, net: 241.69, rate: 23, paidOn: '2026-07-02', fromPayment: 'p' } as ClaimStub;
+  const run = (info = {}) => claimSummary(shifts, [], payer as never, '2026-06-01', '2026-07-31', 6, [stub], info, false, income);
+
+  it("doesn't doubt a gross with a smaller take-home beside it", () => {
+    expect(grossDoubt({ gross: 287.75, net: 241.69, hours: 12.75, rate: 23 })).toBeUndefined();
+    // No take-home to go by: still asked about.
+    expect(grossDoubt({ gross: 287.75, hours: 12.75, rate: 23 })).toMatch(/\$293\.25/);
+  });
+
+  it("counts the stub's gross, linked or not, shared by hours over both days", () => {
+    for (const info of [{}, { 'bristol riverside theatre': { linkTo: 'Bristol Riverside Theater Company, Inc.' } }]) {
+      const s = run(info);
+      expect(s.gross).toBeCloseTo(287.75, 2);
+      expect(s.employers).toHaveLength(1);
+      const byWeek = Object.fromEntries(s.weeks.filter(w => w.hours > 0).map(w => [w.weekEnding, w.gross]));
+      expect(byWeek['2026-07-04']).toBeGreaterThan(130);
+      expect(byWeek['2026-06-27'] + byWeek['2026-07-04']).toBeCloseTo(287.75, 2);
+    }
+  });
+});
