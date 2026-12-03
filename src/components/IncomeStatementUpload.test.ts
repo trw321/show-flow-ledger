@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { findLinkedJob, kindOfRead, looksLikeStubOnly, type ParsedIncome } from './IncomeStatementUpload';
+import { canTakeStub, findLinkedJob, kindOfRead, looksLikeStubOnly, readAsStub, type ParsedIncome } from './IncomeStatementUpload';
+import type { Income } from '@/lib/store';
 import type { MatchContext } from '@/lib/paymentMatch';
 import type { Job } from '@/lib/store';
 
@@ -95,5 +96,22 @@ describe('what a photo was', () => {
 
   it('reads a payroll company\'s bank line as a deposit when the reader didn\'t say', () => {
     expect(kindOfRead(read({ client: 'ODEUM LABOR', description: 'SERV PAYROLL' }), false)).toBe('deposit');
+  });
+});
+
+describe('money in and the pay stub are two marks', () => {
+  it('reads a stub from the reader, its words, or a gross above what landed', () => {
+    expect(readAsStub(paid({ kind: 'stub' }))).toBe(true);
+    expect(readAsStub(paid({ description: 'Earnings Statement' }))).toBe(true);
+    expect(readAsStub(paid({ description: 'Payroll Net Check', amount: 818.67, grossPay: 991.68 }))).toBe(true);
+    expect(readAsStub(paid({ description: 'Direct deposit' }))).toBe(false);
+    expect(readAsStub(paid({ description: 'Direct deposit', grossPay: Number('x') }))).toBe(false);
+  });
+
+  it('a stub can go onto money already in, unless it has a stub or a photo already', () => {
+    const dep = { id: 'd', client: 'YERBA BUENA CTR', description: 'Direct deposit', amount: 818.67, date: '2026-09-25', status: 'paid', createdAt: 'x' } as Income;
+    expect(canTakeStub(dep)).toBe(true);
+    expect(canTakeStub({ ...dep, proofRef: 'p.jpg' })).toBe(false);
+    expect(canTakeStub({ ...dep, matchProof: { kind: 'stub', at: 'x' } })).toBe(false);
   });
 });

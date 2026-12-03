@@ -89,6 +89,16 @@ export function looksLikeStubOnly(txn: ParsedIncome): boolean {
     && !/\b(check|cheque|deposit|deposited|direct deposit|ach|transfer)\b/.test(what);
 }
 
+/** A payment a stub can go onto: it has no stub of its own yet, and no other photo to lose. */
+export function canTakeStub(p: Income): boolean {
+  return p.matchProof?.kind !== 'stub' && !p.proofRef;
+}
+
+/** The stub for a payment already recorded: read as a stub, and that payment can take it. */
+function stubFor(recorded: Income, txn: ParsedIncome): boolean {
+  return readAsStub(txn) && canTakeStub(recorded);
+}
+
 const day = (iso: string) => format(parseISO(iso), 'MMM d');
 
 export interface PaymentLink {
@@ -127,9 +137,17 @@ export function matchOptions(txn: ParsedIncome, ctx: MatchContext): PaymentLink[
 /** Which option starts picked: the best, unless even that is a poor fit. */
 const firstChoice = (options: PaymentLink[]) => (options[0]?.match && options[0].match.level !== 'low' ? 0 : -1);
 
-/** How a payment read off a photo came in. */
-export function kindOfRead(txn: ParsedIncome, stubOnly: boolean): ProofKind {
-  if (stubOnly) return 'stub';
+/**
+ * A row read off a photo is a pay stub: the reader says so, its words say
+ * so, or it has a gross above what landed (only a stub prints both).
+ */
+export function readAsStub(txn: ParsedIncome): boolean {
+  return kindOfRead(txn, false) === 'stub' || looksLikeStubOnly(txn) || Number(txn.grossPay) > Math.abs(Number(txn.amount));
+}
+
+/** How a payment read off a photo came in. stub: you've said it's a pay stub. */
+export function kindOfRead(txn: ParsedIncome, stub: boolean): ProofKind {
+  if (stub) return 'stub';
   // The reader says what it looked at: a stub shows earnings and deductions,
   // a check is a check, a deposit is the net amount landing in the bank.
   if (txn.kind && ['stub', 'check', 'deposit', 'statement', 'invoice'].includes(txn.kind)) return txn.kind;
@@ -259,7 +277,7 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
   /** A one-line button instead of the drop box. */
   compact?: boolean;
 } = {}) {
-  const { addIncome, data } = useData();
+  const { addIncome, updateIncome, data } = useData();
   const { prefs } = useUserPrefs();
   const { user } = useAuth();
   const matchCtx = useMemo(() => ({
@@ -282,8 +300,15 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
   );
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
-  // Rows that are a pay stub and nothing more: what is coming, not money in.
-  const [stubOnly, setStubOnly] = useState<Set<number>>(new Set());
+  // Two marks a row, set apart: the money is in (or not yet), and it's a pay
+  // stub (or not). A stub can come after the money, or before it.
+  const [notIn, setNotIn] = useState<Set<number>>(new Set());
+  const [isStub, setIsStub] = useState<Set<number>>(new Set());
+  const flip = (set: (f: (prev: Set<number>) => Set<number>) => void, i: number) => set(prev => {
+    const next = new Set(prev);
+    if (next.has(i)) next.delete(i); else next.add(i);
+    return next;
+  });
   // The photo as it was sent — after any black bars — so what is on screen is
   // exactly what the reader saw.
   const [preview, setPreview] = useState<string | null>(null);
@@ -294,7 +319,7 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
   const dragCounter = useRef(0);
 
   const reset = () => {
-    setTransactions([]); setOptions([]); setChoice([]); setSelected(new Set()); setLeftOut([]); setStubOnly(new Set());
+    setTransactions([]); setOptions([]); setChoice([]); setSelected(new Set()); setLeftOut([]); setNotIn(new Set()); setIsStub(new Set());
     setPreview(null); setEditing(null); setPhotoBig(false);
   };
 
@@ -368,16 +393,20 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
       // A stub on its own says the money is coming; with its check or a
       // deposit, the money is in. Only a guess to start from — each row can
       // be switched.
-      setStubOnly(new Set(txns.map((t, i) => (looksLikeStubOnly(t) ? i : -1)).filter(i => i >= 0)));
+      setNotIn(new Set(txns.map((t, i) => (looksLikeStubOnly(t) ? i : -1)).filter(i => i >= 0)));
+      setIsStub(new Set(txns.map((t, i) => (readAsStub(t) ? i : -1)).filter(i => i >= 0)));
       setLeftOut(flags);
       const found = txns.map(t => matchOptions(t, matchCtx));
       setOptions(found);
       setChoice(found.map(firstChoice));
-      setSelected(new Set(txns.map((_, i) => i).filter(i => flags[i].repeatOf === undefined && !flags[i].recorded)));
-      const skipped = flags.filter(f => f.repeatOf !== undefined || f.recorded).length;
+      // A stub for money already in goes onto that payment, so it stays picked.
+      setSelected(new Set(txns.map((_, i) => i).filter(i => flags[i].repeatOf === undefined && (!flags[i].recorded || stubFor(flags[i].recorded!, txns[i])))));
+      const skipped = flags.filter((f, i) => f.repeatOf !== undefined || (f.recorded && !stubFor(f.recorded, txns[i]))).length;
+      const onto = flags.filter((f, i) => f.recorded && f.repeatOf === undefined && stubFor(f.recorded, txns[i])).length;
       toast[txns.length ? 'success' : 'info'](
         !txns.length ? 'No payments found in this image'
           : skipped ? `Found ${txns.length} — left out ${skipped} that look like the same payment`
+          : onto ? `Found ${txns.length}: ${onto === 1 ? 'a stub' : `${onto} stubs`} for money already in, to go onto it`
           : `Found ${txns.length} payment(s)`
       );
     } catch (err) {
@@ -408,22 +437,36 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
     for (let i = 0; i < transactions.length; i++) {
       if (!selected.has(i)) continue;
       const txn = transactions[i];
+      const read = {
+        amount: Math.abs(txn.amount), payer: txn.client, date: txn.date,
+        ...(Number(txn.grossPay) > Math.abs(txn.amount) ? { gross: Math.round(Number(txn.grossPay) * 100) / 100 } : {}),
+      };
+      const kind = isStub.has(i) ? 'stub' : kindOfRead(txn, false) === 'stub' ? 'statement' : kindOfRead(txn, false);
       try {
+        // The stub for money already recorded: put on that payment, one paycheck, not a second one.
+        const recorded = leftOut[i]?.recorded;
+        if (recorded && isStub.has(i) && canTakeStub(recorded)) {
+          await updateIncome(recorded.id, {
+            matchProof: { ...(recorded.matchProof ?? {}), ...proofFromMatch('stub', links[i]?.match, read) },
+            proofRef: recorded.proofRef ?? proofRef ?? undefined,
+            ...(notIn.has(i) ? {} : { status: 'paid' as const }),
+            ...(!recorded.jobId && links[i]?.job?.id ? { jobId: links[i]!.job!.id } : {}),
+          });
+          count++;
+          continue;
+        }
         await addIncome({
           client: txn.client,
           description: txn.description,
           amount: Math.abs(txn.amount),
           date: txn.date,
-          status: stubOnly.has(i) ? 'pending' : 'paid',
+          status: notIn.has(i) ? 'pending' : 'paid',
           invoiceNumber: txn.invoiceNumber || undefined,
           jobId: links[i]?.job?.id || undefined,
           proofRef: proofRef ?? undefined,
           // A stub's gross is kept beside the net amount, never in place of it:
           // the unemployment claim needs the gross, the ledger the net.
-          matchProof: proofFromMatch(kindOfRead(txn, stubOnly.has(i)), links[i]?.match, {
-            amount: Math.abs(txn.amount), payer: txn.client, date: txn.date,
-            ...(Number(txn.grossPay) > Math.abs(txn.amount) ? { gross: Math.round(Number(txn.grossPay) * 100) / 100 } : {}),
-          }),
+          matchProof: proofFromMatch(kind, links[i]?.match, read),
         });
         count++;
       } catch (err) {
@@ -553,25 +596,20 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
                       </button>
 
                       {on && (
+                        // Two marks, each on or off: the money in hand, and the pay stub.
                         <div className="mt-2 grid grid-cols-2 gap-1.5">
-                          {([
-                            { stub: false, label: 'Money in' },
-                            { stub: true, label: 'Stub only — not in yet' },
-                          ]).map(({ stub, label }) => (
-                            <button
-                              key={label}
-                              type="button"
-                              aria-pressed={stubOnly.has(i) === stub}
-                              onClick={() => setStubOnly(prev => {
-                                const next = new Set(prev);
-                                if (stub) next.add(i); else next.delete(i);
-                                return next;
-                              })}
-                              className={cn('pixel-button px-1 py-1 text-[10px] font-bold', stubOnly.has(i) === stub ? 'pick-on' : 'pick-off')}
-                            >
-                              {label}
-                            </button>
-                          ))}
+                          <button type="button" aria-pressed={!notIn.has(i)} onClick={() => flip(setNotIn, i)} data-testid="mark-money-in"
+                            className={cn('flex items-center justify-center gap-1.5 border px-1 py-1.5 text-[11px] font-bold transition-colors',
+                              !notIn.has(i) ? 'border-dot-paid bg-dot-paid/15 text-dot-paid' : 'border-border text-muted-foreground')}>
+                            <span aria-hidden className={cn('text-base leading-none transition', notIn.has(i) && 'opacity-30 grayscale')}>💵</span>
+                            {notIn.has(i) ? 'Not in yet' : 'Money in'}
+                          </button>
+                          <button type="button" aria-pressed={isStub.has(i)} onClick={() => flip(setIsStub, i)} data-testid="mark-stub"
+                            className={cn('flex items-center justify-center gap-1.5 border px-1 py-1.5 text-[11px] font-bold transition-colors',
+                              isStub.has(i) ? 'border-[hsl(46_100%_58%)] bg-[hsl(46_100%_58%/0.15)] text-[hsl(46_100%_58%)]' : 'border-border text-muted-foreground')}>
+                            <span aria-hidden className={cn('text-base leading-none transition', !isStub.has(i) && 'opacity-30 grayscale')}>🧾</span>
+                            {isStub.has(i) ? <>Pay stub <Check size={12} strokeWidth={3} aria-hidden /></> : 'No stub'}
+                          </button>
                         </div>
                       )}
 
@@ -652,11 +690,15 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
                               Left out; tap to add it anyway.
                             </p>
                           )}
-                          {leftOut[i]?.recorded && (
+                          {leftOut[i]?.recorded && (isStub.has(i) && canTakeStub(leftOut[i].recorded!) ? (
+                            <p className="mt-1.5 text-[11px] text-dot-paid" data-testid="stub-onto-payment">
+                              Already in your payments ({leftOut[i].recorded!.date}): this stub goes onto that payment. One paycheck, counted once.
+                            </p>
+                          ) : (
                             <p className="mt-1.5 text-[11px] text-warning">
                               Already in your payments ({leftOut[i].recorded!.date}). Left out; tap to add it anyway.
                             </p>
-                          )}
+                          ))}
                         </div>
                       </div>
                     </div>
