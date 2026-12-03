@@ -8,7 +8,7 @@ import NightBurst from '@/components/NightBurst';
 import DeleteCallButton, { callLabel } from '@/components/DeleteCallButton';
 import { MONEY_EMOJIS, FIRE_EMOJIS, HOLIDAY_EMOJIS } from '@/lib/burstEmojis';
 import PickList from '@/components/PickList';
-import { claimDay, claimMoney, isUnclearEmployer, type ClaimStub } from '@/lib/unemployment';
+import { claimDay, claimMoney, isUnclearEmployer, settleGrossNet, type ClaimStub } from '@/lib/unemployment';
 import { knownEmployers, knownPayrolls, payrollFor } from '@/lib/whoSuggest';
 import LiveWorkPay from '@/components/LiveWorkPay';
 import PreampSheet, { PreampGroup } from '@/components/PreampSheet';
@@ -734,7 +734,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   // reasons, before anything is saved.
   const [payOpen, setPayOpen] = useState(false);
   const [payMode, setPayMode] = useState<'manual' | null>(null);
-  const [payFound, setPayFound] = useState<{ kind: 'stub' | 'check'; payment: FoundPayment } | null>(null);
+  const [payFound, setPayFound] = useState<{ kind: 'stub' | 'check'; payment: FoundPayment; gross?: number } | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payDate, setPayDate] = useState(localToday());
   const [payMethod, setPayMethod] = useState<Income['paymentMethod']>('direct_deposit');
@@ -874,10 +874,15 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
       await updateJobDirect(job.id, { payStub: stubValue, payStubKind: kind, ...(paystub ? { stubParsed: paystub } : {}) });
 
       const txn = paymentRead.status === 'fulfilled' ? paymentRead.value?.transactions?.[0] : undefined;
-      const amount = Math.abs(Number(txn?.amount ?? paystub?.netPay ?? 0));
+      // A stub's take-home is its net pay; the other reading can take the gross for the amount.
+      const stubNet = kind === 'stub' && Number(paystub?.netPay) > 0 ? Number(paystub.netPay) : undefined;
+      const amount = Math.abs(Number(stubNet ?? txn?.amount ?? paystub?.netPay ?? 0));
+      // Its gross kept with the payment, beside the take-home: the claim and the card need it.
+      const { gross: readGross } = settleGrossNet(Number(paystub?.grossPay ?? txn?.grossPay), amount > 0 ? amount : undefined);
       if (amount > 0) {
         setPayFound({
           kind,
+          ...(readGross > amount ? { gross: readGross } : {}),
           payment: {
             amount,
             date: txn?.date ?? paystub?.payPeriodEnd ?? localToday(),
@@ -1028,7 +1033,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
       paymentMethod: kind === 'check' ? 'check' : kind ? undefined : payMethod,
       enteredByHand: kind ? undefined : true,
       proofRef: kind && isStoredRef(payStub) ? payStub : undefined,
-      matchProof: proofFromMatch(proofKind, match, payFound ? { amount: payFound.payment.amount, payer: payFound.payment.payer, date: payFound.payment.date } : undefined,
+      matchProof: proofFromMatch(proofKind, match, payFound ? { amount: payFound.payment.amount, payer: payFound.payment.payer, date: payFound.payment.date, ...(payFound.gross ? { gross: payFound.gross } : {}) } : undefined,
         kind ? undefined : grossTyped ? { as: 'gross', gross: Math.round(typedAmount * 100) / 100, ...(workedOutNet ? { netWorkedOut: true } : {}) } : { as: 'net' }),
     });
     if (kind === 'stub') {
@@ -1370,7 +1375,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   // Money that came in, each paycheck once, its pay stub first: a stub's gross
   // is the gross; a deposit or an amount typed by hand is take-home only. A
   // "Mark paid" tap is your word at the estimate, not money, so it's counted apart.
-  const projectPaid = paidFigures(projectPayments);
+  const projectPaid = paidFigures(projectPayments, data.jobs);
   const projectMarked = projectPayments.filter(i => proofKindOf(i) === 'marked').length;
   const wholeProjectHours = useMemo(
     () => (project.length > 1 ? projectHours(project, data.jobs, data.employers, prefs.payer, paidIds) : null),

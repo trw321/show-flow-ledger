@@ -649,13 +649,22 @@ export function shiftsStubFits(stub: Pick<ClaimStub, 'hours'>, shifts: Pick<Cove
  * never the gross, so it's never used for one: the claim asks for gross pay,
  * and net standing in for it under-reports every week it touches.
  */
-export function knownGross(payment: Income): number | undefined {
+export function knownGross(payment: Income, jobs?: Job[]): number | undefined {
   const typed = payment.matchProof?.typed;
   if (typed?.as === 'gross' && Number(typed.gross) > 0 && Number.isFinite(Number(typed.gross))) return cents(Number(typed.gross));
+  const amount = Number(payment.amount);
   const read = Number(payment.matchProof?.read?.gross);
   // A gross under what landed was misread: nothing is added to make take-home.
-  if (!(read > 0) || !Number.isFinite(read) || read + 0.005 < Number(payment.amount)) return undefined;
-  return cents(read);
+  if (read > 0 && Number.isFinite(read) && read + 0.005 >= amount) return cents(read);
+  // A stub photo added on its shift keeps its figures on the shift: its
+  // gross, when its take-home is this payment (Stanford, Sep 2026: $925.83
+  // gross on the shift, its $718.52 payment with no gross of its own).
+  const stub = jobs && payment.jobId ? jobs.find(j => j.id === payment.jobId)?.stubParsed : undefined;
+  if (stub) {
+    const { gross, net } = settleGrossNet(Number(stub.grossPay), Number(stub.netPay) > 0 ? Number(stub.netPay) : undefined);
+    if (gross > 0 && net !== undefined && Math.abs(net - amount) < 0.005) return gross;
+  }
+  return undefined;
 }
 
 /**
@@ -683,14 +692,14 @@ export function checkPayFromStubs(jobs: Job[], income: Income[], employers: Empl
   const paid = income.filter(c => c.status === 'paid' && c.jobId && !isSavingsPlanPayout(c.client, c.description));
   const groups = samePaycheckGroups(paid, { money: true }).map(({ first, repeats }) => {
     const all = [first, ...repeats];
-    return { all, check: all.find(c => knownGross(c) !== undefined) };
+    return { all, check: all.find(c => knownGross(c, jobs) !== undefined) };
   });
   // Each paycheck once when working out what it paid: its stub, not its deposit too.
   const dropped = new Set(groups.flatMap(g => g.all.filter(c => c !== (g.check ?? g.all[0])).map(c => c.id)));
   const once = income.filter(i => !dropped.has(i.id));
   for (const { check } of groups) {
     if (!check) continue;
-    const gross = knownGross(check)!;
+    const gross = knownGross(check, jobs)!;
     const shifts = shiftsPaidBy(check, jobs, once, employers, payer).filter(j => j.status !== 'cancelled');
     if (shifts.length === 0) continue;
     const estimates = shifts.map(j => wagesGross(j, jobs, employers, payer));
