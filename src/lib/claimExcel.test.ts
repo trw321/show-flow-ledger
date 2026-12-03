@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_EXCEL_PICKS, EMPLOYER_COLUMNS, WEEK_COLUMNS, readExcelPicks, shapeSheet, type ClaimRow } from './claimExcel';
+import { DEFAULT_EXCEL_PICKS, EMPLOYER_COLUMNS, WEEK_COLUMNS, readExcelPicks, savedExcelPicks, shapeSheet, type ClaimRow } from './claimExcel';
 
 const weeks: ClaimRow[] = [
   { 'Week ending': '2026-11-21', From: '2026-11-15', Through: '2026-11-21', 'Days worked': 2, Employer: 'FREEMAN', Hours: 9.5, Gross: 545.21, __employer: 'FREEMAN' },
@@ -39,7 +39,16 @@ describe('the claim as Excel, cut to what you pick', () => {
     expect(readExcelPicks('not json')).toEqual(DEFAULT_EXCEL_PICKS);
     expect(readExcelPicks('"Nov 5"')).toEqual(DEFAULT_EXCEL_PICKS);
     const odd = readExcelPicks(JSON.stringify({ sheets: ['weeks', 'nonsense'], weekColumns: ['Gross', 7], employerColumns: 'all', leaveOut: ['ODEUM', null] }));
-    expect(odd).toEqual({ sheets: ['weeks'], weekColumns: ['Gross'], employerColumns: [...EMPLOYER_COLUMNS], leaveOut: ['ODEUM'] });
+    // Saved before columns were remembered: the ones added since start picked.
+    expect(odd).toEqual({ sheets: ['weeks'], weekColumns: ['Gross', 'Still estimate'], employerColumns: [...EMPLOYER_COLUMNS], leaveOut: ['ODEUM'] });
+  });
+
+  it('turns on a column added since the picks were saved, and keeps one you turned off off', () => {
+    const old = readExcelPicks(JSON.stringify({ sheets: ['employers'], weekColumns: ['Gross'], employerColumns: ['Employer', 'Gross'], leaveOut: [] }));
+    expect(old.employerColumns).toEqual(['Employer', 'Payroll names', 'Gross', 'Still estimate']);
+    const again = readExcelPicks(savedExcelPicks({ ...old, employerColumns: ['Employer', 'Gross'] }));
+    expect(again.employerColumns).toEqual(['Employer', 'Gross']);
+    expect(again.weekColumns).toEqual(['Gross', 'Still estimate']);
   });
 });
 

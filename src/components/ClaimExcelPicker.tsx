@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
-import { CLAIM_SHEETS, EMPLOYER_COLUMNS, WEEK_COLUMNS, readExcelPicks, type ClaimExcelPicks, type ClaimSheet } from '@/lib/claimExcel';
+import { CLAIM_SHEETS, EMPLOYER_COLUMNS, WEEK_COLUMNS, readExcelPicks, savedExcelPicks, type ClaimExcelPicks, type ClaimSheet } from '@/lib/claimExcel';
 import { cn } from '@/lib/utils';
 
 const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
@@ -22,7 +22,7 @@ export default function ClaimExcelPicker({ employers, hasStubs, onDownload }: {
     try { return readExcelPicks(localStorage.getItem(PICKS_KEY)); } catch { return readExcelPicks(null); }
   });
   useEffect(() => {
-    try { localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch { /* only a convenience */ }
+    try { localStorage.setItem(PICKS_KEY, savedExcelPicks(picks)); } catch { /* only a convenience */ }
   }, [picks]);
 
   const flip = <K extends 'weekColumns' | 'employerColumns' | 'leaveOut'>(key: K, value: string) =>

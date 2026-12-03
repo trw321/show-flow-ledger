@@ -35,7 +35,7 @@ describe('the weeks of a claim', () => {
     const s = summary([job('a', '2026-10-06', 'Odeum')], '2026-10-01', '2026-10-31');
     expect(s.weeks.map(w => w.weekEnding)).toEqual(['2026-10-03', '2026-10-10', '2026-10-17', '2026-10-24', '2026-10-31']);
     expect(s.weeks.map(w => w.hours)).toEqual([0, 8, 0, 0, 0]);
-    expect(plain(s.weeks[1].lines)).toEqual([{ employer: 'Odeum', hours: 8, gross: 400 }]);
+    expect(plain(s.weeks[1].lines)).toEqual([{ employer: 'Odeum', hours: 8, gross: 400, estimated: 400 }]);
   });
 
   it('says when the range cuts a week short', () => {
@@ -190,7 +190,7 @@ describe('pay stubs on a claim', () => {
     const s = claimSummary([job('a', '2026-03-03', 'Odeum')], [], EMPTY_PROFILE, '2026-03-01', '2026-03-14', 6, [{ ...stub('s1', 'Odeum', '2026-03-01', '2026-03-14', 80, 4000), useEstimate: true }]);
     expect(s.gross).toBe(400);
     // What the stub says is shown beside it, not counted.
-    expect(plain(s.weeks[0].lines)).toEqual([{ employer: 'Odeum', hours: 8, gross: 400, stubSays: 4000 }]);
+    expect(plain(s.weeks[0].lines)).toEqual([{ employer: 'Odeum', hours: 8, gross: 400, estimated: 400, stubSays: 4000 }]);
     expect(s.employers[0]).toMatchObject({ gross: 400, stubSays: { gross: 4000, hours: 80, estimate: 400, stubs: 1 } });
     expect(s.stubs[0]).toMatchObject({ status: 'calendar', used: false, shifts: 1, estimate: 400 });
   });
@@ -431,7 +431,7 @@ describe('linking one employer to another', () => {
     const s = claimSummary(jobs, [], EMPTY_PROFILE, '2026-03-01', '2026-03-14', 6, [], info);
     expect(s.employers).toHaveLength(1);
     expect(s.employers[0]).toMatchObject({ name: 'Odeum', days: 3, hours: 24, gross: 1200, linked: ['Odeum Live', 'Odium'] });
-    expect(plain(s.weeks[0].lines)).toEqual([{ employer: 'Odeum', hours: 16, gross: 800 }]);
+    expect(plain(s.weeks[0].lines)).toEqual([{ employer: 'Odeum', hours: 16, gross: 800, estimated: 800 }]);
   });
 
   it('links a pay stub typed by hand the same way', () => {
@@ -959,7 +959,7 @@ describe('Elliott Lewis, Apr 2026: a shift with no rate and no stub, a deposit t
     expect(s.gross).toBeCloseTo(645.3, 2);
   });
 
-  it("keeps a rated shift's estimate over its deposit", () => {
+  it("keeps a rated shift's estimate when its estimate takes nothing out (no taxes set up)", () => {
     const s = run([deposit('b', 150, { date: '2026-10-05' })]);
     const line = s.weeks.find(w => w.weekEnding === '2026-10-03')!.lines[0];
     expect(line.gross).toBe(200);
@@ -976,6 +976,69 @@ describe('Elliott Lewis, Apr 2026: a shift with no rate and no stub, a deposit t
   it('leaves a pending payment out', () => {
     const s = run([deposit('a', 445.3, { status: 'pending' })]);
     expect(s.weeks.find(w => w.weekEnding === '2026-05-02')!.lines[0].gross).toBe(0);
+  });
+});
+
+describe('real money replaces the estimate on the claim, and what is still estimate is counted (owner, 2026-12-03)', () => {
+  // 8 h x $50 = $400 gross; 20% out, so $320 estimated take-home.
+  const odeum = { id: 'e', name: 'Odeum', estimatedTaxPercent: 20, createdAt: 'x' } as Employer;
+  const a = job('a', '2026-10-05', 'Odeum');
+  const b = job('b', '2026-10-06', 'Odeum');
+  const pay = (jobId: string, amount: number, extra: Partial<Income> = {}) => ({ id: 'p' + jobId + amount, jobId, client: 'Odeum', description: 'Deposit', amount, date: '2026-10-12', status: 'paid', createdAt: 'x', matchProof: { kind: 'deposit', at: 'x' }, ...extra }) as unknown as Income;
+  const run = (income: Income[], jobs = [a], employers = [odeum]) => claimSummary(jobs, employers, EMPTY_PROFILE, '2026-10-04', '2026-10-10', 6, [], {}, false, income);
+  const line = (s: ReturnType<typeof run>) => s.weeks[0].lines[0];
+
+  it('a deposit with no stub sets the gross, worked back from what landed', () => {
+    const s = run([pay('a', 350)]);
+    // $350 x 400/320 = $437.50.
+    expect(line(s)).toMatchObject({ gross: 437.5, fromDeposit: true });
+    expect(line(s).estimated).toBeUndefined();
+    expect(line(s).fromNet).toBeUndefined();
+    expect(s.estimated).toBe(0);
+    expect(s.employers[0].estimated).toBe(0);
+  });
+
+  it('an unpaid shift is the estimate, and says so', () => {
+    const s = run([]);
+    expect(line(s)).toMatchObject({ gross: 400, estimated: 400 });
+    expect(s.estimated).toBe(400);
+    expect(s.employers[0].estimated).toBe(400);
+  });
+
+  it('counts how much is still estimate when only some shifts are paid', () => {
+    const s = run([pay('a', 320)], [a, b]);
+    expect(s.gross).toBe(800);
+    expect(line(s)).toMatchObject({ gross: 800, estimated: 400, fromDeposit: true });
+    expect(s.estimated).toBe(400);
+  });
+
+  it('a stub still beats the deposit', () => {
+    const s = run([pay('a', 350, { matchProof: { kind: 'stub', at: 'x', read: { amount: 350, gross: 450 } } } as Partial<Income>)]);
+    expect(line(s)).toMatchObject({ gross: 450, fromCheck: true });
+    expect(line(s).fromDeposit).toBeUndefined();
+    expect(s.estimated).toBe(0);
+  });
+
+  it('a part payment, a "Mark paid" tap, a pending or nonsense amount keep the estimate', () => {
+    for (const p of [pay('a', 200), pay('a', 320, { matchProof: { kind: 'marked', at: 'x' } } as Partial<Income>), pay('a', 320, { status: 'pending' } as Partial<Income>), pay('a', NaN), pay('a', 'abc' as unknown as number)]) {
+      const s = run([p]);
+      expect(line(s)).toMatchObject({ gross: 400, estimated: 400 });
+      expect(line(s).fromDeposit).toBeUndefined();
+    }
+  });
+
+  it('a 1099 job takes nothing out: its deposit is its gross', () => {
+    const gig = { id: 'e', name: 'Odeum', workerStatus: '1099', createdAt: 'x' } as Employer;
+    const s = run([pay('a', 380)], [a], [gig]);
+    expect(line(s)).toMatchObject({ gross: 380, fromDeposit: true });
+  });
+
+  it('one deposit for two shifts is shared as their estimates are', () => {
+    const long = job('b', '2026-10-06', 'Odeum', { hoursWorked: 4, endTime: '12:00 PM' });
+    const s = run([pay('a', 480, { jobIds: ['a', 'b'] } as Partial<Income>)], [a, long]);
+    // $480 x 600/480 = $600 over $400 + $200 estimated.
+    expect(s.gross).toBeCloseTo(600, 2);
+    expect(s.estimated).toBe(0);
   });
 });
 

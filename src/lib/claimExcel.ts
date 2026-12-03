@@ -13,10 +13,10 @@ export const CLAIM_SHEETS: { id: ClaimSheet; label: string }[] = [
   { id: 'stubs', label: 'Pay stubs' },
 ];
 
-export const WEEK_COLUMNS = ['Week ending', 'From', 'Through', 'Days worked', 'Employer', 'Hours', 'Gross'] as const;
+export const WEEK_COLUMNS = ['Week ending', 'From', 'Through', 'Days worked', 'Employer', 'Hours', 'Gross', 'Still estimate'] as const;
 export const EMPLOYER_COLUMNS = [
-  'Employer', 'On the calendar as', 'Address', 'Phone', 'Note', 'Worked for longest', 'Paid by',
-  'First day', 'Last day', 'How long', 'Days worked', 'Hours', 'Gross', 'From pay stubs',
+  'Employer', 'On the calendar as', 'Payroll names', 'Address', 'Phone', 'Note', 'Worked for longest', 'Paid by',
+  'First day', 'Last day', 'How long', 'Days worked', 'Hours', 'Gross', 'Still estimate', 'From pay stubs',
 ] as const;
 export const STUB_COLUMNS = ['Employer', 'From', 'Through', 'Hours', 'Gross', 'Counted'] as const;
 
@@ -38,15 +38,32 @@ export const DEFAULT_EXCEL_PICKS: ClaimExcelPicks = {
 const strings = (value: unknown, allowed: readonly string[], fallback: string[]): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && allowed.includes(v)) : fallback;
 
-/** Picks saved on this phone, made safe: anything unknown or mangled falls back to everything. */
+/** The columns there were before picks remembered which ones they had seen. */
+const FIRST_COLUMNS = [
+  'Week ending', 'From', 'Through', 'Days worked', 'Employer', 'Hours', 'Gross',
+  'On the calendar as', 'Address', 'Phone', 'Note', 'Worked for longest', 'Paid by', 'First day', 'Last day', 'How long', 'From pay stubs',
+];
+
+/** Picks as saved: with the columns there were then, so ones added later start picked. */
+export function savedExcelPicks(picks: ClaimExcelPicks): string {
+  return JSON.stringify({ ...picks, seen: [...new Set([...WEEK_COLUMNS, ...EMPLOYER_COLUMNS])] });
+}
+
+/**
+ * Picks saved on this phone, made safe: anything unknown or mangled falls
+ * back to everything. A column added since they were saved starts picked, so
+ * a new one (Still estimate, Payroll names) isn't left out unseen.
+ */
 export function readExcelPicks(raw: string | null): ClaimExcelPicks {
   try {
     const saved = JSON.parse(raw ?? 'null');
     if (!saved || typeof saved !== 'object') return DEFAULT_EXCEL_PICKS;
+    const seen = new Set(Array.isArray(saved.seen) ? saved.seen.filter((v: unknown) => typeof v === 'string') : FIRST_COLUMNS);
+    const withNew = (cols: string[], all: readonly string[]) => all.filter(c => cols.includes(c) || !seen.has(c));
     return {
       sheets: strings(saved.sheets, CLAIM_SHEETS.map(s => s.id), DEFAULT_EXCEL_PICKS.sheets) as ClaimSheet[],
-      weekColumns: strings(saved.weekColumns, WEEK_COLUMNS, DEFAULT_EXCEL_PICKS.weekColumns),
-      employerColumns: strings(saved.employerColumns, EMPLOYER_COLUMNS, DEFAULT_EXCEL_PICKS.employerColumns),
+      weekColumns: withNew(strings(saved.weekColumns, WEEK_COLUMNS, DEFAULT_EXCEL_PICKS.weekColumns), WEEK_COLUMNS),
+      employerColumns: withNew(strings(saved.employerColumns, EMPLOYER_COLUMNS, DEFAULT_EXCEL_PICKS.employerColumns), EMPLOYER_COLUMNS),
       leaveOut: Array.isArray(saved.leaveOut) ? saved.leaveOut.filter((v: unknown): v is string => typeof v === 'string') : [],
     };
   } catch {

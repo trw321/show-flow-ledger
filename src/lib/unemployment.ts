@@ -1,6 +1,7 @@
 import { addDays, addMonths, differenceInCalendarDays, differenceInMonths, format, isValid, parseISO } from 'date-fns';
 import type { Employer, Income, Job } from './store';
-import { shiftsPaidBy } from './payPeriods';
+import { MIN_TAKE_HOME, shiftsPaidBy } from './payPeriods';
+import { withholdsNothing } from './payerProfile';
 import { isSavingsPlanPayout } from './local8Benefits';
 import type { PayerProfile } from './payerProfile';
 import { jobPayBreakdown, netHoursWorked } from './payCalc';
@@ -36,6 +37,13 @@ export interface ClaimLine {
   fromCheck?: boolean;
   /** Shifts with no rate and no stub: the take-home that came in for them counts (see netPayForUnpriced). Less than the gross. */
   fromNet?: boolean;
+  /**
+   * Money came in for these shifts with no stub: their gross is worked out
+   * from what landed (see depositPayForRated), not the estimate.
+   */
+  fromDeposit?: boolean;
+  /** The part of its gross that's still the app's estimate: no stub and no money behind it. */
+  estimated?: number;
   /**
    * A pay stub covers these shifts and says this gross for them (its share
    * of the week), shown beside the estimate. Not counted: the estimate is,
@@ -74,6 +82,8 @@ export interface ClaimWeek {
   gross: number;
   /** Paid time off in the week: in its gross, not its hours. */
   pto: number;
+  /** The part of its gross that's still the app's estimate. */
+  estimated: number;
   /** Some of it came from a pay stub. */
   fromStub: boolean;
 }
@@ -90,6 +100,8 @@ export interface ClaimEmployer {
   spanDays: number;
   hours: number;
   gross: number;
+  /** The part of its gross that's still the app's estimate: no stub and no money behind it. */
+  estimated: number;
   /** Some of it came from pay stubs: its first and last day are then its stubs' pay periods. */
   fromStub?: boolean;
   /** What you've put in for the claim on its box (see ClaimEmployerInfo). */
@@ -292,6 +304,8 @@ export interface ClaimSummary {
   longest?: { byStretch: string; byDays: string };
   hours: number;
   gross: number;
+  /** The part of the gross that's still the app's estimate: no stub and no money behind it. */
+  estimated: number;
   /** The pay stubs with pay periods in the range, and whether each was counted. */
   stubs: StubUse[];
   /** Stubs counted in the totals and under their employer, not in any week. */
@@ -619,7 +633,7 @@ export function shiftStubsOffClaim(jobs: Job[], employers: Employer[], claimStub
   return out.sort((a, b) => a.stub.start.localeCompare(b.stub.start));
 }
 
-const EMPTY: ClaimSummary = { weeks: [], employers: [], hours: 0, gross: 0, stubs: [], unsplit: [] };
+const EMPTY: ClaimSummary = { weeks: [], employers: [], hours: 0, gross: 0, estimated: 0, stubs: [], unsplit: [] };
 
 /**
  * How long you worked for an employer, first day to last, both counted, in
@@ -783,7 +797,8 @@ export function checkPayFromStubs(jobs: Job[], income: Income[], employers: Empl
  */
 export function netPayForUnpriced(jobs: Job[], income: Income[], employers: Employer[], payer: PayerProfile, checkPay: Map<string, number>): Map<string, number> {
   const out = new Map<string, number>();
-  const paid = income.filter(c => c.status === 'paid' && c.jobId && !isSavingsPlanPayout(c.client, c.description));
+  // A "Mark paid" tap is your word at the estimate, not money.
+  const paid = income.filter(c => c.status === 'paid' && c.jobId && c.matchProof?.kind !== 'marked' && !isSavingsPlanPayout(c.client, c.description));
   const groups = samePaycheckGroups(paid, { money: true });
   const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
   const once = income.filter(i => !dropped.has(i.id));
@@ -796,6 +811,48 @@ export function netPayForUnpriced(jobs: Job[], income: Income[], employers: Empl
     const hours = shifts.map(j => netHoursWorked(j));
     const total = hours.reduce((x, y) => x + y, 0);
     shifts.forEach((j, i) => out.set(j.id, cents((out.get(j.id) ?? 0) + amount * (total > 0 ? hours[i] / total : 1 / shifts.length))));
+  }
+  return out;
+}
+
+/**
+ * Money that came in for rated shifts with no stub: their gross worked out
+ * from what landed, by the estimate's own take-home share (gross over
+ * take-home), so the real money moves the claim, not the estimate (owner,
+ * 2026-12-03: "overwrite with the real world money numbers"). A $650
+ * deposit where the estimate was $800 gross, $640 take-home, is $812.50
+ * gross. Shared over the shifts it paid as their estimates are. A stub's
+ * gross always wins; a "Mark paid" tap isn't money; shifts with no rate are
+ * netPayForUnpriced's.
+ *
+ * Left to the estimate: a part payment (under MIN_TAKE_HOME of the
+ * estimate's gross), and a W-2 job whose estimate takes nothing out (no tax
+ * or dues set up), since its take-home can't be turned back into a gross and
+ * counting it as one would shortchange the claim. A 1099 or exempt job takes
+ * nothing out for real: its deposit is its gross.
+ */
+export function depositPayForRated(jobs: Job[], income: Income[], employers: Employer[], payer: PayerProfile, checkPay: Map<string, number>): Map<string, number> {
+  const out = new Map<string, number>();
+  const paid = income.filter(c => c.status === 'paid' && c.jobId && c.matchProof?.kind !== 'marked' && !isSavingsPlanPayout(c.client, c.description));
+  const groups = samePaycheckGroups(paid, { money: true });
+  const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
+  const once = income.filter(i => !dropped.has(i.id));
+  for (const { first, repeats } of groups) {
+    if ([first, ...repeats].some(c => knownGross(c, jobs) !== undefined)) continue;
+    const amount = Number(first.amount);
+    if (!(amount > 0) || !Number.isFinite(amount)) continue;
+    const shifts = shiftsPaidBy(first, jobs, once, employers, payer).filter(j => j.status !== 'cancelled');
+    if (shifts.length === 0 || shifts.some(j => checkPay.has(j.id))) continue;
+    const gross = shifts.map(j => wagesGross(j, jobs, employers, payer));
+    if (gross.some(g => !(g > 0))) continue;
+    const estGross = gross.reduce((x, y) => x + y, 0);
+    const estNet = shifts.reduce((t, j) => t + jobPayBreakdown(j, jobs, employers, payer).net, 0);
+    if (!(estNet > 0) || !Number.isFinite(estNet)) continue;
+    if (amount < MIN_TAKE_HOME * estGross) continue;
+    const withholds = shifts.some(j => !withholdsNothing(resolveEmployer(j.client ?? '', employers), payer));
+    if (withholds && estNet >= estGross * 0.99) continue;
+    const worked = amount * (estGross / estNet);
+    shifts.forEach((j, i) => out.set(j.id, cents((out.get(j.id) ?? 0) + worked * (gross[i] / estGross))));
   }
   return out;
 }
@@ -873,10 +930,10 @@ export function claimSummary(
     const first = iso(addDays(parseISO(ending), -6));
     const start = first < from ? from : first;
     const end = ending > through ? through : ending;
-    weeks.set(ending, { weekEnding: ending, start, end, partial: start !== first || end !== ending, lines: [], days: 0, hours: 0, gross: 0, pto: 0, fromStub: false });
+    weeks.set(ending, { weekEnding: ending, start, end, partial: start !== first || end !== ending, lines: [], days: 0, hours: 0, gross: 0, pto: 0, estimated: 0, fromStub: false });
   }
 
-  const byEmployer = new Map<string, Omit<ClaimEmployer, 'spanDays'> & { worked: Set<string> }>();
+  const byEmployer = new Map<string, Omit<ClaimEmployer, 'spanDays' | 'estimated'> & { worked: Set<string> }>();
   const weekDays = new Map<string, Set<string>>();
   // A name linked to another (renamed, or typed another way) counts as that
   // one. Followed a few steps, so a chain of renames ends up in one place.
@@ -896,6 +953,9 @@ export function claimSummary(
   };
   const checkPay = income.length > 0 ? checkPayFromStubs(jobs, income, employers, payer) : new Map<string, number>();
   const netPay = income.length > 0 ? netPayForUnpriced(jobs, income, employers, payer, checkPay) : new Map<string, number>();
+  const depositPay = income.length > 0 ? depositPayForRated(jobs, income, employers, payer, checkPay) : new Map<string, number>();
+  /** What a shift counts from real money or a stub, if anything: else its estimate counts. */
+  const provenPay = (id: string) => checkPay.get(id) ?? netPay.get(id) ?? depositPay.get(id);
   for (const job of jobs) {
     if (job.status === 'cancelled' || !isClaimDay(job.date) || job.date < from || job.date > through) continue;
     const week = weeks.get(weekEndingFor(job.date, weekEnd));
@@ -903,7 +963,8 @@ export function claimSummary(
     const estimate = wagesGross(job, jobs, employers, payer);
     const fromCheck = checkPay.get(job.id);
     const fromNet = fromCheck === undefined ? netPay.get(job.id) : undefined;
-    const gross = fromCheck ?? fromNet ?? estimate;
+    const fromDeposit = fromCheck === undefined && fromNet === undefined ? depositPay.get(job.id) : undefined;
+    const gross = fromCheck ?? fromNet ?? fromDeposit ?? estimate;
     const hours = job.pto ? 0 : netHoursWorked(job);
     // Nothing worked or paid: a plan, not work.
     if (gross <= 0 && hours <= 0) continue;
@@ -916,6 +977,8 @@ export function claimSummary(
     if (!line) week.lines.push(line = { employer: name, hours: 0, gross: 0 });
     if (fromCheck) line.fromCheck = true;
     if (fromNet) line.fromNet = true;
+    if (fromDeposit) line.fromDeposit = true;
+    if (provenPay(job.id) === undefined) line.estimated = (line.estimated ?? 0) + gross;
     line.hours += hours;
     line.gross += gross;
     week.hours += hours;
@@ -1123,7 +1186,7 @@ export function claimSummary(
     // gross: the estimate, to compare with; counted: what its line has for it (a payment's stub, else the estimate).
     const workedAll = shifts.map(j => {
       const gross = wagesGross(j, jobs, employers, payer);
-      return { job: j, date: j.date, hours: j.pto ? 0 : netHoursWorked(j), gross, counted: checkPay.get(j.id) ?? netPay.get(j.id) ?? gross };
+      return { job: j, date: j.date, hours: j.pto ? 0 : netHoursWorked(j), gross, counted: provenPay(j.id) ?? gross, guessed: provenPay(j.id) === undefined };
     })
       .filter(x => x.hours > 0 || x.counted > 0)
       .sort((x, y) => x.date.localeCompare(y.date));
@@ -1211,6 +1274,7 @@ export function claimSummary(
         const line = week?.lines.find(l => !l.fromStub && l.employer.toLowerCase() === id);
         if (!week || !line) continue;
         line.gross -= x.counted;
+        if (x.guessed) line.estimated = (line.estimated ?? 0) - x.counted;
         line.hours -= x.hours;
         line.perStub = true;
         week.gross -= x.counted;
@@ -1285,8 +1349,10 @@ export function claimSummary(
     gross: cents(w.gross),
     pto: cents(w.pto),
     fromStub: w.lines.some(l => l.fromStub),
+    estimated: cents(w.lines.reduce((t, l) => t + Math.max(0, l.estimated ?? 0), 0)),
     lines: w.lines.map(l => ({
       ...l, employer: spelling(l.employer), hours: roundHours(l.hours), gross: cents(l.gross),
+      ...(l.estimated !== undefined ? (l.estimated > 0.005 ? { estimated: cents(l.estimated) } : { estimated: undefined }) : {}),
       ...(l.stubSays != null ? { stubSays: cents(l.stubSays) } : {}),
       ...(l.stubs ? { stubs: l.stubs.map(x => ({ ...x, hours: roundHours(x.hours), gross: cents(x.gross) })) } : {}),
     })),
@@ -1309,6 +1375,7 @@ export function claimSummary(
         spanDays: differenceInCalendarDays(parseISO(lastDay), parseISO(firstDay)) + 1,
         hours: roundHours(e.hours),
         gross: cents(e.gross),
+        estimated: cents(weekList.reduce((t, w) => t + w.lines.filter(l => l.employer.toLowerCase() === e.name.toLowerCase()).reduce((s, l) => s + (l.estimated ?? 0), 0), 0)),
         ...(e.stubSays ? { stubSays: { gross: cents(e.stubSays.gross), hours: roundHours(e.stubSays.hours), estimate: cents(e.stubSays.estimate), stubs: e.stubSays.stubs } } : {}),
         ...(linkedInto.has(e.name.toLowerCase()) ? { linked: [...linkedInto.get(e.name.toLowerCase())!].sort() } : {}),
       };
@@ -1335,6 +1402,7 @@ export function claimSummary(
     // Every week, and what isn't in any one week.
     hours: roundHours(weekList.reduce((s, w) => s + w.hours, 0) + unsplitList.reduce((s, u) => s + u.hours, 0)),
     gross: cents(weekList.reduce((s, w) => s + w.gross, 0) + unsplitList.reduce((s, u) => s + u.gross, 0)),
+    estimated: cents(weekList.reduce((s, w) => s + w.estimated, 0)),
     stubs: stubUses,
     unsplit: unsplitList,
   };

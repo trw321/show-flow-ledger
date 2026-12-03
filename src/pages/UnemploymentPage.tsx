@@ -243,10 +243,10 @@ export default function UnemploymentPage() {
     const weekRows: ClaimRow[] = weeks.flatMap((w): ClaimRow[] => {
       const base = { 'Week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
       return w.lines.length === 0
-        ? [{ ...base, Employer: 'No work', Hours: 0, Gross: 0 }]
-        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the paycheck's stub)` : l.fromNet ? `${l.employer} (take-home: no stub or rate)` : `${l.employer} (estimate: no pay stub)`, Hours: l.hours, Gross: l.gross, __employer: l.employer }));
+        ? [{ ...base, Employer: 'No work', Hours: 0, Gross: 0, 'Still estimate': 0 }]
+        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the paycheck's stub)` : l.fromNet ? `${l.employer} (take-home: no stub or rate)` : l.fromDeposit ? `${l.employer} (${(l.estimated ?? 0) > 0 ? 'part ' : ''}worked out from the money that came in: no pay stub)` : `${l.employer} (estimate: no pay stub)`, Hours: l.hours, Gross: l.gross, 'Still estimate': l.estimated ?? 0, __employer: l.employer }));
     }).concat(summary.unsplit.map(u => ({
-      'Week ending': 'Not split by week', From: u.start, Through: u.end, 'Days worked': 0, Employer: `${u.employer} (pay stub, not averaged)`, Hours: u.hours, Gross: u.gross, __employer: u.employer,
+      'Week ending': 'Not split by week', From: u.start, Through: u.end, 'Days worked': 0, Employer: `${u.employer} (pay stub, not averaged)`, Hours: u.hours, Gross: u.gross, 'Still estimate': 0, __employer: u.employer,
     })));
     const employerRows: ClaimRow[] = employers.map(e => ({
       __employer: e.name,
@@ -256,7 +256,7 @@ export default function UnemploymentPage() {
       Address: e.info?.address ?? '', Phone: e.info?.phone ?? '', Note: e.info?.note ?? '',
       'Worked for longest': [summary.longest?.byStretch === e.name && 'Longest, first day to last', summary.longest?.byDays === e.name && 'Most days worked'].filter(Boolean).join('; '),
       'Paid by': e.paidBy ?? '', 'First day': e.firstDay, 'Last day': e.lastDay, 'How long': howLongText(e.firstDay, e.lastDay),
-      'Days worked': e.days, Hours: e.hours, Gross: e.gross, 'From pay stubs': e.fromStub ? 'Yes' : '',
+      'Days worked': e.days, Hours: e.hours, Gross: e.gross, 'Still estimate': e.estimated, 'From pay stubs': e.fromStub ? 'Yes' : '',
     }));
     const stubRows: ClaimRow[] = prefs.claimStubs.map(st => {
       const use = summary.stubs.find(u => u.stub.id === st.id);
@@ -382,6 +382,16 @@ export default function UnemploymentPage() {
                 <p className={LABEL}>{summary.hours} hours · gross</p>
                 <p className="neon-title mt-1 text-xl font-bold text-mono">{claimMoney(summary.gross)}</p>
               </div>
+              {/* How much is real money and stubs, how much is still the app's estimate. */}
+              {summary.gross > 0 && (
+                <p className={cn('col-span-2 text-[11px] text-mono', summary.estimated > 0.005 ? 'text-warning' : 'text-[hsl(46_100%_58%)]')} data-testid="claim-proof">
+                  {summary.estimated <= 0.005
+                    ? 'All of it from pay stubs and money that came in. No estimates.'
+                    : summary.estimated + 0.005 >= summary.gross
+                      ? 'All of it is the app\'s estimate: no stubs or money in yet.'
+                      : `${claimMoney(summary.gross - summary.estimated)} from stubs and money in · ${claimMoney(summary.estimated)} still estimate (EST.)`}
+                </p>
+              )}
             </div>
 
             {/* Claims ask who you worked for longest. First day to last and most
@@ -525,10 +535,18 @@ export default function UnemploymentPage() {
                                   Net
                                 </span>
                               )}
-                              {!l.fromStub && !l.perStub && !l.fromCheck && !l.fromNet && (
-                                <span data-testid="estimate-tag" title="No pay stub: the app's estimate of the gross from your shifts. A check or deposit is take-home, so it's never counted."
-                                  className="shrink-0 border border-muted-foreground/60 px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-muted-foreground">
-                                  Est.
+                              {/* Money came in, no stub: the gross worked back from what landed. */}
+                              {l.fromDeposit && !l.fromStub && !l.fromCheck && !l.fromNet && (
+                                <span data-testid="paid-tag" title="No pay stub, but the money came in: the gross is worked back from what landed, using your tax and dues settings. Add the stub for the exact gross."
+                                  className="shrink-0 border border-[hsl(140_70%_50%)] px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-[hsl(140_70%_50%)]">
+                                  Paid
+                                </span>
+                              )}
+                              {/* Some or all of it is still the app's estimate: no stub, no money in. */}
+                              {(l.estimated ?? 0) > 0 && (
+                                <span data-testid="estimate-tag" title="No pay stub and no money in yet: the app's estimate of the gross from your shifts."
+                                  className="shrink-0 border border-warning px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-warning">
+                                  {(l.estimated ?? 0) + 0.005 >= l.gross ? 'Est.' : `Est. ${claimMoney(l.estimated ?? 0)}`}
                                 </span>
                               )}
                             </span>
@@ -622,7 +640,8 @@ export default function UnemploymentPage() {
 
             <p className="text-[10px] text-mono leading-relaxed text-muted-foreground">
               Every amount is gross, before taxes and dues, counted in the week the work was done. STUB: the gross printed on a pay stub, yours on the claim or a paycheck's.
-              EST.: no stub yet, so the app's estimate from your shifts. NET: no stub and no rate, so the take-home that came in counts; the gross was more, so add the stub or a rate.
+              PAID: no stub, but the money came in, so the gross is worked back from what landed with your tax and dues settings. EST.: no stub and no money in yet, so the app's estimate from your shifts.
+              NET: no stub and no rate, so the take-home that came in counts; the gross was more, so add the stub or a rate. Real money and stubs always replace the estimate.
               Weeks run {weekRun(range.weekEnd)}. Check it against your pay stubs before you file.
             </p>
           </>

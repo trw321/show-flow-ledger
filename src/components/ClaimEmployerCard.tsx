@@ -220,6 +220,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         <button type="button" onClick={() => setOpen(true)} data-testid="employer-folded"
           className="mt-0.5 block w-full text-left text-[11px] text-mono text-muted-foreground active:opacity-70">
           {e.firstDay === e.lastDay ? claimDay(e.firstDay, false) : `${claimDay(e.firstDay, false)} – ${claimDay(e.lastDay, false)}`} · {e.days} day{e.days === 1 ? '' : 's'}{e.fromStub ? ' + stubs' : ''} · {e.hours} h
+          <ProofNote e={e} />
         </button>
       )}
       {open && e.paidBy && <p className="text-[11px] text-mono text-muted-foreground">Paid by {e.paidBy}</p>}
@@ -289,6 +290,12 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
             <dt className={LABEL}>How long</dt><dd className="text-right" data-testid="how-long">{howLongText(e.firstDay, e.lastDay)}</dd>
             <dt className={LABEL}>Days worked</dt><dd className="text-right">{e.days}{e.fromStub ? ' + pay stubs' : ''}</dd>
             <dt className={LABEL}>Hours</dt><dd className="text-right">{e.hours}</dd>
+            <dt className={LABEL}>Gross from</dt>
+            <dd className="text-right" data-testid="employer-proof-open">
+              {e.estimated > 0.005
+                ? <span className="text-warning">{e.estimated + 0.005 >= e.gross ? 'all estimate' : `${claimMoney(e.gross - e.estimated)} proof · ${claimMoney(e.estimated)} estimate`}</span>
+                : 'stubs and money in, no estimate'}
+            </dd>
             {/* Pay stubs for shifts on the calendar: what they say, beside the estimate that's counted. */}
             {e.stubSays && (
               <>
@@ -465,5 +472,19 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * How much of an employer's gross is still the app's estimate, beside the
+ * real money and stubs (owner, 2026-12-03: "make it clear that something has
+ * estimates over full cold hard proof").
+ */
+function ProofNote({ e }: { e: ClaimEmployer }) {
+  if (!(e.estimated > 0.005)) return <span className="text-[hsl(46_100%_58%)]" data-testid="employer-proof"> · all proof</span>;
+  return (
+    <span className="text-warning" data-testid="employer-proof">
+      {' · '}{e.estimated + 0.005 >= e.gross ? 'all estimate' : `est. ${claimMoney(e.estimated)}`}
+    </span>
   );
 }

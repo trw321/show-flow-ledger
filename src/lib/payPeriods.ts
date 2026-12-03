@@ -180,7 +180,7 @@ export function periodPayments<P extends Pick<Income, 'amount' | 'date' | 'jobId
  * Take-home is at least this share of the gross it pays for, once taxes and
  * dues are out, for an employer that withholds them.
  */
-const MIN_TAKE_HOME = 0.65;
+export const MIN_TAKE_HOME = 0.65;
 
 /**
  * Without pay periods, the days each payment paid, worked out from the money:
