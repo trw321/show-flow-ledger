@@ -50,7 +50,14 @@ export interface EmployerWeek {
  * employer picked in its list (another can be picked) and the week of its
  * last day to start from.
  */
-export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = 0, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub }: {
+export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = 0, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [] }: {
+  /**
+   * Other employers on the claim showing the same name as this one (a name
+   * on the claim typed the same as another's): two boxes the state would
+   * read as one. Said on the box, with a link to make them one; nothing is
+   * joined by itself, since they may be different companies.
+   */
+  sameName?: string[];
   /** A week's Stub tag, tapped: the pay stubs behind it, with their photos. */
   onStub?: (weekEnding: string) => void;
   /** Its pay stubs standing in for more days than their hours cover, with the days each fits. */
@@ -190,7 +197,17 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         {longest === 'days' && <span className={cn(TAG, 'border-[hsl(46_100%_58%)] text-[hsl(46_100%_58%)]')}>Most days</span>}
         {unclear && <span className={cn(TAG, 'border-dot-overdue text-dot-overdue')} data-testid="unclear-tag">Not sure who this is</span>}
         {e.datesSet && <span className={cn(TAG, 'border-border text-muted-foreground')}>Days set by you</span>}
+        {sameName.length > 0 && <span className={cn(TAG, 'border-[hsl(46_100%_58%)] text-[hsl(46_100%_58%)]')} data-testid="same-name-tag">Same name twice</span>}
       </p>
+      {sameName.length > 0 && (
+        <p className="mt-1 text-[11px] text-mono text-muted-foreground" data-testid="same-name">
+          {sameName.join(', ')} {sameName.length === 1 ? 'shows' : 'show'} under this name too. One company (renamed, bought, or a payroll name)? Link them.
+          Not sure? Look at the employer ID (EIN) on their pay stubs or W-2s: the same number is the same employer.{' '}
+          <button type="button" data-testid="same-name-link"
+            onClick={() => { setLinkTarget(sameName[0]); setLinking(true); setAddingStub(false); }}
+            className="font-bold text-[hsl(var(--sc-head))] underline underline-offset-2">Link</button>
+        </p>
+      )}
       {/* Folded: the dates, days and hours in a line. The rest opens with a tap. */}
       {!open && !draft && (
         <button type="button" onClick={() => setOpen(true)} data-testid="employer-folded"

@@ -576,6 +576,7 @@ export default function UnemploymentPage() {
                     focus={focus?.name === e.name ? focus.n : 0} startOpen={backFrom?.employer === e.name}
                     unsplit={summary.unsplit.filter(u => u.employer === e.name).reduce((sum, u) => sum + u.gross, 0)}
                     linkChoices={[...new Set([...summary.employers.map(x => x.name), ...knownEmployers])].filter(n => n.toLowerCase() !== e.name.toLowerCase() && !(e.linked ?? []).some(l => l.toLowerCase() === n.toLowerCase()))}
+                    sameName={summary.employers.filter(x => x.name !== e.name && claimNameOf(x).trim().toLowerCase() === claimNameOf(e).trim().toLowerCase()).map(x => x.name)}
                     longest={summary.longest?.byStretch === e.name ? 'stretch' : summary.longest?.byDays === e.name ? 'days' : undefined}
                     stubFits={summary.stubs
                       .filter(u => u.fits?.length && u.covered?.length && [e.name, ...(e.linked ?? [])].some(n => n.toLowerCase() === u.stub.employer.trim().toLowerCase()))
