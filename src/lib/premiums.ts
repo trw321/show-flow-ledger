@@ -256,6 +256,20 @@ export function forcedCallFor(job: Job, allJobs: Job[], restHours = FORCED_CALL_
 
 const hoursText = (h: number) => `${roundHours(h)}h`;
 
+/**
+ * A forced call under this shift's rules (on for union work unless the
+ * contract says otherwise), with the rest it came after. Whether it's
+ * forfeited isn't asked here: the shift card shows it either way.
+ */
+export function forcedCallOf(job: Job, allJobs: Job[], employer?: Employer, payer?: PayerProfile): (ForcedCall & { rest: number }) | null {
+  if (job.pto) return null;
+  const rule = contractRuleFor(job, employer, payer);
+  if (!(rule?.forcedCall ?? isUnionShift(job, employer))) return null;
+  const rest = rule?.restHours ?? FORCED_CALL_REST_HOURS;
+  const forced = forcedCallFor(job, allJobs, rest);
+  return forced ? { ...forced, rest } : null;
+}
+
 /** The premiums a call starts with, for calculateDayPay. */
 export function shiftPremiums(job: Job, allJobs: Job[], employer?: Employer, payer?: PayerProfile): StartPremium[] {
   if (job.pto) return [];
@@ -272,17 +286,15 @@ export function shiftPremiums(job: Job, allJobs: Job[], employer?: Employer, pay
       label: `early call, premium ${premiumEndWords(window.endHour)}${window.set ? '' : ' (contract not set)'}`,
     });
   }
-  if (rule?.forcedCall ?? isUnionShift(job, employer)) {
-    const rest = rule?.restHours ?? FORCED_CALL_REST_HOURS;
-    const forced = forcedCallFor(job, allJobs, rest);
-    if (forced) {
-      out.push({
-        // Every hour of the day, until you're done.
-        hours: Infinity,
-        multiplier: employer?.doubletimeMultiplier ?? 2,
-        label: `forced call (${hoursText(forced.restHours)} off, under ${rest}h)`,
-      });
-    }
+  // A forced call you didn't report when it happened is forfeited: no double time.
+  const forced = job.forcedCallForfeited ? null : forcedCallOf(job, allJobs, employer, payer);
+  if (forced) {
+    out.push({
+      // Every hour of the day, until you're done.
+      hours: Infinity,
+      multiplier: employer?.doubletimeMultiplier ?? 2,
+      label: `forced call (${hoursText(forced.restHours)} off, under ${forced.rest}h)`,
+    });
   }
   return out;
 }

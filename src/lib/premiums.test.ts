@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { jobHoursBreakdown, jobPayBreakdown } from './payCalc';
 import { EMPTY_PROFILE, type PayerProfile } from './payerProfile';
-import { callMinimum, earlyCallHours, forcedCallFor, headCallIn, isEarlyCall, roundingLabel, shiftPremiums, stepFor, withContractRule, type StartPremium } from './premiums';
+import { callMinimum, earlyCallHours, forcedCallFor, forcedCallOf, headCallIn, isEarlyCall, roundingLabel, shiftPremiums, stepFor, withContractRule, type StartPremium } from './premiums';
 import type { Employer, Job } from './store';
 
 const shift = (id: string, over: Partial<Job> = {}): Job => ({
@@ -113,6 +113,17 @@ describe('a forced call', () => {
     expect(gross(job, [lastNight, job])).toBeCloseTo(800);
     const long = shift('a', { startTime: '6:00 AM', endTime: '6:00 PM', hoursWorked: 12 });
     expect(gross(long, [lastNight, long])).toBeCloseTo(1200);
+  });
+
+  it("is forfeited when you didn't report it: straight time, and still shown", () => {
+    const job = shift('a', { startTime: '6:00 AM', endTime: '2:00 PM', hoursWorked: 8, forcedCallForfeited: true });
+    // Straight time, but the 6 AM start's early-call premium still pays: $400 + $50.
+    expect(gross(job, [lastNight, job])).toBeCloseTo(450);
+    expect(shiftPremiums(job, [lastNight, job]).some(p => /early call/.test(p.label))).toBe(true);
+    expect(shiftPremiums(job, [lastNight, job]).some(p => /forced/.test(p.label))).toBe(false);
+    expect(forcedCallOf(job, [lastNight, job])).toMatchObject({ restHours: 6, rest: 9 });
+    // Not forfeited (false, or never set): double time.
+    expect(gross({ ...job, forcedCallForfeited: false }, [lastNight, { ...job, forcedCallForfeited: false }])).toBeCloseTo(800);
   });
 
   it('covers both sides of a split day', () => {

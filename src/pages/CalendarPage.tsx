@@ -59,7 +59,7 @@ import { holidayNames, holidayTermsFor } from '@/lib/holidayTerms';
 import { learnHoliday, readStubHoliday } from '@/lib/holidayLearning';
 import { isBgcaShift } from '@/lib/bgca';
 import { callHolidayHours } from '@/lib/holidays';
-import { callMinimum, isEarlyCall, premiumEndWords, premiumStartHours, premiumWindow, roundingLabel, shiftPremiums, splitSideMinimum, stepFor } from '@/lib/premiums';
+import { callMinimum, forcedCallOf, isEarlyCall, premiumEndWords, premiumStartHours, premiumWindow, roundingLabel, shiftPremiums, splitSideMinimum, stepFor } from '@/lib/premiums';
 import RoundingRule from '@/components/RoundingRule';
 import CallPremiums from '@/components/CallPremiums';
 import { useSwipe } from '@/lib/useSwipe';
@@ -1743,6 +1743,37 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           <PremiumHoursBanner compact job={{ ...job, startTime, endTime }} allJobs={data.jobs} employer={employer} payer={prefs.payer} onTap={openRules} />
           <HolidayBanner compact job={{ ...job, startTime, endTime }} employer={employer} payer={prefs.payer} />
         </div>
+        {/* A forced call pays double time, unless it wasn't reported when it
+            happened: then it's forfeited, and this switch says so. */}
+        {(() => {
+          const forced = forcedCallOf({ ...job, startTime, endTime }, data.jobs, employer, prefs.payer);
+          if (!forced) return null;
+          const lost = !!job.forcedCallForfeited;
+          return (
+            <button type="button" role="switch" aria-checked={lost} data-testid="forced-call-forfeit"
+              onClick={() => {
+                void updateJobDirect(job.id, { forcedCallForfeited: !lost });
+                toast.success(lost ? 'Forced call back on: double time' : 'Forced call forfeited: no double time', {
+                  duration: 8000, action: { label: 'Undo', onClick: () => { void updateJobDirect(job.id, { forcedCallForfeited: lost }); } },
+                });
+              }}
+              className={cn('flex w-full items-center gap-2.5 border p-2 text-left text-[11px] transition-colors',
+                lost ? 'border-border text-muted-foreground' : 'border-[hsl(var(--sc-label)/0.6)] bg-[hsl(var(--sc-label)/0.08)]')}>
+              <span className="min-w-0 flex-1">
+                <span className={cn('block font-bold', lost ? 'line-through' : 'text-[hsl(var(--sc-label))]')}>
+                  ⚡ Forced call · {roundHours(forced.restHours)}h off, under {forced.rest}h
+                </span>
+                <span className="block">
+                  {lost ? "Forfeited: you didn't report it, so no double time" : "Double time all day. Didn't report it? Tap: forfeited"}
+                </span>
+              </span>
+              <span aria-hidden className={cn('relative h-5 w-9 shrink-0 rounded-full border transition-colors',
+                lost ? 'border-warning bg-warning/30' : 'border-border bg-secondary/40')}>
+                <span className={cn('absolute top-0.5 h-3.5 w-3.5 rounded-full transition-all', lost ? 'left-[1.1rem] bg-warning' : 'left-0.5 bg-muted-foreground')} />
+              </span>
+            </button>
+          );
+        })()}
         {/* Who you worked for and who pays you, side by side as soon as the
             shift opens: on union work they're two companies, and the check
             comes from the payroll one. Tap either to change it right here:
