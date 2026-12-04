@@ -12,6 +12,8 @@ const Toaster = ({ ...props }: ToasterProps) => (
   <Sonner
     theme="dark"
     className="toaster group"
+    // Clear of the phone's status bar, which the page now runs up under.
+    offset="calc(env(safe-area-inset-top, 0px) + 16px)"
     toastOptions={{
       unstyled: false,
       classNames: {

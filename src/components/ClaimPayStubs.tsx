@@ -116,7 +116,7 @@ function StubStatus({ use }: { use?: StubUse }) {
  * which to keep. Only the summaries are kept, never the photo. With AI-free
  * mode on, nothing is sent and stubs are typed in.
  */
-export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, request, readRequest }: {
+export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, request, readRequest, filesRequest }: {
   /** The stubs with pay periods in the claim's dates, and what became of each. */
   uses: StubUse[];
   employerNames: string[];
@@ -126,6 +126,8 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   request?: { start: string; end: string; nonce: number } | null;
   /** A payment's stub photo to read for its gross: listed to confirm like any other. */
   readRequest?: { url: string; paymentId: string; photoRef: string; nonce: number } | null;
+  /** Stub files given to the Calendar's box: read like files picked here. */
+  filesRequest?: { files: File[]; nonce: number } | null;
 }) {
   const { prefs, setClaimStubs, setClaimShiftSkipped } = useUserPrefs();
 
@@ -388,6 +390,15 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     }
     if (ready.length > 0) await readImages(ready);
   };
+
+  // Stub files from the Calendar's box, read once each.
+  const filesDone = useRef<number | null>(null);
+  useEffect(() => {
+    if (!filesRequest || filesDone.current === filesRequest.nonce) return;
+    filesDone.current = filesRequest.nonce;
+    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    void readFiles(filesRequest.files);
+  }, [filesRequest?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A photo of the batch painted over (or skipped): on to the next, or read the lot. */
   const nextInQueue = (edited: string | null) => {

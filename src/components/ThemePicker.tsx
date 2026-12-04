@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
  * the real colours come from index.css.
  */
 export const THEMES = [
-  { id: 'mine', name: 'Colourful', note: 'Your own palette', swatches: ['#81747d', '#19f06b', '#2446f0', '#a41313'] },
+  { id: 'mine', name: 'Colourful', note: 'Your own palette', swatches: ['#81747d', '#19f06b', '#c170ff', '#ff3333'] },
   { id: 'status', name: 'Status only', note: 'Colour just for money', swatches: ['#9aa3ff', '#4be38c', '#f1f2fa', '#ff6b7a'] },
   { id: 'pink', name: 'Pink accent', note: 'One neon pink', swatches: ['#ff6fd2', '#4be38c', '#f6f2fb', '#ff6b7a'] },
   { id: 'ice', name: 'Ice blue', note: 'Blue to cyan', swatches: ['#7fdcff', '#4be38c', '#eef6ff', '#ff6b7a'] },
@@ -38,6 +38,15 @@ export function loadTheme(): string {
 export function applyTheme(id: string) {
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.setAttribute('data-scheme', THEMES.some(t => t.id === id) ? id : DEFAULT);
+  // The phone's top bar takes the page's own colour, not a fixed near-black
+  // that showed as a strip above the app.
+  try {
+    const page = getComputedStyle(document.documentElement).getPropertyValue('--sc-page').trim();
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (page && meta) meta.setAttribute('content', `hsl(${page.split(/\s+/).join(', ')})`);
+  } catch {
+    // No styles yet: the colour in index.html stands.
+  }
 }
 
 export default function ThemePicker() {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { placePlansByWeekday, planToSave, type ReadPlan } from './eventDates';
+import { placePlansByWeekday, planToSave, repeatChoices, repeatDates, weeklyOnce, type ReadPlan } from './eventDates';
 
 // Friday, Dec 4 2026.
 const today = new Date(2026, 11, 4, 10, 12);
@@ -48,5 +48,36 @@ describe('planToSave', () => {
     expect(planToSave(plan('No Gi BJJ', '2026-12-07', 'MON', { startTime: '07:00 PM', notes: ' ' }))).toEqual({
       title: 'No Gi BJJ', date: '2026-12-07', startTime: '07:00 PM', endTime: undefined, location: 'Galaxy', notes: undefined,
     });
+  });
+});
+
+describe('a weekly schedule repeats (owner, 2026-12-04)', () => {
+  it('lists each class once, from its first date, and keeps one-off plans', () => {
+    const placed = placePlansByWeekday([
+      plan('No Gi BJJ', '2026-12-07', 'MON', { startTime: '07:00 PM' }),
+      plan('No Gi BJJ', '2026-12-14', 'MON', { startTime: '07:00 PM' }),
+      plan('Leg Locks', '2026-12-11', 'FRI', { startTime: '05:30 PM' }),
+      plan('No Gi BJJ', '2026-12-11', 'FRI', { startTime: '06:00 PM' }),
+      plan('Dentist', '2026-12-10', null, { dateShown: true }),
+    ], today);
+    const once = weeklyOnce(placed);
+    expect(once.map(o => [o.plan.title, o.plan.date, o.weekly])).toEqual([
+      ['Dentist', '2026-12-10', false],
+      ['No Gi BJJ', '2026-12-07', true],
+      ['Leg Locks', '2026-12-04', true],
+      ['No Gi BJJ', '2026-12-04', true],
+    ]);
+  });
+
+  it('repeats every 7 days through the day picked, the first always', () => {
+    expect(repeatDates('2026-12-07', '2026-12-31')).toEqual(['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']);
+    expect(repeatDates('2026-12-07', '2026-12-01')).toEqual(['2026-12-07']);
+    expect(repeatDates('Nov 5', '2026-12-31')).toEqual(['Nov 5']);
+    expect(repeatDates('2026-12-07', 'garbage')).toEqual(['2026-12-07']);
+  });
+
+  it('runs a year at most, and the quick picks end where they say', () => {
+    expect(repeatDates('2026-12-04', '2030-01-01')).toHaveLength(54);
+    expect(repeatChoices(today).map(c => c.until)).toEqual(['2026-12-31', '2027-03-03', '2027-06-03', '2027-12-03']);
   });
 });

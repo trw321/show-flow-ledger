@@ -1,5 +1,7 @@
 import { Calendar } from '@/components/ui/calendar';
-import { placePlansByWeekday, planToSave } from '@/lib/eventDates';
+import { useNavigate } from 'react-router-dom';
+import { handStubFiles } from '@/lib/stubHandoff';
+import { placePlansByWeekday, planToSave, repeatChoices, repeatDates, weeklyOnce } from '@/lib/eventDates';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { isUnclearEmployer } from '@/lib/unemployment';
 import { knownEmployers, suggestWho, type WhoSuggestion } from '@/lib/whoSuggest';
@@ -255,6 +257,7 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
   forDate?: string;
 } = {}) {
   const { data, addJob, updateJob: updateExistingJob, addIncome, addEvent } = useData();
+  const navigate = useNavigate();
   const { prefs } = useUserPrefs();
   const { fire: fireCelebration, Burst } = useCelebration();
 
@@ -304,6 +307,16 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
   };
   const [events, setEvents] = useState<ParsedEvent[]>([]);
   const [selectedEvents, setSelectedEvents] = useState<Set<number>>(new Set());
+  // A weekly schedule: which plans repeat, and through what day (owner, 2026-12-04:
+  // "the dates shall continue for the rest of the month or however long").
+  const [eventWeekly, setEventWeekly] = useState<boolean[]>([]);
+  const [repeatUntil, setRepeatUntil] = useState(() => repeatChoices()[0].until);
+  /** Every plan the Save button saves: a weekly one on each of its weeks, none already on the calendar. */
+  const eventsToSave = useMemo(() => {
+    const have = new Set((Array.isArray(data.events) ? data.events : []).map(e => `${e.date}|${String(e.title ?? '').trim().toLowerCase()}|${e.startTime ?? ''}`));
+    return events.flatMap((ev, i) => (!selectedEvents.has(i) ? [] : eventWeekly[i] ? repeatDates(ev.date, repeatUntil).map(date => ({ ...ev, date })) : [ev]))
+      .filter(ev => !have.has(`${ev.date}|${ev.title.trim().toLowerCase()}|${ev.startTime ?? ''}`));
+  }, [events, selectedEvents, eventWeekly, repeatUntil, data.events]);
   const [isImportingEvents, setIsImportingEvents] = useState(false);
   const swipe = useSwipe(
     () => setCalendarMonth(m => new Date(m.getFullYear(), m.getMonth() - 1)),
@@ -443,8 +456,14 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
       return;
     }
     // A weekly schedule's dates are worked out here: the reader's own date math slips (see placePlansByWeekday).
-    const sorted = placePlansByWeekday(parsedEvents).map(planToSave).sort((a, b) => a.date.localeCompare(b.date));
+    // Each weekly class is listed once and repeats through the day picked.
+    const once = weeklyOnce(placePlansByWeekday(parsedEvents))
+      .map(({ plan, weekly }) => ({ plan: planToSave(plan), weekly }))
+      .sort((a, b) => a.plan.date.localeCompare(b.plan.date));
+    const sorted = once.map(x => x.plan);
     setEvents(sorted);
+    setEventWeekly(once.map(x => x.weekly));
+    setRepeatUntil(repeatChoices()[0].until);
     setSelectedEvents(new Set(sorted.map((_, i) => i)));
     setVortexPhase('flash');
     setTimeout(() => {
@@ -456,8 +475,8 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
   };
 
   const handleImportEvents = async () => {
-    const toImport = events.filter((_, i) => selectedEvents.has(i));
-    if (toImport.length === 0) { toast.error('Select at least one event'); return; }
+    const toImport = eventsToSave;
+    if (toImport.length === 0) { toast.error(selectedEvents.size > 0 ? 'Those are already on your calendar' : 'Select at least one event'); return; }
     setIsImportingEvents(true);
     let imported = 0;
     for (const ev of toImport) {
@@ -566,7 +585,7 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
       if (result.type === 'hours') finishHoursParse(result.hourUpdates || []);
       else if (result.type === 'events') finishEventsParse(result.events || []);
       else if (result.type === 'income') {
-        toast.info('That looks like a payment record, not a shift — check it under Pay instead.');
+        toast.info('That looks like pay. For a pay stub, tap Photo and give it a picture or PDF of the stub.');
         setVortexPhase('pulling');
       } else finishJobsParse(result.jobs || []);
     } catch (err) {
@@ -828,8 +847,12 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
       if (result.type === 'hours') finishHoursParse(result.hourUpdates || []);
       else if (result.type === 'events') finishEventsParse(result.events || []);
       else if (result.type === 'income') {
-        toast.info('That looks like a payment record, not a shift — check it under Pay instead.');
+        // A pay stub (or a check): read by the stub reader, which lists every
+        // paycheck on it to confirm, saves it for the claim and shows it on
+        // the calendar. The original file goes, so a PDF keeps all its pages.
         setVortexPhase('idle');
+        toast.info('That looks like pay: reading it as a pay stub');
+        navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles([picked]) } });
       } else finishJobsParse(result.jobs || []);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to parse image');
@@ -1567,9 +1590,36 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
               {selectedEvents.size === events.length ? 'Deselect all' : 'Select all'}
             </button>
           </div>
+          {/* A weekly schedule repeats: pick how long. */}
+          {eventWeekly.some(Boolean) && (
+            <div className="rounded-xl border-2 border-[hsl(var(--sc-head)/0.5)] bg-[hsl(var(--sc-head)/0.06)] p-3" data-testid="repeat-until">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--sc-head))]">🔁 Repeats every week until</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {repeatChoices().map(c => (
+                  <button key={c.id} type="button" onClick={() => setRepeatUntil(c.until)} aria-pressed={repeatUntil === c.until}
+                    data-testid={`repeat-${c.id}`}
+                    className={cn('rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors',
+                      repeatUntil === c.until
+                        ? 'border-dot-upcoming bg-dot-upcoming/20 text-foreground shadow-[0_0_10px_hsl(var(--dot-upcoming)/0.5)] before:mr-1 before:content-["✓"] before:text-dot-upcoming'
+                        : 'border-border text-muted-foreground hover:text-foreground')}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <label className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+                or the day:
+                <input type="date" value={repeatUntil} min={events[0]?.date}
+                  onChange={e => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setRepeatUntil(e.target.value); }}
+                  className="rounded-md border border-border bg-transparent px-2 py-1 text-base md:text-xs text-foreground" data-testid="repeat-date" />
+              </label>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             {events.map((ev, i) => {
               const isSelected = selectedEvents.has(i);
+              const day = new Date(ev.date + 'T12:00:00');
+              const dayOk = !Number.isNaN(day.getTime());
+              const times = eventWeekly[i] ? repeatDates(ev.date, repeatUntil).length : 1;
               return (
                 <div
                   key={i}
@@ -1589,7 +1639,9 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium truncate">{ev.title}</p>
                       <p className="text-xs text-muted-foreground truncate">
-                        {format(new Date(ev.date + 'T12:00:00'), 'EEE, MMM d')}
+                        {eventWeekly[i] && dayOk
+                          ? `Every ${format(day, 'EEE')} from ${format(day, 'MMM d')} · ${times} time${times === 1 ? '' : 's'}`
+                          : dayOk ? format(day, 'EEE, MMM d') : ev.date}
                         {ev.startTime ? ` · ${ev.startTime}${ev.endTime ? ` – ${ev.endTime}` : ''}` : ''}
                         {ev.location ? ` · ${ev.location}` : ''}
                       </p>
@@ -1599,10 +1651,10 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
               );
             })}
           </div>
-          <Button onClick={handleImportEvents} disabled={isImportingEvents || selectedEvents.size === 0} className="w-full gap-1.5">
+          <Button onClick={handleImportEvents} disabled={isImportingEvents || eventsToSave.length === 0} className="w-full gap-1.5">
             {isImportingEvents
               ? <><Loader2 size={14} className="animate-spin" />Saving…</>
-              : <><Check size={14} />Save {selectedEvents.size} event{selectedEvents.size !== 1 ? 's' : ''}</>}
+              : <><Check size={14} />Save {eventsToSave.length} event{eventsToSave.length !== 1 ? 's' : ''}</>}
           </Button>
         </div>
       )}

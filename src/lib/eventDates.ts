@@ -1,4 +1,4 @@
-import { addDays, format, isValid } from 'date-fns';
+import { addDays, addMonths, addYears, endOfMonth, format, isValid, parseISO } from 'date-fns';
 
 /** The days as the reader names them, in getDay() order. */
 export const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
@@ -68,4 +68,53 @@ export function planToSave(p: ReadPlan): { title: string; date: string; startTim
     date: typeof p.date === 'string' ? p.date : '',
     startTime: text(p.startTime), endTime: text(p.endTime), location: text(p.location), notes: text(p.notes),
   };
+}
+
+/** Read off a weekly schedule: a day name and no printed date, so it repeats every week. */
+export const isWeekly = (p: ReadPlan): boolean => weekdayOf(p.weekday) !== undefined && p.dateShown !== true;
+
+/**
+ * Each weekly class once, on its first date, with the rest of the plans as
+ * read. The reader may give a class for one week or several; repeating it is
+ * done from the first, so the extra weeks it wrote would only double up.
+ */
+export function weeklyOnce<T extends ReadPlan>(placed: T[]): { plan: T; weekly: boolean }[] {
+  const firsts = new Map<string, T>();
+  const out: { plan: T; weekly: boolean }[] = [];
+  for (const p of placed) {
+    if (!isWeekly(p)) { out.push({ plan: p, weekly: false }); continue; }
+    const key = [weekdayOf(p.weekday), String(p.title ?? '').trim().toLowerCase(), p.startTime ?? '', p.endTime ?? ''].join('|');
+    const had = firsts.get(key);
+    if (!had || String(p.date) < String(had.date)) firsts.set(key, p);
+  }
+  for (const p of firsts.values()) out.push({ plan: p, weekly: true });
+  return out;
+}
+
+/** The most weeks a schedule repeats: a year and a bit. */
+export const MAX_WEEKS = 54;
+
+/** A weekly plan's dates, its first and every 7 days after through until. Its first date always counts. */
+export function repeatDates(first: string, until: string): string[] {
+  const start = parseISO(first);
+  if (!isValid(start)) return [first];
+  const last = parseISO(until);
+  const out = [first];
+  for (let i = 1; i < MAX_WEEKS && isValid(last); i++) {
+    const d = addDays(start, 7 * i);
+    if (d > last) break;
+    out.push(format(d, 'yyyy-MM-dd'));
+  }
+  return out;
+}
+
+/** How long a weekly schedule runs: quick picks, each its last day. */
+export function repeatChoices(today: Date = new Date()): { id: string; label: string; until: string }[] {
+  const day = (d: Date) => format(d, 'yyyy-MM-dd');
+  return [
+    { id: 'month', label: 'Rest of the month', until: day(endOfMonth(today)) },
+    { id: '3m', label: '3 months', until: day(addDays(addMonths(today, 3), -1)) },
+    { id: '6m', label: '6 months', until: day(addDays(addMonths(today, 6), -1)) },
+    { id: 'year', label: 'A year', until: day(addDays(addYears(today, 1), -1)) },
+  ];
 }

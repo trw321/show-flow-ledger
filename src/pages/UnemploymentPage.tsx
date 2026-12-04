@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { stubFilesFor } from '@/lib/stubHandoff';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import ClaimExcelPicker from '@/components/ClaimExcelPicker';
@@ -176,6 +177,13 @@ export default function UnemploymentPage() {
   const [stubRequest, setStubRequest] = useState<{ start: string; end: string; nonce: number } | null>(null);
   // A payment's stub photo, read for its gross into the stub list to confirm.
   const [stubRead, setStubRead] = useState<{ url: string; paymentId: string; photoRef: string; nonce: number } | null>(null);
+  // A pay stub given to the Calendar's box: read here, by the stub reader.
+  const location = useLocation();
+  const handedId = (location.state as { stubFiles?: unknown } | null)?.stubFiles;
+  const stubFiles = useMemo(() => {
+    const files = stubFilesFor(handedId);
+    return files.length > 0 ? { files, nonce: Number(handedId) } : null;
+  }, [handedId]);
 
   // Each employer's weeks with work, most recent first: shown when its box is tapped.
   const weeksOf = useMemo(() => {
@@ -357,7 +365,7 @@ export default function UnemploymentPage() {
         {!backwards && <ClaimPaymentStubs jobs={claimJobs} from={range.from} through={range.through} onRead={setStubRead} />}
 
         {/* Pay stubs, for work that isn't on the calendar. */}
-        <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} />
+        <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} filesRequest={stubFiles} />
 
         {/* The proof behind a week's line: its pay stubs, tapped. */}
         <ClaimStubProof open={!!proof} onClose={() => setProof(null)} week={proof?.week ?? null} line={proof?.line ?? null}

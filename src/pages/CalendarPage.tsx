@@ -27,7 +27,7 @@ import {
   AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import { callText, explicitCalls, parseDayTimeline, withGapOnClock, COMPOSITE_LUNCH_AFTER_HOURS, MEAL_PENALTY_AFTER_HOURS, type DayTimeline } from '@/lib/dayTimeline';
-import { ChevronLeft, ChevronRight, ChevronDown, Save, Star, ArrowLeft, Copy, X, Receipt, Pencil, Trash2, Phone, Download, Plus, MapPin, Check, Loader2, Zap, Eye, AlertTriangle, Flame, PenLine, Banknote, Wallet, Flag, Undo2, Presentation, ClipboardCheck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Save, Star, ArrowLeft, Copy, X, Receipt, Pencil, Trash2, Phone, Plus, MapPin, Check, Loader2, Zap, Eye, AlertTriangle, Flame, PenLine, Banknote, Wallet, Flag, Undo2, Presentation, ClipboardCheck } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay, isToday, isPast, isWithinInterval, parseISO, isValid, differenceInCalendarDays } from 'date-fns';
 import type { Employer, Job, CalendarEvent, Income, Invoice } from '@/lib/store';
 import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, projectOf, misreadYearPayments, type FoundPayment, type ProjectMatch } from '@/lib/paymentMatch';
@@ -73,7 +73,7 @@ import { compareStubToShifts, disagreements, type RowStatus } from '@/lib/stubCo
 import { checkStub } from '@/lib/stubCheck';
 import StubCheckCard from '@/components/StubCheckCard';
 import { resizeImageForStorage, readFileAsDataUrl } from '@/lib/imageResize';
-import { exportWeeklyToExcel } from '@/lib/exportWeekly';
+import LedgerExport from '@/components/LedgerExport';
 import IncomeStatementUpload from '@/components/IncomeStatementUpload';
 import EventIntake from '@/components/EventIntake';
 import CatchAllBox from '@/components/CatchAllBox';
@@ -3139,6 +3139,8 @@ export default function CalendarPage() {
   const stubsByDate = useMemo(() => calendarStubsByDate(prefs.claimStubs, data.jobs), [prefs.claimStubs, data.jobs]);
   const [stubShown, setStubShown] = useState<string | null>(null);
 
+  const conferences = prefs.conferences;
+  const conferenceOn = useMemo(() => conferenceDays(conferences), [conferences]);
   /** The projects worked on a day, for the labels across the week, and any past pay stub's days after them. */
   const projectsOn = (day: Date): DayProject[] => {
     const seen = new Map<string, DayProject>();
@@ -3150,6 +3152,8 @@ export default function CalendarPage() {
       if (name && !seen.has(key)) seen.set(key, { key, name });
     }
     for (const stub of stubsByDate.get(date) ?? []) seen.set(`stub:${stub.id}`, { key: `stub:${stub.id}`, name: stub.employer });
+    // A convention still ahead: a light-blue cloud across its days, like a stub's.
+    if (date >= localToday()) for (const c of conferenceOn.get(date) ?? []) seen.set(`conf:${c.id}`, { key: `conf:${c.id}`, name: c.name });
     return [...seen.values()];
   };
   const spansFor = (week: Date[]) => weekSpans([addDays(week[0], -1), ...week, addDays(week[6], 1)].map(projectsOn));
@@ -3318,8 +3322,6 @@ export default function CalendarPage() {
 
   // Conferences: the days each is on, what Preamp says about them, the
   // month's, and the list they're kept in.
-  const conferences = prefs.conferences;
-  const conferenceOn = useMemo(() => conferenceDays(conferences), [conferences]);
   const conferenceAlertsNow = useMemo(() => conferenceAlerts(conferences, localToday()), [conferences]);
   /** The project whose days are listed, from a tap on its bar on the month. */
   const [projectShown, setProjectShown] = useState<string | null>(null);
@@ -4005,16 +4007,17 @@ export default function CalendarPage() {
                 {spans.map(span => {
                   const multi = span.to > span.from;
                   const isStub = span.key.startsWith('stub:');
+                  const isConf = span.key.startsWith('conf:');
                   // A closed end stops short of the line between days; a
                   // one-day bar is a dash in the middle of its square.
                   const inset = (open: boolean) => (open ? 0 : multi ? 4 : 2);
                   const colour = employerColour(span.name);
                   // Every bar is named, on every run: a short one-day bar shows as much as fits.
-                  const title = projectTitleOf(span.key) || span.name;
+                  const title = isConf ? span.name : projectTitleOf(span.key) || span.name;
                   return (
-                    <button key={span.key + span.from} type="button" data-testid={isStub ? 'stub-span' : 'project-span'}
-                      aria-label={isStub ? `Pay stub from ${span.name}: show it` : `${title || span.name}: show this project's days`}
-                      onClick={() => (isStub ? setStubShown(span.key.slice(5)) : setProjectShown(span.key))}
+                    <button key={span.key + span.from} type="button" data-testid={isConf ? 'conference-span' : isStub ? 'stub-span' : 'project-span'}
+                      aria-label={isConf ? `${span.name}: upcoming convention, show it` : isStub ? `Pay stub from ${span.name}: show it` : `${title || span.name}: show this project's days`}
+                      onClick={() => (isConf ? openConferences(span.key.slice(5)) : isStub ? setStubShown(span.key.slice(5)) : setProjectShown(span.key))}
                       className={cn('absolute z-[5] flex items-center', linking && 'pointer-events-none')}
                       style={{
                         left: `calc(${(span.from / 7) * 100}% + ${inset(span.openLeft)}px)`,
@@ -4023,7 +4026,12 @@ export default function CalendarPage() {
                         top: 6 + banner + span.level * SPAN_ROW,
                         height: SPAN_ROW,
                       }}>
-                      {isStub ? (
+                      {isConf ? (
+                        <span data-testid="conference-span-bar"
+                          className={cn('conference-aura block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-bold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}>
+                          {title}
+                        </span>
+                      ) : isStub ? (
                         // A past pay stub: a soft cloud of its employer's colour, no
                         // hard edge, so it reads as history behind the month, its
                         // name in the colour on top.
@@ -4097,9 +4105,9 @@ export default function CalendarPage() {
                           <span className="relative text-xs text-mono leading-none text-primary-foreground font-bold">{format(day, 'd')}</span>
                         </span>
                       ) : dayConfs.length > 0 ? (
-                        // A conference day's date is gold: the mark sits on the day itself.
+                        // A conference day's date is gold; one still ahead is light blue, under its cloud.
                         <span data-testid="conference-mark" aria-label={`${format(day, 'd')}, conference: ${dayConfs.map(c => c.name).join(', ')}`}
-                          className="neon-soft text-xs text-mono font-bold leading-none w-6 h-6 flex items-center justify-center" style={{ color: conferenceColour() }}>
+                          className="neon-soft text-xs text-mono font-bold leading-none w-6 h-6 flex items-center justify-center" style={{ color: dateKey >= localToday() ? 'hsl(var(--conf-aura))' : conferenceColour() }}>
                           {format(day, 'd')}
                         </span>
                       ) : (
@@ -4293,13 +4301,7 @@ export default function CalendarPage() {
       <div className="mt-2"><IncomeStatementUpload compact /></div>
 
       {/* ── Export ─────────────────────────────────────────────────────────── */}
-      <button
-        onClick={() => exportWeeklyToExcel(data.jobs, data.expenses, data.income, data.employers, prefs.payer)}
-        className="mt-2 w-full flex items-center justify-center gap-2 rounded-md border border-border/40 bg-secondary/10 hover:bg-secondary/20 py-2.5 px-4 text-xs font-semibold text-foreground transition-colors"
-      >
-        <Download size={14} />
-        Export to Excel
-      </button>
+      <LedgerExport jobs={data.jobs} expenses={data.expenses} income={data.income} employers={data.employers} payer={prefs.payer} />
 
       <Dialog open={!!selectedDate} onOpenChange={(o) => !o && closeDialog()}>
         <DialogContent

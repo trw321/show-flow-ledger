@@ -175,8 +175,8 @@
     --dot-paid: 148 78% 58%; --dot-pending: 210 60% 96%; --dot-late: 354 100% 71%; --dot-overdue: 42 100% 65%; --dot-upcoming: 215 22% 60%;
   }
 
-  /* Colourful: the owner's palette. Late (#a41313) and owed (#2446f0) are as
-     picked, though dark on this ground; their glow helps them read. */
+  /* Colourful: the owner's palette. The money key re-picked 2026-12-04:
+     upcoming sky blue, pending purple, overdue a glowing red. */
   [data-scheme="mine"] {
     --base-h: 264; --base-s: 87; --base-l: 12.5; --depth: 0.52; --spread: 0.1;
     --primary: 318 20% 72%; --primary-foreground: 264 87% 6%;
@@ -184,7 +184,7 @@
     --sc-well: 251 87% 9%; --sc-page: 251 87% 9%;
     --emp-1: 284 63% 19%; --emp-2: 313 100% 65%; --emp-3: 84 100% 55%; --emp-4: 0 0% 100%; --emp-5: 206 100% 56%; --emp-6: 318 5% 48%;
     --emp-1-ink: 0 0% 98%; --emp-2-ink: 264 87% 6%; --emp-3-ink: 264 87% 6%; --emp-4-ink: 264 87% 6%; --emp-5-ink: 264 87% 6%; --emp-6-ink: 0 0% 98%;
-    --dot-paid: 143 88% 52%; --dot-pending: 230 87% 54%; --dot-late: 0 79% 36%; --dot-overdue: 58 97% 36%; --dot-upcoming: 179 96% 65%;
+    --dot-paid: 143 88% 52%; --dot-pending: 278 100% 72%; --dot-late: 0 100% 60%; --dot-overdue: 58 97% 36%; --dot-upcoming: 200 95% 74%;
   }
 }
 
@@ -211,6 +211,9 @@
     overflow-x: hidden;
     max-width: 100vw;
   }
+  /* The page runs up under the phone's status bar (see index.html), so the
+     glow at the top isn't cut by a strip of another colour. */
+  html { background-color: hsl(var(--sc-page)); }
 
   body {
     @apply bg-background text-foreground;
@@ -670,3 +673,15 @@
 }
 .net-map-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
 [data-testid="network-geo-map"].leaflet-container { background: #1a1d24; }
+
+/* Overdue money: a glowing red, so a late check can't be missed (owner, 2026-12-04). */
+.text-dot-late { text-shadow: 0 0 6px hsl(var(--dot-late) / 0.85), 0 0 12px hsl(var(--dot-late) / 0.45); }
+
+/* An upcoming convention: a soft light-blue cloud across its days, like a pay
+   stub's, so it reads as something on the horizon, not a shift. */
+.conference-aura {
+  background: hsl(var(--conf-aura) / 0.3);
+  box-shadow: 0 0 12px 4px hsl(var(--conf-aura) / 0.45);
+  color: hsl(var(--foreground) / 0.9);
+}
+:root { --conf-aura: 195 100% 86%; }
