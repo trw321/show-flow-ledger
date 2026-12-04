@@ -1,4 +1,5 @@
 import { Calendar } from '@/components/ui/calendar';
+import { placePlansByWeekday, planToSave } from '@/lib/eventDates';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { isUnclearEmployer } from '@/lib/unemployment';
 import { knownEmployers, suggestWho, type WhoSuggestion } from '@/lib/whoSuggest';
@@ -441,7 +442,8 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
       setVortexPhase('pulling');
       return;
     }
-    const sorted = [...parsedEvents].sort((a, b) => a.date.localeCompare(b.date));
+    // A weekly schedule's dates are worked out here: the reader's own date math slips (see placePlansByWeekday).
+    const sorted = placePlansByWeekday(parsedEvents).map(planToSave).sort((a, b) => a.date.localeCompare(b.date));
     setEvents(sorted);
     setSelectedEvents(new Set(sorted.map((_, i) => i)));
     setVortexPhase('flash');

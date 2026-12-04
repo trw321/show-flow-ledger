@@ -27,6 +27,13 @@ serve(async (req) => {
     const chosenEffort = ["none","low","medium","high"].includes(reasoningEffort) ? reasoningEffort : undefined;
 
     const today = new Date().toISOString().split("T")[0];
+    // The next five weeks, day by day, so dates come off a list instead of out of the model's head.
+    const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+    const ahead = Array.from({ length: 35 }, (_, i) => {
+      const d = new Date(today + "T12:00:00Z");
+      d.setUTCDate(d.getUTCDate() + i);
+      return `${DAYS[d.getUTCDay()]} ${d.toISOString().slice(0, 10)}`;
+    }).join(", ");
 
     console.log("smart-import v2: imageBase64=", !!imageBase64, "textLen=", text?.length ?? 0);
     if (!imageBase64 && !text?.trim()) throw new Error("No text to parse");
@@ -236,10 +243,19 @@ schedule's date range, etc.) — never leave a recurrence unexpanded as a single
 
 For each entry extract:
 - title: the name of the class/activity/appointment
-- date: YYYY-MM-DD, inferring the year from context (today's date above) if not shown
+- date: YYYY-MM-DD, inferring the year from context (today's date above) if not shown.
+  Take dates from this list, never work out a day of the week yourself: ${ahead}
+- weekday: the day name the source gives for it, as MON TUE WED THU FRI SAT SUN, or null if it shows none.
+  A row labelled "THU" is THU, whatever date you put down.
+- dateShown: true only if the source prints this entry's own calendar date (a dated list, a cell of a
+  month grid). false for a weekly schedule of day names with no dates.
 - startTime / endTime: "HH:MM AM/PM" if a time is shown, omit endTime if not given
 - location: room/venue/address if shown
 - notes: instructor name, anything else relevant
+
+A weekly schedule with day names and no dates or date range (a class timetable poster): one entry
+per class, on the next date of its day from today, with weekday filled in and dateShown false. The
+app places them on the calendar by their weekday.
 
 EXAMPLE — recurring gym schedule (month calendar, MUST expand every occurrence):
   "Spin with Alex — Mon/Wed/Fri 6:00 AM, month of March 2026"
@@ -325,9 +341,11 @@ EXAMPLE — recurring gym schedule (month calendar, MUST expand every occurrence
                 startTime: { type: ["string", "null"] },
                 endTime: { type: ["string", "null"] },
                 location: { type: ["string", "null"] },
-                notes: { type: ["string", "null"] }
+                notes: { type: ["string", "null"] },
+                weekday: { type: ["string", "null"], enum: ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN", null] },
+                dateShown: { type: "boolean" }
               },
-              required: ["title", "date", "startTime", "endTime", "location", "notes"],
+              required: ["title", "date", "startTime", "endTime", "location", "notes", "weekday", "dateShown"],
               additionalProperties: false
             }
           }

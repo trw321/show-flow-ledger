@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo } from 'react';
+import { placePlansByWeekday, planToSave } from '@/lib/eventDates';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -100,7 +101,8 @@ export default function EventIntake({ date, onCancel, onSaveMany }: Props) {
         toast.error("That looks like work info, not a personal plan — use the Job Log intake for that instead.");
         return;
       }
-      const events: ParsedEvent[] = result.events || [];
+      // A weekly schedule's dates are worked out here: the reader's own date math slips (see placePlansByWeekday).
+      const events: ParsedEvent[] = placePlansByWeekday(Array.isArray(result.events) ? result.events : []).map(planToSave);
       if (events.length === 0) {
         toast.error('No plans found — check the text');
         return;
