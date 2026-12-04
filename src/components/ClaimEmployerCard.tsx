@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { addDays, format, parseISO } from 'date-fns';
@@ -6,7 +6,8 @@ import { ChevronDown, ChevronRight, Copy, Link2, Pencil, Plus, Unlink } from 'lu
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import DateWheels from '@/components/DateWheels';
-import ClaimStubForm from '@/components/ClaimStubForm';
+import ClaimStubForm, { stubDraftOf } from '@/components/ClaimStubForm';
+import { periodText } from '@/lib/stubPeriod';
 import type { Job } from '@/lib/store';
 import { useData } from '@/lib/DataContext';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
@@ -16,7 +17,7 @@ import { compareCalls, netHoursWorked } from '@/lib/payCalc';
 import { splitShifts } from '@/lib/projectGrouping';
 import {
   claimDay, claimEmployerKey, claimMoney, claimNameOf, cleanPayrollNames, howLongText, isClaimDay, isUnclearEmployer, suggestEmployer, weekEndingFor,
-  type ClaimEmployer, type ClaimEmployerInfo, type ClaimStub, type WeekEnd,
+  type ClaimEmployer, type ClaimEmployerInfo, type ClaimStub, type ClaimUnsplit, type WeekEnd,
 } from '@/lib/unemployment';
 import { openDayAndReturn, openShiftAndReturn } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
@@ -48,9 +49,17 @@ export interface EmployerWeek {
  *
  * Its Pay stub button opens the pay stub form right on the box, with this
  * employer picked in its list (another can be picked) and the week of its
- * last day to start from.
+ * last day to start from, or a photo or PDF of the stub to read.
+ *
+ * Edit changes what's on the box: its pay stubs, each one's figures and pay
+ * period, and the details the claim form asks for. The arrow folds all of it
+ * away, a form included, and opens it again.
  */
-export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = 0, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [] }: {
+export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [] }: {
+  /** Its pay stubs on the claim: each one changed right on the box. */
+  stubs?: ClaimStub[];
+  /** Photos or PDFs of a new stub, picked on the box: read by the Pay stubs reader. */
+  onPhotos?: (files: File[]) => void;
   /**
    * Other employers on the claim showing the same name as this one (a name
    * on the claim typed the same as another's): two boxes the state would
@@ -76,8 +85,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   onCopy: (amount: number) => void;
   /** Its weeks with work, most recent first. */
   weeks: EmployerWeek[];
-  /** Its gross from bulk stubs not averaged over weeks: in no week. */
-  unsplit?: number;
+  /** Its bulk stubs not averaged over weeks: in no week. */
+  unsplit?: ClaimUnsplit[];
   /** The employers it can be linked to: the same one under another name. */
   linkChoices?: string[];
   /** The claim's week end: a new pay stub starts on the week of its last day. */
@@ -105,6 +114,22 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   const [linkTarget, setLinkTarget] = useState('');
   /** A pay stub being added on the box. */
   const [addingStub, setAddingStub] = useState(false);
+  /** One of its pay stubs being changed, right where it's listed. */
+  const [editingStub, setEditingStub] = useState<string | null>(null);
+  // Anything open below the name: the arrow points up, and folds it all.
+  const showing = open || !!draft || addingStub || linking;
+  const fold = () => { setOpen(false); setDraft(null); setAddingStub(false); setLinking(false); setEditingStub(null); };
+  /** A stub's line: tap the pencil and it's the form, set to that stub. */
+  const stubLine = (stub: ClaimStub | undefined, row: ReactNode) => (stub && editingStub === stub.id
+    ? <ClaimStubForm key={stub.id} initial={stubDraftOf(stub)} id={stub.id} employerSet
+      employerNames={[e.name, ...(e.linked ?? []), ...linkChoices, ...knownEmployers]} onDone={() => setEditingStub(null)} className="mt-1" />
+    : row);
+  const editButton = (stub: ClaimStub) => (
+    <button type="button" onClick={() => setEditingStub(stub.id)} aria-label={`Change the ${stub.employer} stub for ${periodText(stub.start, stub.end)}`}
+      data-testid="employer-stub-edit" className="shrink-0 p-1 text-[hsl(var(--sc-label))] active:opacity-70">
+      <Pencil size={13} aria-hidden />
+    </button>
+  );
   const stubWeekEnd = weekEndingFor(isClaimDay(e.lastDay) ? e.lastDay : localToday(), weekEnd);
   const stubStart = format(addDays(parseISO(stubWeekEnd), -6), 'yyyy-MM-dd');
   // The likeliest first: the names most like this one.
@@ -130,6 +155,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
     const clean = Object.fromEntries(Object.entries(draft).filter(([, v]) => typeof v === 'string' && v.trim())) as ClaimEmployerInfo;
     const payrollNames = cleanPayrollNames(payrollText.split(/\n|;/));
     if (payrollNames) clean.payrollNames = payrollNames;
+    // The name it already has, shown to be changed: not another name.
+    if (clean.claimName?.trim() === e.name) delete clean.claimName;
     const next = { ...prefs.claimEmployers };
     if (Object.keys(clean).length) next[key] = clean; else delete next[key];
     setClaimEmployers(next);
@@ -174,11 +201,11 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   return (
     <li ref={boxRef} className={cn('neon-well scroll-mt-20 p-3', unclear && 'shadow-[inset_0_0_0_1px_hsl(var(--dot-overdue))]')} data-testid="claim-employer">
       <div className="flex items-baseline justify-between gap-2">
-        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="employer-toggle"
-          aria-label={`${claimNameOf(e)}: ${open ? 'hide' : 'show'} week by week`}
+        <button type="button" onClick={() => (showing ? fold() : setOpen(true))} aria-expanded={showing} data-testid="employer-toggle"
+          aria-label={`${claimNameOf(e)}: ${showing ? 'fold up' : 'show week by week'}`}
           className="flex min-w-0 items-center gap-1.5 text-left">
           <span className="neon-soft truncate text-base font-bold text-mono" style={{ color: colour }}>{claimNameOf(e)}</span>
-          <ChevronDown size={15} className={cn('shrink-0 text-[hsl(var(--sc-label))] transition-transform', open && 'rotate-180')} aria-hidden />
+          <ChevronDown size={15} className={cn('shrink-0 text-[hsl(var(--sc-label))] transition-transform', showing && 'rotate-180')} aria-hidden />
         </button>
         <span className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={() => onCopy(e.gross)} aria-label={`Copy ${claimMoney(e.gross)}`} data-testid="copy-amount"
@@ -186,7 +213,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
             {claimMoney(e.gross)} <Copy size={11} className="text-[hsl(var(--sc-label))]" aria-hidden />
           </button>
           {/* Add a pay stub for this employer, right here on its box. */}
-          <button type="button" onClick={() => { setAddingStub(a => !a); setLinking(false); }} aria-expanded={addingStub}
+          <button type="button" onClick={() => { setAddingStub(a => !a); setLinking(false); setDraft(null); setEditingStub(null); }} aria-expanded={addingStub}
             aria-label={`Add a pay stub for ${claimNameOf(e)}`} data-testid="employer-add-stub"
             className={cn('flex h-7 w-7 items-center justify-center border', addingStub
               ? 'border-[hsl(var(--sc-head))] bg-[hsl(var(--sc-head)/0.2)] text-[hsl(var(--sc-head))]'
@@ -216,7 +243,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         </p>
       )}
       {/* Folded: the dates, days and hours in a line. The rest opens with a tap. */}
-      {!open && !draft && (
+      {!showing && (
         <button type="button" onClick={() => setOpen(true)} data-testid="employer-folded"
           className="mt-0.5 block w-full text-left text-[11px] text-mono text-muted-foreground active:opacity-70">
           {e.firstDay === e.lastDay ? claimDay(e.firstDay, false) : `${claimDay(e.firstDay, false)} – ${claimDay(e.lastDay, false)}`} · {e.days} day{e.days === 1 ? '' : 's'}{e.fromStub ? ' + stubs' : ''} · {e.hours} h
@@ -351,11 +378,31 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                   ))}
                 </ul>
               )}
-              {unsplit > 0 && (
-                <p className="mt-1 flex justify-between gap-2 border-t border-[hsl(var(--sc-head)/0.15)] pt-1 text-[12px] text-mono" data-testid="employer-unsplit">
-                  <span className="text-muted-foreground">Not split by week (pay stub)</span>
-                  <span className="neon-title font-bold">{claimMoney(unsplit)}</span>
-                </p>
+              {/* Bulk stubs in no week: each with its pay period, and a pencil to change it. */}
+              {unsplit.length > 0 && (
+                <ul className="mt-1 divide-y divide-[hsl(var(--sc-head)/0.15)] border-t border-[hsl(var(--sc-head)/0.15)]" data-testid="employer-unsplit">
+                  {unsplit.map(u => {
+                    const stub = stubs.find(s => s.id === u.stubId) ?? prefs.claimStubs.find(s => s.id === u.stubId);
+                    return (
+                      <li key={u.stubId} className="py-1 text-[12px] text-mono">
+                        {stubLine(stub, (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="min-w-0">
+                              <span className="block text-muted-foreground">Pay stub, not split by week</span>
+                              <span className="block text-[11px] text-muted-foreground" data-testid="employer-unsplit-period">
+                                {periodText(stub?.start ?? u.start, stub?.end ?? u.end)}{u.hours ? ` · ${u.hours} h` : ''}
+                              </span>
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              <span className="neon-title font-bold">{claimMoney(u.gross)}</span>
+                              {stub && editButton(stub)}
+                            </span>
+                          </div>
+                        ))}
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
               {/* Its shifts, newest first, each a tap from its card on the calendar. A split day is one. */}
               {shiftDays.length > 0 && (
@@ -390,7 +437,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
             </div>
           )}
           {open && <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" onClick={() => { setDraft({ ...(e.info ?? {}) }); setPayrollText((e.info?.payrollNames ?? []).join('\n')); }} data-testid="employer-edit"
+            <button type="button" onClick={() => { setDraft({ ...(e.info ?? {}), claimName: claimNameOf(e) }); setPayrollText((e.info?.payrollNames ?? []).join('\n')); setAddingStub(false); setLinking(false); setEditingStub(null); }} data-testid="employer-edit"
               className="pixel-button pick-off flex min-w-[5.5rem] flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold text-mono">
               <Pencil size={12} aria-hidden /> Edit
             </button>
@@ -411,7 +458,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           {addingStub && (
             // This box's employer, already in: asked only when the app couldn't name it.
             <ClaimStubForm initial={{ employer: unclear ? '' : e.name, start: stubStart, end: stubWeekEnd, hours: '', gross: '' }} employerSet={!unclear}
-              employerNames={[e.name, ...(e.linked ?? []), ...linkChoices, ...knownEmployers]} onDone={() => setAddingStub(false)} className="mt-2" />
+              employerNames={[e.name, ...(e.linked ?? []), ...linkChoices, ...knownEmployers]} onDone={() => setAddingStub(false)} className="mt-2"
+              onPhotos={onPhotos && (files => { setAddingStub(false); onPhotos(files); })} />
           )}
           {/* The same employer under another name: picked, and this one counts there. */}
           {linking && (
@@ -434,10 +482,39 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         </>
       ) : (
         <div className="mt-2 space-y-2.5 border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5" data-testid="employer-form">
+          {/* What's on the box, to change: each pay stub, figures and pay period. */}
+          <div data-testid="employer-form-stubs">
+            <p className={LABEL}>Pay stubs · {stubs.length}</p>
+            {stubs.length === 0 ? (
+              <p className="text-[11px] text-mono text-muted-foreground">None on this box. Add one with the +.</p>
+            ) : (
+              <ul className="divide-y divide-[hsl(var(--sc-head)/0.15)]">
+                {[...stubs].sort((a, b) => b.start.localeCompare(a.start)).map(s => (
+                  <li key={s.id} className="py-1 text-[12px] text-mono" data-testid="employer-form-stub">
+                    {stubLine(s, (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0">
+                          <span className="block">{periodText(s.start, s.end)}</span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            {s.hours ? `${s.hours} h` : 'no hours'}{s.net ? ` · take-home ${claimMoney(s.net)}` : ''}{s.noWeeks ? ' · not split by week' : ''}{s.photo ? ' · photo' : ''}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          <span className="neon-title font-bold">{claimMoney(s.gross)}</span>
+                          {editButton(s)}
+                        </span>
+                      </div>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <p className={cn(LABEL, 'border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5')}>For the claim form</p>
           {([
             ['claimName', 'Name on the claim', e.name],
-            ['address', 'Address', '123 Main St, San Francisco, CA'],
-            ['phone', 'Phone', '(415) 555-0100'],
+            ['address', 'Address', 'e.g. 123 Main St, San Francisco, CA'],
+            ['phone', 'Phone', 'e.g. (415) 555-0100'],
           ] as const).map(([field, label, placeholder]) => (
             <label key={field} className="block space-y-1">
               <span className={LABEL}>{label}</span>

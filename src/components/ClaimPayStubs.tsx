@@ -5,7 +5,7 @@ import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { CalendarPlus, Camera, Check, ChevronDown, ChevronRight, FolderOpen, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import StubEditor from '@/components/StubEditor';
 import StubPhoto from '@/components/StubPhoto';
-import ClaimStubForm, { type StubDraft } from '@/components/ClaimStubForm';
+import ClaimStubForm, { stubDraftOf, type StubDraft } from '@/components/ClaimStubForm';
 import { multiWeek, periodText } from '@/lib/stubPeriod';
 import { aiFetch } from '@/lib/aiSwitch';
 import { readFileAsDataUrl, resizeImageForStorage } from '@/lib/imageResize';
@@ -222,8 +222,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     setFound(null);
     setEditing({ draft: { employer: '', start: iso(addDays(parseISO(lastWeek), -6)), end: lastWeek, hours: '', gross: '' } });
   };
-  const edit = (s: ClaimStub) =>
-    setEditing({ id: s.id, draft: { employer: s.employer, start: s.start, end: s.end, hours: s.hours ? String(s.hours) : '', gross: s.gross ? s.gross.toFixed(2) : '', noWeeks: !!s.noWeeks, paidOn: s.paidOn ?? '', note: s.note ?? '' } });
+  const edit = (s: ClaimStub) => setEditing({ id: s.id, draft: stubDraftOf(s) });
   /** A bulk stub: averaged over its weeks, or counted for its employer in no one week. */
   const setNoWeeks = (s: ClaimStub, on: boolean) => {
     setClaimStubs(stubs.map(x => (x.id === s.id ? (on ? { ...x, noWeeks: true } : (({ noWeeks: _, ...rest }) => rest)(x)) : x)));

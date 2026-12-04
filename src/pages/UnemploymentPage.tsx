@@ -184,6 +184,8 @@ export default function UnemploymentPage() {
     const files = stubFilesFor(handedId);
     return files.length > 0 ? { files, nonce: Number(handedId) } : null;
   }, [handedId]);
+  // A stub's photo or PDF picked on an employer's box: the same reader.
+  const [pickedFiles, setPickedFiles] = useState<{ files: File[]; nonce: number } | null>(null);
 
   // Each employer's weeks with work, most recent first: shown when its box is tapped.
   const weeksOf = useMemo(() => {
@@ -365,7 +367,7 @@ export default function UnemploymentPage() {
         {!backwards && <ClaimPaymentStubs jobs={claimJobs} from={range.from} through={range.through} onRead={setStubRead} />}
 
         {/* Pay stubs, for work that isn't on the calendar. */}
-        <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} filesRequest={stubFiles} />
+        <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} filesRequest={pickedFiles ?? stubFiles} />
 
         {/* The proof behind a week's line: its pay stubs, tapped. */}
         <ClaimStubProof open={!!proof} onClose={() => setProof(null)} week={proof?.week ?? null} line={proof?.line ?? null}
@@ -608,7 +610,10 @@ export default function UnemploymentPage() {
                       else toast.info('No pay stub found behind that week');
                     }}
                     focus={focus?.name === e.name ? focus.n : 0} startOpen={backFrom?.employer === e.name}
-                    unsplit={summary.unsplit.filter(u => u.employer === e.name).reduce((sum, u) => sum + u.gross, 0)}
+                    unsplit={summary.unsplit.filter(u => u.employer === e.name)}
+                    // Spelled any way: the claim joins "GSW ARENA LLC" and "GSW Arena LLC" as one.
+                    stubs={summary.stubs.filter(u => u.employer.toLowerCase() === e.name.toLowerCase()).map(u => u.stub)}
+                    onPhotos={files => setPickedFiles({ files, nonce: Date.now() })}
                     linkChoices={[...new Set([...summary.employers.map(x => x.name), ...knownEmployers])].filter(n => n.toLowerCase() !== e.name.toLowerCase() && !(e.linked ?? []).some(l => l.toLowerCase() === n.toLowerCase()))}
                     sameName={summary.employers.filter(x => x.name !== e.name && claimNameOf(x).trim().toLowerCase() === claimNameOf(e).trim().toLowerCase()).map(x => x.name)}
                     longest={summary.longest?.byStretch === e.name ? 'stretch' : summary.longest?.byDays === e.name ? 'days' : undefined}
