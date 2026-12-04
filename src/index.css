@@ -152,7 +152,7 @@
     --sc-well: 231 24% 6%; --sc-page: 231 24% 6%;
     --emp-1: 232 60% 86%; --emp-2: 232 45% 78%; --emp-3: 232 70% 92%; --emp-4: 220 40% 74%; --emp-5: 240 50% 82%; --emp-6: 228 35% 88%;
     --emp-1-ink: 235 50% 10%; --emp-2-ink: 235 50% 10%; --emp-3-ink: 235 50% 10%; --emp-4-ink: 235 50% 10%; --emp-5-ink: 235 50% 10%; --emp-6-ink: 235 50% 10%;
-    --dot-paid: 148 78% 58%; --dot-pending: 240 30% 95%; --dot-late: 354 100% 71%; --dot-overdue: 42 100% 65%; --dot-upcoming: 232 18% 62%;
+    --dot-paid: 148 78% 58%; --dot-pending: 278 100% 72%; --dot-late: 0 100% 60%; --dot-overdue: 42 100% 65%; --dot-upcoming: 200 95% 74%;
   }
 
   /* One accent: the neon pink, and nothing else but the money. */
@@ -162,7 +162,7 @@
     --sc-well: 260 23% 5%; --sc-page: 260 23% 5%;
     --emp-1: 319 100% 72%; --emp-2: 285 100% 77%; --emp-3: 325 100% 80%; --emp-4: 305 90% 70%; --emp-5: 335 95% 76%; --emp-6: 295 80% 82%;
     --emp-1-ink: 320 70% 9%; --emp-2-ink: 320 70% 9%; --emp-3-ink: 320 70% 9%; --emp-4-ink: 320 70% 9%; --emp-5-ink: 320 70% 9%; --emp-6-ink: 320 70% 9%;
-    --dot-paid: 148 78% 58%; --dot-pending: 300 30% 96%; --dot-late: 354 100% 71%; --dot-overdue: 42 100% 65%; --dot-upcoming: 260 12% 62%;
+    --dot-paid: 148 78% 58%; --dot-pending: 278 100% 72%; --dot-late: 0 100% 60%; --dot-overdue: 42 100% 65%; --dot-upcoming: 200 95% 74%;
   }
 
   /* Ice blue: one hue, blue to cyan; employers told apart by lightness. */
@@ -172,10 +172,11 @@
     --sc-well: 224 38% 6%; --sc-page: 224 38% 6%;
     --emp-1: 194 100% 81%; --emp-2: 203 100% 68%; --emp-3: 197 100% 90%; --emp-4: 214 100% 62%; --emp-5: 218 100% 76%; --emp-6: 186 90% 70%;
     --emp-1-ink: 215 70% 10%; --emp-2-ink: 215 70% 10%; --emp-3-ink: 215 70% 10%; --emp-4-ink: 215 70% 10%; --emp-5-ink: 215 70% 10%; --emp-6-ink: 215 70% 10%;
-    --dot-paid: 148 78% 58%; --dot-pending: 210 60% 96%; --dot-late: 354 100% 71%; --dot-overdue: 42 100% 65%; --dot-upcoming: 215 22% 60%;
+    --dot-paid: 148 78% 58%; --dot-pending: 278 100% 72%; --dot-late: 0 100% 60%; --dot-overdue: 42 100% 65%; --dot-upcoming: 200 95% 74%;
   }
 
-  /* Colourful: the owner's palette. The money key re-picked 2026-12-04:
+  /* Colourful: the owner's palette. The money key re-picked 2026-12-04, on
+     every scheme since the owner asked again that afternoon:
      upcoming sky blue, pending purple, overdue a glowing red. */
   [data-scheme="mine"] {
     --base-h: 264; --base-s: 87; --base-l: 12.5; --depth: 0.52; --spread: 0.1;

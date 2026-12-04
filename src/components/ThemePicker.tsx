@@ -12,9 +12,9 @@ import { cn } from '@/lib/utils';
  */
 export const THEMES = [
   { id: 'mine', name: 'Colourful', note: 'Your own palette', swatches: ['#81747d', '#19f06b', '#c170ff', '#ff3333'] },
-  { id: 'status', name: 'Status only', note: 'Colour just for money', swatches: ['#9aa3ff', '#4be38c', '#f1f2fa', '#ff6b7a'] },
-  { id: 'pink', name: 'Pink accent', note: 'One neon pink', swatches: ['#ff6fd2', '#4be38c', '#f6f2fb', '#ff6b7a'] },
-  { id: 'ice', name: 'Ice blue', note: 'Blue to cyan', swatches: ['#7fdcff', '#4be38c', '#eef6ff', '#ff6b7a'] },
+  { id: 'status', name: 'Status only', note: 'Colour just for money', swatches: ['#9aa3ff', '#4be38c', '#c170ff', '#ff3333'] },
+  { id: 'pink', name: 'Pink accent', note: 'One neon pink', swatches: ['#ff6fd2', '#4be38c', '#c170ff', '#ff3333'] },
+  { id: 'ice', name: 'Ice blue', note: 'Blue to cyan', swatches: ['#7fdcff', '#4be38c', '#c170ff', '#ff3333'] },
 ] as const;
 
 const STORAGE_KEY = 'showflow-scheme';
