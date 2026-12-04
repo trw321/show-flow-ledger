@@ -1,6 +1,6 @@
 import { addDays, addMonths, differenceInCalendarDays, differenceInMonths, format, isValid, parseISO } from 'date-fns';
 import type { Employer, Income, Job } from './store';
-import { MIN_TAKE_HOME, shiftsPaidBy } from './payPeriods';
+import { MIN_TAKE_HOME, paidWork, shiftsPaidBy } from './payPeriods';
 import { withholdsNothing } from './payerProfile';
 import { isSavingsPlanPayout } from './local8Benefits';
 import type { PayerProfile } from './payerProfile';
@@ -831,10 +831,12 @@ export function checkPayFromStubs(jobs: Job[], income: Income[], employers: Empl
   // Each paycheck once when working out what it paid: its stub, not its deposit too.
   const dropped = new Set(groups.flatMap(g => g.all.filter(c => c !== (g.check ?? g.all[0])).map(c => c.id)));
   const once = income.filter(i => !dropped.has(i.id) && !isGuess(i));
+  // Worked out once for every paycheck, not again for each (4 s on a year's checks).
+  const shared = groups.some(g => g.check) ? paidWork(jobs, once, employers, payer) : undefined;
   for (const { check } of groups) {
     if (!check) continue;
     const gross = knownGross(check, jobs)!;
-    const shifts = shiftsPaidBy(check, jobs, once, employers, payer).filter(j => j.status !== 'cancelled');
+    const shifts = shiftsPaidBy(check, jobs, once, employers, payer, shared).filter(j => j.status !== 'cancelled');
     if (shifts.length === 0) continue;
     const estimates = shifts.map(j => wagesGross(j, jobs, employers, payer));
     const estimate = estimates.reduce((x, y) => x + y, 0);
@@ -864,11 +866,12 @@ export function netPayForUnpriced(jobs: Job[], income: Income[], employers: Empl
   const groups = samePaycheckGroups(paid, { money: true });
   const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
   const once = income.filter(i => !dropped.has(i.id) && !isGuess(i));
+  const shared = groups.length > 0 ? paidWork(jobs, once, employers, payer) : undefined;
   for (const { first, repeats } of groups) {
     if ([first, ...repeats].some(c => knownGross(c, jobs) !== undefined)) continue;
     const amount = Number(first.amount);
     if (!(amount > 0) || !Number.isFinite(amount)) continue;
-    const shifts = shiftsPaidBy(first, jobs, once, employers, payer).filter(j => j.status !== 'cancelled');
+    const shifts = shiftsPaidBy(first, jobs, once, employers, payer, shared).filter(j => j.status !== 'cancelled');
     if (shifts.length === 0 || shifts.some(j => checkPay.has(j.id) || wagesGross(j, jobs, employers, payer) > 0)) continue;
     const hours = shifts.map(j => netHoursWorked(j));
     const total = hours.reduce((x, y) => x + y, 0);
@@ -899,11 +902,12 @@ export function depositPayForRated(jobs: Job[], income: Income[], employers: Emp
   const groups = samePaycheckGroups(paid, { money: true });
   const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
   const once = income.filter(i => !dropped.has(i.id) && !isGuess(i));
+  const shared = groups.length > 0 ? paidWork(jobs, once, employers, payer) : undefined;
   for (const { first, repeats } of groups) {
     if ([first, ...repeats].some(c => knownGross(c, jobs) !== undefined)) continue;
     const amount = Number(first.amount);
     if (!(amount > 0) || !Number.isFinite(amount)) continue;
-    const shifts = shiftsPaidBy(first, jobs, once, employers, payer).filter(j => j.status !== 'cancelled');
+    const shifts = shiftsPaidBy(first, jobs, once, employers, payer, shared).filter(j => j.status !== 'cancelled');
     if (shifts.length === 0 || shifts.some(j => checkPay.has(j.id))) continue;
     const gross = shifts.map(j => wagesGross(j, jobs, employers, payer));
     if (gross.some(g => !(g > 0))) continue;
