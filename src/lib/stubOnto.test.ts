@@ -91,6 +91,16 @@ describe('the claim counts that paycheck once', () => {
     expect(s.employers[0]).toMatchObject({ name: 'PALACE OF FINE ARTS', gross: 584.17, estimated: 0 });
   });
 
+  it("doesn't let a guess given both calls keep the night call's estimate (as fixed in the ledger, Dec 4)", () => {
+    // The guess as it is now: marked, both calls picked, the stub's photo and figures kept.
+    const marked = { ...guess, proofRef: 'storage:proof.jpg', matchProof: { kind: 'marked', at: 'x', covers: ['night', 'day'], read: stubRead } } as unknown as Income;
+    const waiting = { ...check, id: 'waiting', status: 'pending', description: 'Pay stub', matchProof: { kind: 'stub', at: 'x', read: { amount: 503.36 } } } as unknown as Income;
+    const s = october([check, marked, waiting]);
+    // It was $868.14: the stub's $584.17 on the day call, and the night call's estimate on top.
+    expect(s.weeks.find(x => x.weekEnding === '2026-10-17')!.gross).toBe(584.17);
+    expect(s.employers[0].estimated).toBe(0);
+  });
+
   it('counts $584.17 once when the guess becomes the paycheck and nothing else was in', () => {
     const real = { ...guess, ...guessMadeReal(guess, 'stub', stubRead, proofFromMatch('stub', null, stubRead)) } as Income;
     const plain = { ...day, stubParsed: undefined } as unknown as Job;

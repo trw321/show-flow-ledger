@@ -9,6 +9,7 @@ import { AUTO_MATCH_THRESHOLD, nameSimilarity, resolveEmployer } from './employe
 import { roundHours } from './hoursFormat';
 import { matchStubToShifts } from './stubMatching';
 import { samePaycheckGroups } from './samePaycheck';
+import { proofKindOf } from './paymentProof';
 
 /**
  * What an unemployment claim asks of your work: for a stretch of dates the
@@ -690,6 +691,15 @@ export function shiftsStubFits(stub: Pick<ClaimStub, 'hours'>, shifts: Pick<Cove
 }
 
 /**
+ * A "Mark paid" tap: your word at the estimate, never money. Sharing a real
+ * paycheck over its shifts, a guess doesn't hold any of them. It used to: the
+ * days it was given stayed with it, and the check paid only the day it was
+ * put on (Palace of Fine Arts, Oct 16 2026: the night call kept its estimate
+ * on top of the stub's gross, $868.14 for $584.17).
+ */
+const isGuess = (i: Income) => proofKindOf(i) === 'marked';
+
+/**
  * Everything worked from `from` through `through`, both included: every week
  * in the range (a week with no work is there with nothing in it, so none gets
  * skipped), and every employer. Shifts that were cancelled, are still a plan,
@@ -705,6 +715,7 @@ export function shiftsStubFits(stub: Pick<ClaimStub, 'hours'>, shifts: Pick<Cove
  * over the shifts rather than keeping each shift's own figure. Either way
  * nothing is counted twice.
  */
+
 /**
  * A payment's gross, only when it's known: typed in as the gross, or read as
  * the gross off its stub. A payment's amount is the take-home that landed,
@@ -768,7 +779,7 @@ export function checkPayFromStubs(jobs: Job[], income: Income[], employers: Empl
   });
   // Each paycheck once when working out what it paid: its stub, not its deposit too.
   const dropped = new Set(groups.flatMap(g => g.all.filter(c => c !== (g.check ?? g.all[0])).map(c => c.id)));
-  const once = income.filter(i => !dropped.has(i.id));
+  const once = income.filter(i => !dropped.has(i.id) && !isGuess(i));
   for (const { check } of groups) {
     if (!check) continue;
     const gross = knownGross(check, jobs)!;
@@ -801,7 +812,7 @@ export function netPayForUnpriced(jobs: Job[], income: Income[], employers: Empl
   const paid = income.filter(c => c.status === 'paid' && c.jobId && c.matchProof?.kind !== 'marked' && !isSavingsPlanPayout(c.client, c.description));
   const groups = samePaycheckGroups(paid, { money: true });
   const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
-  const once = income.filter(i => !dropped.has(i.id));
+  const once = income.filter(i => !dropped.has(i.id) && !isGuess(i));
   for (const { first, repeats } of groups) {
     if ([first, ...repeats].some(c => knownGross(c, jobs) !== undefined)) continue;
     const amount = Number(first.amount);
@@ -836,7 +847,7 @@ export function depositPayForRated(jobs: Job[], income: Income[], employers: Emp
   const paid = income.filter(c => c.status === 'paid' && c.jobId && c.matchProof?.kind !== 'marked' && !isSavingsPlanPayout(c.client, c.description));
   const groups = samePaycheckGroups(paid, { money: true });
   const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
-  const once = income.filter(i => !dropped.has(i.id));
+  const once = income.filter(i => !dropped.has(i.id) && !isGuess(i));
   for (const { first, repeats } of groups) {
     if ([first, ...repeats].some(c => knownGross(c, jobs) !== undefined)) continue;
     const amount = Number(first.amount);
