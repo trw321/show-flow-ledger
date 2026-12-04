@@ -34,7 +34,7 @@ import { netFromGross, matchPaymentToProject, betterProject, rankedProjectsFor, 
 import { payDueDate, payTimingTier, PAY_TIMING_LABELS, type PayTimingTier } from '@/lib/payTiming';
 import { employerCovers, paidShiftIds, periodNet, periodPayments, projectPeriods, shiftsPaidBy, type PayPeriod, type ProjectPeriod } from '@/lib/payPeriods';
 import { samePaycheckGroups } from '@/lib/samePaycheck';
-import { paidFigures, realVsEstimate } from '@/lib/paidFigures';
+import { paidFigures, realShiftPay, realVsEstimate } from '@/lib/paidFigures';
 import { explainPay } from '@/lib/payExplain';
 import PayEstimateCard from '@/components/PayEstimateCard';
 import PaymentProof, { ProofOpen, SourceTag, WhoPaid } from '@/components/PaymentProof';
@@ -54,7 +54,7 @@ import { alreadyRecorded } from '@/lib/paymentRepeats';
 import { paycheckForStub, stubOntoPaycheck } from '@/lib/stubOnto';
 import { handStubFiles } from '@/lib/stubHandoff';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
-import { calculateDayPay, dayInARow, dayMultiplierFor, dayPremiumLabel, compositeWeekendMultiplier, calculateWeeklyOvertimeBonus, calculateNightHours, resolveConfirmedNightHours, effectiveHoursWorked, netHoursWorked, isOverdueUpcoming, jobGross, jobPayBreakdown, jobHoursBreakdown, nightLeftAtEnd, nightWindowEnd, compareCalls, dayHoliday, dayCallsOf, orderCalls, parseTimeToMinutes } from '@/lib/payCalc';
+import { calculateDayPay, dayInARow, dayMultiplierFor, dayPremiumLabel, compositeWeekendMultiplier, calculateWeeklyOvertimeBonus, calculateNightHours, resolveConfirmedNightHours, effectiveHoursWorked, netHoursWorked, isOverdueUpcoming, jobPayBreakdown, jobHoursBreakdown, nightLeftAtEnd, nightWindowEnd, compareCalls, dayHoliday, dayCallsOf, orderCalls, parseTimeToMinutes } from '@/lib/payCalc';
 import { AUTO_MATCH_THRESHOLD, nameSimilarity, resolveEmployer } from '@/lib/employerMatch';
 import { billedHours } from '@/lib/local16';
 import { holidayNames, holidayTermsFor } from '@/lib/holidayTerms';
@@ -3046,7 +3046,8 @@ export default function CalendarPage() {
   const navigate = useNavigate();
   // Which estimate the calendar and the project boxes lead with.
   const payView = prefs.calendarPay ?? 'net';
-  const shownPay = (job: Job) => jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView];
+  /** The estimate, in the money the calendar leads with: what a shift should bring in. */
+  const estPay = (job: Job) => jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView];
   const [currentDate, setCurrentDate] = useState(new Date());
   // The month-jump box under the month's title, and the year it's showing.
   const [monthPickOpen, setMonthPickOpen] = useState(false);
@@ -3186,6 +3187,28 @@ export default function CalendarPage() {
     () => paidShiftIds(data.jobs, data.income, data.employers, prefs.payer),
     [data.jobs, data.income, data.employers, prefs.payer],
   );
+  // What really came in for each paid shift (see realShiftPay).
+  const realPay = useMemo(
+    () => realShiftPay(data.jobs, data.income, data.employers, prefs.payer, paidJobIds),
+    [data.jobs, data.income, data.employers, prefs.payer, paidJobIds],
+  );
+  /**
+   * A shift's money as the calendar shows it, on its squares, cards and
+   * totals: the estimate until its pay is in, then what really came (owner,
+   * 2026-12-04). In the gross view a check alone has no gross on it, so its
+   * take-home shows, the smaller figure, until a stub gives the gross.
+   */
+  const shownPay = (job: Job) => {
+    const real = realPay.get(job.id);
+    return real ? (payView === 'gross' ? real.gross ?? real.net : real.net) : estPay(job);
+  };
+  /** Shifts' money: real (it came in) as gross, as take-home, or a mix; or still the estimate. */
+  const moneyKind = (jobs: Job[]): 'gross' | 'net' | 'paid' | 'est' => {
+    const worked = jobs.filter(j => j.status !== 'cancelled' && effectiveHoursWorked(j) > 0);
+    if (worked.length === 0 || !worked.every(j => realPay.has(j.id))) return 'est';
+    const gross = worked.filter(j => payView === 'gross' && realPay.get(j.id)!.gross !== undefined).length;
+    return gross === worked.length ? 'gross' : gross === 0 ? 'net' : 'paid';
+  };
 
   // ── Pay, by project ───────────────────────────────────────────────────────
   // The calendar is where jobs and their pay live together now: each project
@@ -3238,7 +3261,8 @@ export default function CalendarPage() {
       // Gross as a stub prints it: vacation paid in the check is in it.
       return { gross: sum.gross + b.gross + b.vacation, net: sum.net + b.net };
     }, { gross: 0, net: 0 });
-    return realVsEstimate(paidFigures(payments, data.jobs), estimate);
+    // In the take-home view, the take-home, as its squares show.
+    return realVsEstimate(paidFigures(payments, data.jobs), estimate, payView);
   };
   /** The real number and its hand, for a project paid in full. */
   const realText = (r: NonNullable<ReturnType<typeof projectReal>>, cents = false) => {
@@ -3540,10 +3564,11 @@ export default function CalendarPage() {
     return [...groups.values()].map(js => [...js].sort(compareCalls)).sort((a, b) => far(a) - far(b)).slice(0, 15);
   }, [linking, data.jobs, incomeByProject, paidJobIds, projectGroupKey]);
 
-  // Per-job expected pay — the single source of truth behind the calendar's
-  // day/week/month totals below AND the "Awaiting payment" list, so they can
-  // never drift out of sync with each other. Delegates to jobGross (dues,
-  // taxes, weekly OT bonus, vacation pay and all) instead of re-deriving the
+  // Per-job pay — the estimate until the pay is in, then what came in (see
+  // shownPay) — the single source of truth behind the calendar's day, week,
+  // month and year totals below, so they can never drift out of sync. The
+  // estimate is jobPayBreakdown's (dues, taxes, weekly OT bonus, vacation pay
+  // and all) instead of re-deriving the
   // same math locally — a previous local copy here left vacation pay out of
   // these totals while the per-job display included it, so the two disagreed.
   const jobPay = useMemo(() => {
@@ -3551,11 +3576,13 @@ export default function CalendarPage() {
     for (const job of data.jobs) {
       // A cancelled shift pays nothing, here as on the weeks, the claim and Benefits.
       if (job.status === 'cancelled') continue;
-      const pay = jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView];
+      // What came in, once it has: see shownPay.
+      const real = realPay.get(job.id);
+      const pay = real ? (payView === 'gross' ? real.gross ?? real.net : real.net) : jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView];
       if (pay > 0) map[job.id] = pay;
     }
     return map;
-  }, [data.jobs, data.employers, prefs.payer, payView]);
+  }, [data.jobs, data.employers, prefs.payer, payView, realPay]);
 
   const payByDate = useMemo(() => {
     const map: Record<string, number> = {};
@@ -3579,35 +3606,21 @@ export default function CalendarPage() {
       catch { return false; }
     });
     const monthHours = monthJobs.reduce((s, j) => s + netHoursWorked(j), 0);
-    const monthExpected = monthJobs.reduce((s, j) => s + jobGross(j, data.jobs, data.employers, prefs.payer), 0);
-    const grossOf = (jobs: Job[]) => jobs.reduce((s, j) => s + jobPayBreakdown(j, data.jobs, data.employers, prefs.payer).gross, 0);
-
-    // A payment belongs to the month of the work it paid for, not the month
-    // the cheque turned up. Dating it by arrival put September's money in
-    // October, so October showed pay against no hours and September looked
-    // unpaid. Income with no shift behind it has only its own date to go on.
-    const workDateFor = (i: { jobId?: string; date: string }) => {
-      const job = i.jobId ? data.jobs.find(j => j.id === i.jobId) : undefined;
-      return job ? job.date : i.date;
-    };
-    const paidIn = (test: (workDate: string) => boolean) => data.income
-      .filter(i => i.status === 'paid' && test(workDateFor(i)))
-      .reduce((sum, i) => sum + i.amount, 0);
-
-    const monthPaid = paidIn(d => {
-      try { return isWithinInterval(parseISO(d), { start: monthStart, end: monthEnd }); }
-      catch { return false; }
-    });
-
-    return { hours: monthHours, gross: grossOf(monthJobs), expected: monthExpected, paid: monthPaid };
-  }, [data.jobs, data.income, data.employers, currentDate, prefs.payer]);
+    // Each shift's money as its square shows it: what came in once it has,
+    // else the estimate. Paid is the paid days' share of it, in the same
+    // money, so a gross total never shows the taxes as still to come. Money
+    // belongs to the month of the work it paid for, not the month it turned
+    // up (September's check counted in October once, against no hours).
+    const total = monthJobs.reduce((s, j) => s + (jobPay[j.id] ?? 0), 0);
+    const paid = monthJobs.filter(j => paidJobIds.has(j.id)).reduce((s, j) => s + (jobPay[j.id] ?? 0), 0);
+    return { hours: monthHours, total, paid };
+  }, [data.jobs, currentDate, jobPay, paidJobIds]);
 
   // The month in view a week at a time (Sunday to Saturday, as the grid
-  // runs): shifts, hours, the estimate and what's come in for each week's
-  // work. Whole weeks, so one that starts in last month counts all its days.
+  // runs): shifts, hours, its money (real once in, as on the squares) and the
+  // paid part of it. Whole weeks, so one that starts in last month counts all its days.
   const weekRows = useMemo(() => {
     const today = localToday();
-    const workDateFor = (i: { jobId?: string; date: string }) => (i.jobId ? data.jobs.find(j => j.id === i.jobId)?.date : undefined) ?? i.date;
     const rows: { from: string; to: string; shifts: number; hours: number; estimate: number; paid: number; isNow: boolean }[] = [];
     const last = endOfWeek(endOfMonth(currentDate), { weekStartsOn: 0 });
     for (let w = startOfWeek(startOfMonth(currentDate), { weekStartsOn: 0 }); w <= last; w = addDays(w, 7)) {
@@ -3620,13 +3633,13 @@ export default function CalendarPage() {
         // A split day's calls are one shift.
         shifts: splitShifts(worked).length,
         hours: worked.reduce((s, j) => s + netHoursWorked(j), 0),
-        estimate: worked.reduce((s, j) => s + jobPayBreakdown(j, data.jobs, data.employers, prefs.payer)[payView], 0),
-        paid: data.income.filter(i => i.status === 'paid' && workDateFor(i) >= from && workDateFor(i) <= to).reduce((s, i) => s + i.amount, 0),
+        estimate: worked.reduce((s, j) => s + (jobPay[j.id] ?? 0), 0),
+        paid: worked.filter(j => paidJobIds.has(j.id)).reduce((s, j) => s + (jobPay[j.id] ?? 0), 0),
         isNow: today >= from && today <= to,
       });
     }
     return rows;
-  }, [data.jobs, data.income, data.employers, prefs.payer, payView, currentDate]);
+  }, [data.jobs, jobPay, paidJobIds, currentDate]);
 
   // Dates that are the 6th+ day in a row — marked whether or not the employer
   // pays extra for it, so one that should can be caught, with what it pays.
@@ -4261,12 +4274,12 @@ export default function CalendarPage() {
           <h2>
             <button type="button" onClick={toggleWeeks} aria-expanded={weeksOpen} data-testid="week-by-week-toggle"
               className="neon-heading flex w-full items-center justify-between gap-2 text-left text-[hsl(var(--sc-head))]">
-              <span>Week by week · {format(currentDate, 'MMMM')} · est. {payView === 'gross' ? 'gross' : 'net'}</span>
+              <span>Week by week · {format(currentDate, 'MMMM')} · {payView === 'gross' ? 'gross' : 'net'}, est. till paid</span>
               <ChevronDown size={14} className={cn('shrink-0 transition-transform', weeksOpen && 'rotate-180')} aria-hidden />
             </button>
           </h2>
           {(() => {
-            const total = payView === 'gross' ? monthStats.gross : monthStats.expected;
+            const total = monthStats.total;
             const owed = Math.max(0, total - monthStats.paid);
             return (
               <div className="mt-2 grid grid-cols-[1fr_auto] items-baseline gap-x-3 border-b border-border/40 pb-1.5" data-testid="month-total">
@@ -4376,6 +4389,8 @@ export default function CalendarPage() {
                   const dayKey = projectGroupKey(job);
                   const wholeProject = data.jobs.every(j => projectGroupKey(j) !== dayKey || j.status === 'cancelled' || calls.some(c => c.id === j.id));
                   const real = paid && wholeProject ? projectReal(dayKey) : null;
+                  // The calls' own money: what came in once it has (see shownPay).
+                  const kind = moneyKind(calls);
                   const overdue = calls.some(c => isOverdueUpcoming(c));
                   const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                   // A photo on the shift, or on the payment for it (uploaded as a payment).
@@ -4419,8 +4434,8 @@ export default function CalendarPage() {
                               className="flex items-center gap-3 border-l-2 border-current/40 pl-2 py-0.5">
                               {c.startTime ? <span>{c.startTime}{c.endTime ? ` – ${c.endTime}` : ''}</span> : <span className="opacity-60">No call time</span>}
                               {netHoursWorked(c) > 0 && <span>{roundHours(netHoursWorked(c))}h</span>}
-                              {/* Paid in full: the day's real pay is below, and a call's share of it isn't printed anywhere, so its own figure is the estimate. */}
-                              {shownPay(c) > 0 && <span>{real && <span className="opacity-70" data-testid="call-est">est. </span>}{money(shownPay(c))}</span>}
+                              {/* Its share of what came in once it's paid; until then, and after a "Mark paid", the estimate. */}
+                              {shownPay(c) > 0 && <span>{real && !realPay.has(c.id) && <span className="opacity-70" data-testid="call-est">est. </span>}{money(shownPay(c))}</span>}
                               {c.hoursPlanned && <span className="text-[10px] uppercase tracking-wider text-accent">planned</span>}
                               {stubButton(c)}
                               <span className="ml-auto" />
@@ -4437,7 +4452,7 @@ export default function CalendarPage() {
                                 kept showing "exp." and the estimate (Brandi Carlile, Sep 19 2026:
                                 exp. $789.11 with a $925.83 stub; owner, 2026-12-04). */}
                             {real ? <span className="font-semibold">{realText(real, true)} <span className="font-normal opacity-70">{real.basis}</span></span>
-                              : earned > 0 && <span className="font-semibold">{paid && <span className="font-normal opacity-70">exp. </span>}{money(earned)}</span>}
+                              : earned > 0 && <span className="font-semibold" data-testid="day-earned">{paid && kind === 'est' && <span className="font-normal opacity-70">exp. </span>}{money(earned)}{kind !== 'est' && <span className="font-normal opacity-70"> {kind}</span>}</span>}
                           </div>
                         </div>
                       ) : (
@@ -4445,7 +4460,7 @@ export default function CalendarPage() {
                           {job.startTime && <span>{job.startTime}{job.endTime ? ` – ${job.endTime}` : ''}</span>}
                           {hours > 0 && <span>{roundHours(hours)}h</span>}
                           {real ? <span className="font-semibold">{realText(real, true)} <span className="font-normal opacity-70">{real.basis}</span></span>
-                            : earned > 0 && <span className="font-semibold">{paid && <span className="font-normal opacity-70">exp. </span>}{money(earned)}</span>}
+                            : earned > 0 && <span className="font-semibold" data-testid="day-earned">{paid && kind === 'est' && <span className="font-normal opacity-70">exp. </span>}{money(earned)}{kind !== 'est' && <span className="font-normal opacity-70"> {kind}</span>}</span>}
                           {job.hoursPlanned && <span className="text-[10px] text-mono uppercase tracking-wider text-accent">planned</span>}
                           {stubButton(job)}
                         </div>
@@ -4467,7 +4482,7 @@ export default function CalendarPage() {
                         // estimate, or what landed against the take-home one.
                         const real = projectReal(key);
                         const actual = real ? real.amount : groups.reduce((sum, g) => sum + g.first.amount, 0);
-                        const expected = real ? real.estimate : (owed.length > 0 && reached.length > 0 ? reached : worked).reduce((sum, j) => sum + shownPay(j), 0);
+                        const expected = real ? real.estimate : (owed.length > 0 && reached.length > 0 ? reached : worked).reduce((sum, j) => sum + estPay(j), 0);
                         const basis = real ? real.basis : payView;
                         const gap = actual - expected;
                         const fmt = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -4536,7 +4551,11 @@ export default function CalendarPage() {
                 })}
                 {payByDate[selectedDate!] && (
                   <div className="flex items-center justify-between pt-2 border-t border-border text-sm text-mono">
-                    <span className="text-muted-foreground">Estimated {payView}</span>
+                    <span className="text-muted-foreground" data-testid="day-total-label">{(() => {
+                      const kind = moneyKind(jobsByDate[selectedDate!] ?? []);
+                      if (kind !== 'est') return kind === 'paid' ? 'Came in' : `Came in, ${kind}`;
+                      return (jobsByDate[selectedDate!] ?? []).some(j => realPay.has(j.id)) ? `${payView === 'gross' ? 'Gross' : 'Net'}, est. till paid` : `Estimated ${payView}`;
+                    })()}</span>
                     <span className={cn("font-bold", moneyTone(jobsByDate[selectedDate!] ?? [], paidJobIds, latePayIds))}>${payByDate[selectedDate!].toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 )}
@@ -4690,7 +4709,10 @@ export default function CalendarPage() {
                   <DialogDescription>
                     {days[0].name ? `${days[0].name} · ` : ''}{span} · {dayCount} day{dayCount === 1 ? '' : 's'}
                     {real ? <> · <span className={cn('font-semibold', moneyTone(days, paidJobIds, latePayIds))}>{realText(real)}</span> paid {real.basis}</>
-                      : total > 0 && <> · <span className={cn('font-semibold', moneyTone(days, paidJobIds, latePayIds))}>${Math.round(total).toLocaleString()}</span> est. {payView}</>}
+                      : total > 0 && <> · <span className={cn('font-semibold', moneyTone(days, paidJobIds, latePayIds))}>${Math.round(total).toLocaleString()}</span> {(() => {
+                        const kind = moneyKind(days);
+                        return kind === 'est' ? (days.some(j => realPay.has(j.id)) ? `${payView}, est. till paid` : `est. ${payView}`) : kind === 'paid' ? 'paid' : `paid ${kind}`;
+                      })()}</>}
                   </DialogDescription>
                 </DialogHeader>
                 <ul className="divide-y divide-border/60 border border-border">
@@ -4829,11 +4851,8 @@ export default function CalendarPage() {
               {Object.entries(loggedGroups).map(([key, jobs]) => {
                 const first = jobs[0];
                 const totalHours = jobs.reduce((s, j) => s + netHoursWorked(j), 0);
-                const totals = jobs.reduce((sum, j) => {
-                  const b = jobPayBreakdown(j, data.jobs, data.employers, prefs.payer);
-                  return { net: sum.net + b.net, gross: sum.gross + b.gross };
-                }, { net: 0, gross: 0 });
-                const totalEarned = totals[payView];
+                // Real once in, as on its squares.
+                const totalEarned = jobs.reduce((sum, j) => sum + shownPay(j), 0);
                 // Paid in full: what really came in, not the estimate.
                 const real = projectReal(key);
                 const last = jobs[jobs.length - 1];
@@ -4992,7 +5011,7 @@ export default function CalendarPage() {
                           // A part payment: the days it reached, and the days still owed.
                           const owedDue = owed.length > 0 ? payDueFor(owed) : null;
                           const owedLate = owedDue ? differenceInCalendarDays(new Date(), parseISO(owedDue)) : 0;
-                          const owedAmount = owed.reduce((sum, j) => sum + shownPay(j), 0);
+                          const owedAmount = owed.reduce((sum, j) => sum + estPay(j), 0);
                           // What paid it, and its proof, are in the shift: a tap on this line.
                           return (
                             <div className="mt-2 space-y-1.5" data-testid="project-paid">

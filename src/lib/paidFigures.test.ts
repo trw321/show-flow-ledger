@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { paidFigures, realVsEstimate } from './paidFigures';
-import type { Income, Job } from './store';
+import { paidFigures, realShiftPay, realVsEstimate } from './paidFigures';
+import type { Employer, Income, Job } from './store';
+import { EMPTY_PROFILE } from './payerProfile';
 
 // Yerba Buena, Sep 2026: $818.67 landed, $991.68 gross on its stub.
 const deposit = { id: 'dep', jobId: 'yb1', client: 'YERBA BUENA CTR', description: 'Direct deposit', amount: 818.67, date: '2026-09-25', status: 'paid', createdAt: 'x' } as Income;
@@ -61,6 +62,10 @@ describe('realVsEstimate: the real number, and how the estimate did', () => {
     expect(realVsEstimate(paid({ stubs: 1, stubGross: 925.83, stubNet: 718.52, landed: 718.52 }), est)).toMatchObject({ amount: 925.83, basis: 'gross', estimate: 900, mark: '🫴' });
     expect(realVsEstimate(paid({ paychecks: 2, stubs: 1, stubGross: 500, stubNet: 400, netOnly: 300, landed: 700 }), est)).toMatchObject({ amount: 700, basis: 'net', mark: '🤙' });
   });
+  it('the take-home when the calendar shows take-home, stub or no stub', () => {
+    expect(realVsEstimate(paid({ stubs: 1, stubGross: 925.83, stubNet: 718.52, landed: 718.52 }), est, 'net')).toMatchObject({ amount: 718.52, basis: 'net', estimate: 700 });
+    expect(realVsEstimate(paid({ stubs: 1, stubGross: 925.83, stubNet: 718.52, landed: 718.52 }), est, 'gross')).toMatchObject({ amount: 925.83, basis: 'gross' });
+  });
   it('low five when more came in, high five when less, hang loose within $25', () => {
     expect(realVsEstimate(paid({ landed: 725.01 }), est)?.mark).toBe('🫴');
     expect(realVsEstimate(paid({ landed: 674.99 }), est)?.mark).toBe('✋');
@@ -72,5 +77,94 @@ describe('realVsEstimate: the real number, and how the estimate did', () => {
     expect(realVsEstimate(paid({ paychecks: 0 }), est)).toBeNull();
     expect(realVsEstimate(paid({ landed: NaN }), est)).toBeNull();
     expect(realVsEstimate(paid({ landed: 700 }), { gross: NaN, net: NaN })).toMatchObject({ estimate: 0 });
+  });
+});
+
+describe('realShiftPay: real money in place of the estimate, once it is in (owner, 2026-12-04)', () => {
+  // 8 h x $50 = $400 gross; 20% out, so $320 estimated take-home.
+  const odeum = { id: 'e', name: 'Odeum', estimatedTaxPercent: 20, createdAt: 'x' } as Employer;
+  const job = (id: string, date: string, extra: Partial<Job> = {}) => ({
+    id, name: 'ODEUM SHOW', client: 'Odeum', date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
+    status: 'completed', hourlyRate: 50, createdAt: 'x', ...extra,
+  }) as Job;
+  const a = job('a', '2026-10-05');
+  const b = job('b', '2026-10-06');
+  // covers: the days the payment was put on by hand.
+  const pay = (jobId: string, amount: number, extra: Partial<Income> & { covers?: string[] } = {}) => { const { covers, ...rest } = extra; return ({ id: 'p' + jobId + amount + (extra.id ?? ''), jobId, client: 'Odeum', description: 'Deposit', amount, date: '2026-10-12', status: 'paid', createdAt: 'x', matchProof: { kind: 'deposit', at: 'x', ...(covers ? { covers } : {}) }, ...rest }) as unknown as Income; };
+  const stubbed = (jobId: string, amount: number, gross: number, extra: Partial<Income> & { covers?: string[] } = {}) => { const { covers, ...rest } = extra; return pay(jobId, amount, { description: 'Payroll Net Check', proofRef: 'p.jpg', matchProof: { kind: 'stub', at: 'x', read: { amount, gross }, ...(covers ? { covers } : {}) }, ...rest }); };
+  const run = (income: Income[], jobs = [a]) => realShiftPay(jobs, income, [odeum], EMPTY_PROFILE);
+
+  it('nothing in: no real figure, the estimate stands', () => {
+    expect(run([]).size).toBe(0);
+  });
+
+  it('a check or deposit: its take-home, no gross', () => {
+    expect(run([pay('a', 330)]).get('a')).toEqual({ net: 330 });
+  });
+
+  it('a pay stub: its gross and its take-home', () => {
+    expect(run([stubbed('a', 330, 412.5)]).get('a')).toEqual({ net: 330, gross: 412.5 });
+  });
+
+  it('the deposit and the stub for the same pay count once, as the stub', () => {
+    expect(run([pay('a', 330), stubbed('a', 330, 412.5, { id: 's' })]).get('a')).toEqual({ net: 330, gross: 412.5 });
+  });
+
+  it('one paycheck for two days is shared as their estimates are', () => {
+    const short = job('b', '2026-10-06', { hoursWorked: 4, endTime: '12:00 PM' });
+    const r = run([stubbed('a', 480, 600, { covers: ['a', 'b'] })], [a, short]);
+    expect(r.get('a')).toEqual({ net: 320, gross: 400 });
+    expect(r.get('b')).toEqual({ net: 160, gross: 200 });
+  });
+
+  it('a check on one day pays the days before it on the same job', () => {
+    const r = run([pay('b', 640)], [a, b]);
+    expect(r.get('a')).toEqual({ net: 320 });
+    expect(r.get('b')).toEqual({ net: 320 });
+  });
+
+  it('a part payment keeps the estimate; the rest coming in makes it real', () => {
+    // Put on the day by hand, so the day counts as paid either way.
+    const first = pay('a', 200, { id: '1', covers: ['a'] });
+    expect(run([first]).has('a')).toBe(false);
+    const rest = pay('a', 130, { id: '2', date: '2026-10-19', covers: ['a'] });
+    const both = run([first, rest]).get('a');
+    expect(both?.net).toBeCloseTo(330, 2);
+  });
+
+  it('a "Mark paid" tap, pending money, a nonsense amount or a savings-plan payout is not real money', () => {
+    for (const p of [
+      pay('a', 320, { matchProof: { kind: 'marked', at: 'x' } }),
+      pay('a', 320, { status: 'pending' }),
+      pay('a', NaN),
+      pay('a', 'abc' as unknown as number),
+      pay('a', 320, { client: 'IATSE Local 8', description: 'Savings plan payout' }),
+    ]) expect(run([p]).has('a')).toBe(false);
+  });
+
+  it('a cancelled shift, or one with no hours, gets nothing', () => {
+    expect(run([pay('a', 330)], [{ ...a, status: 'cancelled' }]).size).toBe(0);
+    expect(run([pay('a', 330)], [{ ...a, hoursWorked: 0, startTime: '', endTime: '' }]).size).toBe(0);
+  });
+
+  it('a shift with no rate gets what came in, shared by hours', () => {
+    const r = run([pay('a', 300, { covers: ['a', 'b'] })], [{ ...a, hourlyRate: undefined }, { ...b, hourlyRate: undefined, hoursWorked: 4, endTime: '12:00 PM' }]);
+    expect(r.get('a')).toEqual({ net: 200 });
+    expect(r.get('b')).toEqual({ net: 100 });
+  });
+
+  it('paid partly with a stub and partly without: take-home only', () => {
+    const r = run([stubbed('a', 200, 250, { id: '1', covers: ['a'] }), pay('a', 130, { id: '2', date: '2026-10-19', covers: ['a'] })]).get('a');
+    expect(r?.gross).toBeUndefined();
+    expect(r?.net).toBeCloseTo(330, 2);
+  });
+
+  it("doesn't trip on messy stored values", () => {
+    const messy = [
+      pay('a', 330, { date: 'Nov 5' }),
+      pay('ghost', 100),
+      { ...pay('a', 50), jobId: undefined } as Income,
+    ];
+    expect(() => run(messy, [a, job('c', 'Nov 5'), { ...b, client: undefined } as unknown as Job])).not.toThrow();
   });
 });

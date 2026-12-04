@@ -318,6 +318,13 @@ export function employerCovers(
   return out;
 }
 
+/** What shiftsPaidBy works out the same for every payment: see there. */
+export interface PaidWork { keys: Map<string, string>; covers: Map<string, Job[]> }
+/** PaidWork for these shifts and this income, for asking shiftsPaidBy about many of its payments. */
+export function paidWork(allJobs: Job[], income: Income[], employers: Employer[], payer: PayerProfile = EMPTY_PROFILE): PaidWork {
+  return { keys: projectKeysFor(allJobs, employers), covers: employerCovers(allJobs, income, employers, payer) };
+}
+
 /** Which periods of a split project its payments have paid. */
 export function coveredPeriods(
   periods: ProjectPeriod[],
@@ -331,6 +338,11 @@ export function coveredPeriods(
  * The shifts one payment paid for: its project's worked days up to the day it
  * came, or on a project split across pay periods, the periods it paid. The
  * same rule paidShiftIds uses for the calendar, for just this payment.
+ *
+ * shared: what's the same for every payment asked about, worked out once by a
+ * caller asking about many (see paidWork): the projects, and employerCovers
+ * over the same income. Asking afresh for each of a year's checks took two
+ * seconds.
  */
 export function shiftsPaidBy(
   payment: Income,
@@ -338,9 +350,10 @@ export function shiftsPaidBy(
   income: Income[],
   employers: Employer[],
   payer: PayerProfile = EMPTY_PROFILE,
+  shared?: PaidWork,
 ): Job[] {
   if (!payment.jobId) return [];
-  const keys = projectKeysFor(allJobs, employers);
+  const keys = shared?.keys ?? projectKeysFor(allJobs, employers);
   const key = keys.get(payment.jobId);
   if (!key) return [];
   const project = allJobs.filter(j => (keys.get(j.id) ?? j.id) === key);
@@ -362,8 +375,9 @@ export function shiftsPaidBy(
   }
   // Employer first, then the weeks: this payment as if it has come in.
   const asIn = { ...payment, status: 'paid' as const };
+  const inAlready = income.some(i => i.id === payment.id && i.status === 'paid');
   const withIt = income.some(i => i.id === payment.id) ? income.map(i => (i.id === payment.id ? asIn : i)) : [...income, asIn];
-  const mine = employerCovers(allJobs, withIt, employers, payer).get(payment.id) ?? [];
+  const mine = (shared && inAlready ? shared.covers : employerCovers(allJobs, withIt, employers, payer)).get(payment.id) ?? [];
   // Too little to cover a whole day: it still shows against the day it's on.
   return mine.length > 0 ? mine : worked.filter(j => j.id === payment.jobId);
 }

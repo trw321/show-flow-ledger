@@ -757,7 +757,7 @@ export function wagesGross(job: Job, jobs: Job[], employers: Employer[], payer: 
  * get none of it, so then it goes by hours (Bristol Riverside, Jun 2026: the
  * Jun 28 shift had no rate, and the stub's $287.75 all went on Jun 27).
  */
-function sharesByEstimate(shifts: { gross: number; hours: number }[]): boolean {
+export function sharesByEstimate(shifts: { gross: number; hours: number }[]): boolean {
   return shifts.some(x => x.gross > 0) && shifts.every(x => x.gross > 0 || x.hours <= 0);
 }
 

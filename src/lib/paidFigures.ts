@@ -1,7 +1,77 @@
-import type { Income, Job } from './store';
+import type { Employer, Income, Job } from './store';
 import { samePaycheckGroups } from './samePaycheck';
 import { proofKindOf } from './paymentProof';
-import { knownGross } from './unemployment';
+import { knownGross, sharesByEstimate, wagesGross } from './unemployment';
+import { MIN_TAKE_HOME, paidShiftIds, paidWork, shiftsPaidBy } from './payPeriods';
+import { isSavingsPlanPayout } from './local8Benefits';
+import { effectiveHoursWorked, netHoursWorked } from './payCalc';
+import type { PayerProfile } from './payerProfile';
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * What really came in for each shift, once its pay is in: shown in place of
+ * the estimate (owner, 2026-12-04: the estimates show "until the net (check)
+ * or pay stub (gross and net) come in"). The take-home is what landed; the
+ * gross only comes off a pay stub (knownGross), never worked out. Each
+ * paycheck once (its deposit and its stub are one), shared over the shifts it
+ * paid (shiftsPaidBy) as their estimates are, else by hours, else evenly, as
+ * a stub is on the claim. Two paychecks for the same days add up.
+ *
+ * Left to the estimate: a shift not paid in full (paidIds), a "Mark paid" tap
+ * (your word, not money), pending money, a Local 8 savings-plan payout, and a
+ * shift whose take-home so far is under MIN_TAKE_HOME of its estimated gross
+ * with no stub to say so: a part payment, with more to come. A shift paid
+ * partly with a stub and partly without has its take-home only: half a gross
+ * isn't one.
+ */
+export function realShiftPay(
+  jobs: Job[],
+  income: Income[],
+  employers: Employer[],
+  payer: PayerProfile,
+  paidIds: Set<string> = paidShiftIds(jobs, income, employers, payer),
+): Map<string, { net: number; gross?: number }> {
+  const money = income.filter(c => c.status === 'paid' && c.jobId && proofKindOf(c) !== 'marked'
+    && !isSavingsPlanPayout(c.client, c.description) && Number(c.amount) > 0 && Number.isFinite(Number(c.amount)));
+  const groups = samePaycheckGroups(money, { money: true }).map(({ first, repeats }) => {
+    const all = [first, ...repeats];
+    return { all, pay: all.find(c => knownGross(c, jobs) !== undefined) ?? first };
+  });
+  // Each paycheck once when working out the days it paid: its stub, not its deposit too.
+  const dropped = new Set(groups.flatMap(g => g.all.filter(c => c !== g.pay).map(c => c.id)));
+  const once = income.filter(i => !dropped.has(i.id));
+  const known = paidWork(jobs, once, employers, payer);
+
+  const sums = new Map<string, { net: number; gross: number; stubbed: boolean }>();
+  for (const { pay } of groups) {
+    const shifts = shiftsPaidBy(pay, jobs, once, employers, payer, known)
+      .filter(j => j.status !== 'cancelled' && effectiveHoursWorked(j) > 0);
+    if (shifts.length === 0) continue;
+    const net = Number(pay.amount);
+    const gross = knownGross(pay, jobs);
+    const estimates = shifts.map(j => wagesGross(j, jobs, employers, payer));
+    const estimate = estimates.reduce((x, y) => x + y, 0);
+    const hours = shifts.map(j => netHoursWorked(j));
+    const total = hours.reduce((x, y) => x + y, 0);
+    const byEstimate = sharesByEstimate(shifts.map((_, i) => ({ gross: estimates[i], hours: hours[i] })));
+    shifts.forEach((j, i) => {
+      const share = byEstimate ? estimates[i] / estimate : total > 0 ? hours[i] / total : 1 / shifts.length;
+      const sum = sums.get(j.id) ?? { net: 0, gross: 0, stubbed: true };
+      sums.set(j.id, { net: sum.net + net * share, gross: sum.gross + (gross ?? 0) * share, stubbed: sum.stubbed && gross !== undefined });
+    });
+  }
+
+  const out = new Map<string, { net: number; gross?: number }>();
+  for (const j of jobs) {
+    const sum = sums.get(j.id);
+    if (!sum || !paidIds.has(j.id) || j.status === 'cancelled') continue;
+    const estimate = wagesGross(j, jobs, employers, payer);
+    if (!sum.stubbed && estimate > 0 && sum.net < MIN_TAKE_HOME * estimate) continue;
+    out.set(j.id, sum.stubbed ? { net: cents(sum.net), gross: cents(sum.gross) } : { net: cents(sum.net) });
+  }
+  return out;
+}
 
 /**
  * What came in for some shifts, the pay stub first. A paycheck with its stub
@@ -50,9 +120,10 @@ export const ESTIMATE_CLOSE = 25;
  * stubs' gross when every paycheck has its stub, else the take-home that
  * landed. And how the estimate did (owner, 2026-12-03): low, more came in
  * (palm up, a low five); high, less came in (a high five); within $25 (hang
- * loose). No paycheck, or nothing in: null.
+ * loose). No paycheck, or nothing in: null. view 'net': the take-home
+ * always, for a calendar showing take-home.
  */
-export function realVsEstimate(paid: ReturnType<typeof paidFigures>, estimate: { gross: number; net: number }): {
+export function realVsEstimate(paid: ReturnType<typeof paidFigures>, estimate: { gross: number; net: number }, view?: 'gross' | 'net'): {
   amount: number;
   basis: 'gross' | 'net';
   estimate: number;
@@ -63,7 +134,7 @@ export function realVsEstimate(paid: ReturnType<typeof paidFigures>, estimate: {
   said?: string;
 } | null {
   if (paid.paychecks === 0) return null;
-  const basis = paid.stubs === paid.paychecks ? 'gross' : 'net';
+  const basis = paid.stubs === paid.paychecks && view !== 'net' ? 'gross' : 'net';
   const amount = basis === 'gross' ? paid.stubGross : paid.landed;
   if (!(amount > 0) || !Number.isFinite(amount)) return null;
   const est = Number.isFinite(estimate[basis]) ? Math.round(estimate[basis] * 100) / 100 : 0;
