@@ -49,6 +49,13 @@ export default function NetworkGeoMap({ contacts, onSelect }: { contacts: Networ
     return () => {
       resize.disconnect();
       window.clearTimeout(settle);
+      // A zoom still running when the page is left (the opening one, framing
+      // everyone, takes a quarter second) finishes on a timer after the map
+      // is gone, and threw "_leaflet_pos" (problem reports, Dec 1 and Dec 4
+      // 2026: Network, then Benefits at once). Finish it while the map is
+      // still here; Leaflet has no public way to stop it.
+      const zooming = map as L.Map & { _animatingZoom?: boolean; _onZoomTransitionEnd?: () => void };
+      if (zooming._animatingZoom) zooming._onZoomTransitionEnd?.();
       map.remove();
       mapRef.current = null;
       clusterRef.current = null;
