@@ -3195,8 +3195,9 @@ export default function CalendarPage() {
   /**
    * A shift's money as the calendar shows it, on its squares, cards and
    * totals: the estimate until its pay is in, then what really came (owner,
-   * 2026-12-04). In the gross view a check alone has no gross on it, so its
-   * take-home shows, the smaller figure, until a stub gives the gross.
+   * 2026-12-04). In the gross view a check alone gets its gross worked back
+   * from what landed (realShiftPay); only where that can't be done does its
+   * take-home show.
    */
   const shownPay = (job: Job) => {
     const real = realPay.get(job.id);

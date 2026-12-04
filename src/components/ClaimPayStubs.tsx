@@ -12,6 +12,7 @@ import { readFileAsDataUrl, resizeImageForStorage } from '@/lib/imageResize';
 import { isPdf, pdfPageImages } from '@/lib/pdfImage';
 import { canPickFolder, filesFromDrop, readableFiles } from '@/lib/pickedFiles';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
+import { useRemoveClaimStub } from '@/lib/useRemoveClaimStub';
 import { useAuth } from '@/lib/AuthContext';
 import { saveClaimStubPhoto } from '@/lib/claimStubPhoto';
 import { useData } from '@/lib/DataContext';
@@ -229,14 +230,8 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     toast.success(on ? `${s.employer}: not averaged over its weeks` : `${s.employer}: averaged over its weeks`);
   };
 
-  const remove = (s: ClaimStub) => {
-    const before = stubs;
-    const skippedBefore = prefs.claimShiftSkipped ?? [];
-    setClaimStubs(stubs.filter(x => x.id !== s.id));
-    // From a shift's stub: it would go straight back on, so it's kept off.
-    if (s.fromShift) setClaimShiftSkipped([...skippedBefore, claimShiftStubKey(s.fromShift, s)]);
-    toast(`Removed the ${s.employer} stub`, { action: { label: 'Undo', onClick: () => { setClaimStubs(before); if (s.fromShift) setClaimShiftSkipped(skippedBefore); } } });
-  };
+  // The same as the trash on an employer's box.
+  const remove = useRemoveClaimStub();
 
   /** What the reader finds on one picture. */
   const readOne = async (image: string): Promise<Record<string, unknown>[]> => {

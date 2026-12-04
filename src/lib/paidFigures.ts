@@ -4,8 +4,9 @@ import { proofKindOf } from './paymentProof';
 import { knownGross, sharesByEstimate, wagesGross } from './unemployment';
 import { MIN_TAKE_HOME, paidShiftIds, paidWork, shiftsPaidBy } from './payPeriods';
 import { isSavingsPlanPayout } from './local8Benefits';
-import { effectiveHoursWorked, netHoursWorked } from './payCalc';
-import type { PayerProfile } from './payerProfile';
+import { effectiveHoursWorked, jobPayBreakdown, netHoursWorked } from './payCalc';
+import { withholdsNothing, type PayerProfile } from './payerProfile';
+import { resolveEmployer } from './employerMatch';
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -31,7 +32,7 @@ export function realShiftPay(
   employers: Employer[],
   payer: PayerProfile,
   paidIds: Set<string> = paidShiftIds(jobs, income, employers, payer),
-): Map<string, { net: number; gross?: number }> {
+): Map<string, { net: number; gross?: number; workedBack?: boolean }> {
   const money = income.filter(c => c.status === 'paid' && c.jobId && proofKindOf(c) !== 'marked'
     && !isSavingsPlanPayout(c.client, c.description) && Number(c.amount) > 0 && Number.isFinite(Number(c.amount)));
   const groups = samePaycheckGroups(money, { money: true }).map(({ first, repeats }) => {
@@ -62,13 +63,24 @@ export function realShiftPay(
     });
   }
 
-  const out = new Map<string, { net: number; gross?: number }>();
+  const out = new Map<string, { net: number; gross?: number; workedBack?: boolean }>();
   for (const j of jobs) {
     const sum = sums.get(j.id);
     if (!sum || !paidIds.has(j.id) || j.status === 'cancelled') continue;
     const estimate = wagesGross(j, jobs, employers, payer);
     if (!sum.stubbed && estimate > 0 && sum.net < MIN_TAKE_HOME * estimate) continue;
-    out.set(j.id, sum.stubbed ? { net: cents(sum.net), gross: cents(sum.gross) } : { net: cents(sum.net) });
+    if (sum.stubbed) { out.set(j.id, { net: cents(sum.net), gross: cents(sum.gross) }); continue; }
+    // No stub: the gross worked back from what landed, by the estimate's own
+    // gross-to-take-home, as the claim does (depositPayForRated). The real
+    // money moves it, not the estimate (owner, 2026-12-04: "let the real
+    // world money facts overwrite the guesstimate"). A job that takes nothing
+    // out (1099): what landed is the gross. A W-2 job whose estimate takes
+    // nothing out (no taxes set up) can't be worked back: take-home only.
+    const estNet = jobPayBreakdown(j, jobs, employers, payer).net;
+    const none = withholdsNothing(resolveEmployer(j.client ?? '', employers), payer);
+    const worked = none ? sum.net
+      : estimate > 0 && estNet > 0 && Number.isFinite(estNet) && estNet < estimate * 0.99 ? sum.net * (estimate / estNet) : undefined;
+    out.set(j.id, worked !== undefined ? { net: cents(sum.net), gross: cents(worked), workedBack: true } : { net: cents(sum.net) });
   }
   return out;
 }

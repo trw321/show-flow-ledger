@@ -98,8 +98,12 @@ describe('realShiftPay: real money in place of the estimate, once it is in (owne
     expect(run([]).size).toBe(0);
   });
 
-  it('a check or deposit: its take-home, no gross', () => {
-    expect(run([pay('a', 330)]).get('a')).toEqual({ net: 330 });
+  it('a check or deposit: its take-home, and the gross worked back from it ($330 x 400/320)', () => {
+    expect(run([pay('a', 330)]).get('a')).toEqual({ net: 330, gross: 412.5, workedBack: true });
+  });
+
+  it("a W-2 job whose estimate takes nothing out can't be worked back: take-home only", () => {
+    expect(realShiftPay([a], [pay('a', 330)], [{ ...odeum, estimatedTaxPercent: 0 } as Employer], EMPTY_PROFILE).get('a')).toEqual({ net: 330 });
   });
 
   it('a pay stub: its gross and its take-home', () => {
@@ -119,8 +123,8 @@ describe('realShiftPay: real money in place of the estimate, once it is in (owne
 
   it('a check on one day pays the days before it on the same job', () => {
     const r = run([pay('b', 640)], [a, b]);
-    expect(r.get('a')).toEqual({ net: 320 });
-    expect(r.get('b')).toEqual({ net: 320 });
+    expect(r.get('a')).toEqual({ net: 320, gross: 400, workedBack: true });
+    expect(r.get('b')).toEqual({ net: 320, gross: 400, workedBack: true });
   });
 
   it('a part payment keeps the estimate; the rest coming in makes it real', () => {
@@ -153,9 +157,10 @@ describe('realShiftPay: real money in place of the estimate, once it is in (owne
     expect(r.get('b')).toEqual({ net: 100 });
   });
 
-  it('paid partly with a stub and partly without: take-home only', () => {
+  it('paid partly with a stub and partly without: the gross is worked back, not half a stub', () => {
     const r = run([stubbed('a', 200, 250, { id: '1', covers: ['a'] }), pay('a', 130, { id: '2', date: '2026-10-19', covers: ['a'] })]).get('a');
-    expect(r?.gross).toBeUndefined();
+    expect(r?.gross).toBeCloseTo(412.5, 2);
+    expect(r?.workedBack).toBe(true);
     expect(r?.net).toBeCloseTo(330, 2);
   });
 

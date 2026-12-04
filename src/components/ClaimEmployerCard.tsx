@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { addDays, format, parseISO } from 'date-fns';
-import { ChevronDown, ChevronRight, Copy, Link2, Pencil, Plus, Unlink } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Link2, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import DateWheels from '@/components/DateWheels';
@@ -11,6 +11,7 @@ import { periodText } from '@/lib/stubPeriod';
 import type { Job } from '@/lib/store';
 import { useData } from '@/lib/DataContext';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
+import { useRemoveClaimStub } from '@/lib/useRemoveClaimStub';
 import { localToday } from '@/lib/today';
 import { roundHours } from '@/lib/hoursFormat';
 import { compareCalls, netHoursWorked } from '@/lib/payCalc';
@@ -124,11 +125,19 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
     ? <ClaimStubForm key={stub.id} initial={stubDraftOf(stub)} id={stub.id} employerSet
       employerNames={[e.name, ...(e.linked ?? []), ...linkChoices, ...knownEmployers]} onDone={() => setEditingStub(null)} className="mt-1" />
     : row);
+  const removeStub = useRemoveClaimStub();
+  /** A stub's pencil, and its trash (Undo on the toast). */
   const editButton = (stub: ClaimStub) => (
-    <button type="button" onClick={() => setEditingStub(stub.id)} aria-label={`Change the ${stub.employer} stub for ${periodText(stub.start, stub.end)}`}
-      data-testid="employer-stub-edit" className="shrink-0 p-1 text-[hsl(var(--sc-label))] active:opacity-70">
-      <Pencil size={13} aria-hidden />
-    </button>
+    <>
+      <button type="button" onClick={() => setEditingStub(stub.id)} aria-label={`Change the ${stub.employer} stub for ${periodText(stub.start, stub.end)}`}
+        data-testid="employer-stub-edit" className="shrink-0 p-1 text-[hsl(var(--sc-label))] active:opacity-70">
+        <Pencil size={13} aria-hidden />
+      </button>
+      <button type="button" onClick={() => removeStub(stub)} aria-label={`Remove the ${stub.employer} stub for ${periodText(stub.start, stub.end)}`}
+        data-testid="employer-stub-remove" className="shrink-0 p-1 text-[hsl(var(--sc-label))] hover:text-dot-late active:opacity-70">
+        <Trash2 size={13} aria-hidden />
+      </button>
+    </>
   );
   const stubWeekEnd = weekEndingFor(isClaimDay(e.lastDay) ? e.lastDay : localToday(), weekEnd);
   const stubStart = format(addDays(parseISO(stubWeekEnd), -6), 'yyyy-MM-dd');
