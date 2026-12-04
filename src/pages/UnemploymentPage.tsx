@@ -23,7 +23,7 @@ import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { localToday } from '@/lib/today';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { EMPLOYER_COLOURS, employerColours, employerId } from '@/lib/employerColours';
-import { WEEKDAYS, claimDay, claimEmployerOf, claimMoney, claimNameOf, claimSummary, howLongText, isClaimDay, sortEmployers, sortWeeks, weekRun, type ClaimLine, type ClaimSort, type ClaimWeek, type WeekEnd } from '@/lib/unemployment';
+import { WEEKDAYS, claimDay, claimEmployerOf, claimMoney, claimNameOf, claimSummary, howLongText, isClaimDay, probablySameAs, sortEmployers, sortWeeks, weekRun, type ClaimLine, type ClaimSort, type ClaimWeek, type WeekEnd } from '@/lib/unemployment';
 import { clearSpot, peekSpot } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
 
@@ -200,6 +200,7 @@ export default function UnemploymentPage() {
           gross: Math.round((cur.gross + l.gross) * 100) / 100,
           fromStub: cur.fromStub || !!l.fromStub || !!l.perStub,
           ...(l.stubSays != null ? { stubSays: Math.round(((cur.stubSays ?? 0) + l.stubSays) * 100) / 100 } : {}),
+          ...(l.stubs?.length ? { stubIds: [...new Set([...(cur.stubIds ?? []), ...l.stubs.map(s => s.id)])] } : {}),
         });
         by.set(l.employer, weeksFor);
       }
@@ -616,6 +617,8 @@ export default function UnemploymentPage() {
                     onPhotos={files => setPickedFiles({ files, nonce: Date.now() })}
                     linkChoices={[...new Set([...summary.employers.map(x => x.name), ...knownEmployers])].filter(n => n.toLowerCase() !== e.name.toLowerCase() && !(e.linked ?? []).some(l => l.toLowerCase() === n.toLowerCase()))}
                     sameName={summary.employers.filter(x => x.name !== e.name && claimNameOf(x).trim().toLowerCase() === claimNameOf(e).trim().toLowerCase()).map(x => x.name)}
+                    // "Reliant AV Productions" on the box, "Reliant" another's: probably one, offered (owner, 2026-12-04).
+                    probablySame={probablySameAs(e.name, summary.employers.filter(x => claimNameOf(x).trim().toLowerCase() !== claimNameOf(e).trim().toLowerCase()).map(x => x.name))}
                     longest={summary.longest?.byStretch === e.name ? 'stretch' : summary.longest?.byDays === e.name ? 'days' : undefined}
                     stubFits={summary.stubs
                       .filter(u => u.fits?.length && u.covered?.length && [e.name, ...(e.linked ?? [])].some(n => n.toLowerCase() === u.stub.employer.trim().toLowerCase()))

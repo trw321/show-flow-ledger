@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { addDays, format, parseISO } from 'date-fns';
@@ -34,6 +34,8 @@ export interface EmployerWeek {
   fromStub: boolean;
   /** A pay stub covering its shifts says this, not counted (see ClaimLine.stubSays). */
   stubSays?: number;
+  /** The pay stubs behind it: each one's pencil is on the week. */
+  stubIds?: string[];
 }
 
 /**
@@ -56,7 +58,7 @@ export interface EmployerWeek {
  * period, and the details the claim form asks for. The arrow folds all of it
  * away, a form included, and opens it again.
  */
-export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [] }: {
+export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [], probablySame = [] }: {
   /** Its pay stubs on the claim: each one changed right on the box. */
   stubs?: ClaimStub[];
   /** Photos or PDFs of a new stub, picked on the box: read by the Pay stubs reader. */
@@ -68,6 +70,12 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
    * joined by itself, since they may be different companies.
    */
   sameName?: string[];
+  /**
+   * Other employers on the claim it's probably the same as: their name with
+   * only "AV", "Productions" and the like added (see probablySameEmployer).
+   * Offered as a link into theirs, never made by itself.
+   */
+  probablySame?: string[];
   /** A week's Stub tag, tapped: the pay stubs behind it, with their photos. */
   onStub?: (weekEnding: string) => void;
   /** Its pay stubs standing in for more days than their hours cover, with the days each fits. */
@@ -121,18 +129,26 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   const showing = open || !!draft || addingStub || linking;
   const fold = () => { setOpen(false); setDraft(null); setAddingStub(false); setLinking(false); setEditingStub(null); };
   /** A stub's line: tap the pencil and it's the form, set to that stub. */
-  const stubLine = (stub: ClaimStub | undefined, row: ReactNode) => (stub && editingStub === stub.id
-    ? <ClaimStubForm key={stub.id} initial={stubDraftOf(stub)} id={stub.id} employerSet
+  const stubForm = (stub: ClaimStub) => (
+    <ClaimStubForm key={stub.id} initial={stubDraftOf(stub)} id={stub.id} employerSet
       employerNames={[e.name, ...(e.linked ?? []), ...linkChoices, ...knownEmployers]} onDone={() => setEditingStub(null)} className="mt-1" />
-    : row);
+  );
+  const stubLine = (stub: ClaimStub | undefined, row: ReactNode) => (stub && editingStub === stub.id ? stubForm(stub) : row);
+  /** One of its stubs, by id: as the claim has it, else as saved. */
+  const stubOf = (id: string) => stubs.find(s => s.id === id) ?? prefs.claimStubs.find(s => s.id === id);
   const removeStub = useRemoveClaimStub();
+  /** A stub's pencil: its gross, take-home, employer and dates, changed right there. */
+  const pencil = (stub: ClaimStub) => (
+    <button type="button" onClick={() => { setEditingStub(stub.id); setAddingStub(false); setLinking(false); }}
+      aria-label={`Change the ${stub.employer} stub for ${periodText(stub.start, stub.end)}`}
+      data-testid="employer-stub-edit" className="shrink-0 p-1 text-[hsl(var(--sc-label))] active:opacity-70">
+      <Pencil size={13} aria-hidden />
+    </button>
+  );
   /** A stub's pencil, and its trash (Undo on the toast). */
   const editButton = (stub: ClaimStub) => (
     <>
-      <button type="button" onClick={() => setEditingStub(stub.id)} aria-label={`Change the ${stub.employer} stub for ${periodText(stub.start, stub.end)}`}
-        data-testid="employer-stub-edit" className="shrink-0 p-1 text-[hsl(var(--sc-label))] active:opacity-70">
-        <Pencil size={13} aria-hidden />
-      </button>
+      {pencil(stub)}
       <button type="button" onClick={() => removeStub(stub)} aria-label={`Remove the ${stub.employer} stub for ${periodText(stub.start, stub.end)}`}
         data-testid="employer-stub-remove" className="shrink-0 p-1 text-[hsl(var(--sc-label))] hover:text-dot-late active:opacity-70">
         <Trash2 size={13} aria-hidden />
@@ -249,6 +265,14 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           <button type="button" data-testid="same-name-link"
             onClick={() => { setLinkTarget(sameName[0]); setLinking(true); setAddingStub(false); }}
             className="font-bold text-[hsl(var(--sc-head))] underline underline-offset-2">Link</button>
+        </p>
+      )}
+      {probablySame.length > 0 && !linking && (
+        <p className="mt-1 text-[11px] text-mono text-muted-foreground" data-testid="probably-same">
+          Probably {probablySame[0]}: the same name, with more words on it. One company?{' '}
+          <button type="button" data-testid="probably-same-link"
+            onClick={() => { setLinkTarget(probablySame[0]); setLinking(true); setOpen(true); setAddingStub(false); setEditingStub(null); setDraft(null); }}
+            className="font-bold text-[hsl(var(--sc-head))] underline underline-offset-2">Link to {probablySame[0]}</button>
         </p>
       )}
       {/* Folded: the dates, days and hours in a line. The rest opens with a tap. */}
@@ -376,6 +400,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                         ) : <span className="border border-[hsl(46_100%_58%)] px-1 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-[hsl(46_100%_58%)]">Stub</span>)}
                         <span className="text-muted-foreground">{w.hours} h ·</span>
                         <span className="neon-title font-bold">{claimMoney(w.gross)}</span>
+                        {/* Its stubs, each changed right here (Reliant, Dec 2026: no way to its gross from its week). */}
+                        {(w.stubIds ?? []).map(stubOf).filter((s): s is ClaimStub => !!s).map(s => <Fragment key={s.id}>{pencil(s)}</Fragment>)}
                       </span>
                       {w.stubSays != null && (onStub ? (
                         <button type="button" onClick={() => onStub(w.weekEnding)} data-testid="employer-week-stub-says"
@@ -383,6 +409,10 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                           pay stub says {claimMoney(w.stubSays)} ›
                         </button>
                       ) : <span className="basis-full text-right text-[11px] text-[hsl(46_100%_58%)]">pay stub says {claimMoney(w.stubSays)}</span>)}
+                      {(() => {
+                        const editing = editingStub && w.stubIds?.includes(editingStub) ? stubOf(editingStub) : undefined;
+                        return editing ? <div className="basis-full" data-testid="employer-week-stub-form">{stubForm(editing)}</div> : null;
+                      })()}
                     </li>
                   ))}
                 </ul>

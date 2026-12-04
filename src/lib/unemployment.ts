@@ -152,6 +152,41 @@ const sameEmployerKey = (name: string) =>
 /** The name for the claim: the one you set, or the app's. */
 export const claimNameOf = (e: Pick<ClaimEmployer, 'name' | 'info'>) => e.info?.claimName || e.name;
 
+/** Small words in a company name that a stub or a calendar adds or leaves off. */
+const PARTICLES = new Set(['inc', 'incorporated', 'llc', 'ltd', 'co', 'company', 'corp', 'corporation', 'the', 'of', 'and', 'a',
+  'production', 'productions', 'prod']);
+/** Words that say what kind of company, not which one. */
+const KIND_WORDS = new Set([...PARTICLES, 'av', 'audio', 'visual', 'video', 'lighting', 'sound', 'staging', 'stage',
+  'service', 'services', 'event', 'events', 'entertainment', 'group', 'labor', 'crew', 'technical', 'tech']);
+const nameWords = (name: string) => name.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+
+/**
+ * Probably the same employer under a longer name: every word of the shorter
+ * one but "Inc", "Productions" and the like is in the longer one, and one of
+ * them says which company, not only what kind. "Reliant AV Productions" is
+ * probably "Reliant" (owner, 2026-12-04: "if nouns all match but particles
+ * don't its probably a match"). Only probably: two companies can share a
+ * word, so it's offered, never joined by itself.
+ */
+export function probablySameEmployer(longer: string, shorter: string): boolean {
+  const words = nameWords(shorter).filter(w => !PARTICLES.has(w));
+  if (!words.some(w => !KIND_WORDS.has(w))) return false;
+  const theirs = new Set(nameWords(longer));
+  return words.every(w => theirs.has(w));
+}
+
+/**
+ * The other employers on the claim this one is probably the same as, for its
+ * box to offer a link into: shown on the longer name's box only, so the pair
+ * is offered once, into the plain name.
+ */
+export function probablySameAs(name: string, others: string[]): string[] {
+  const mine = name.trim();
+  const longer = (a: string, b: string) => a.length > b.length || (a.length === b.length && a.localeCompare(b) > 0);
+  return others.map(o => o.trim()).filter(o => o && o.toLowerCase() !== mine.toLowerCase()
+    && longer(mine, o) && probablySameEmployer(mine, o));
+}
+
 /**
  * A pay stub, summed up: who paid, the pay period, its hours and gross.
  * For work that isn't on the calendar, the stub stands in for it on the
@@ -338,6 +373,22 @@ export function readAmount(text: string): number {
  */
 export const otherCheck = (a: Partial<Pick<ClaimStub, 'paidOn'>>, b: Partial<Pick<ClaimStub, 'paidOn'>>) =>
   !!a.paidOn && !!b.paidOn && a.paidOn !== b.paidOn;
+
+/**
+ * Two stubs' pay periods share enough days to be the same paycheck, or part
+ * of it: at least half the shorter one's days. Next weeks that share only the
+ * day one ends and the other starts are two paychecks, each its own week
+ * (Reliant, May 2026: May 11 - 17 and May 17 - 23; linking the two names
+ * dropped the second, $1,400). A date that can't be read: any shared day.
+ */
+export function stubsOverlap(a: Pick<ClaimStub, 'start' | 'end'>, b: Pick<ClaimStub, 'start' | 'end'>): boolean {
+  if (!(a.start <= b.end && b.start <= a.end)) return false;
+  if (![a.start, a.end, b.start, b.end].every(isClaimDay)) return true;
+  const days = (from: string, to: string) => differenceInCalendarDays(parseISO(to), parseISO(from)) + 1;
+  const shared = days(a.start > b.start ? a.start : b.start, a.end < b.end ? a.end : b.end);
+  const shorter = Math.min(days(a.start, a.end), days(b.start, b.end));
+  return shorter <= 0 || shared * 2 >= shorter;
+}
 
 /**
  * Pay stubs that look like one paycheck saved under two employer names: the
@@ -1306,7 +1357,7 @@ export function claimSummary(
     // Already counted: the same pay period again, or some of its days.
     const before = countedStubs.get(id) ?? [];
     const same = before.find(o => o.start === stub.start && o.end === stub.end && !otherCheck(o, stub));
-    const overlapping = same ?? before.find(o => o.start <= stub.end && stub.start <= o.end && !otherCheck(o, stub));
+    const overlapping = same ?? before.find(o => stubsOverlap(o, stub) && !otherCheck(o, stub));
     if (overlapping) {
       stubUses.push({ stub, employer: name, status: same ? 'duplicate' : 'overlap', matchedWith: overlapping, used: false, shifts: 0, estimate: 0 });
       continue;

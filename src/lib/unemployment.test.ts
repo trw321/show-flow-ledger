@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Income, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, stubsOverlap, probablySameEmployer, probablySameAs, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -307,6 +307,27 @@ describe('pay stubs on a claim', () => {
   });
 });
 
+describe('probably the same employer: the main words match, the rest only says what kind (owner, 2026-12-04)', () => {
+  it('matches when every word saying which company is in the longer name', () => {
+    expect(probablySameEmployer('Reliant AV Productions', 'Reliant')).toBe(true);
+    expect(probablySameEmployer('RELIANT A/V PRODUCTIONS, INC.', 'reliant')).toBe(true);
+    expect(probablySameEmployer('Live Nation Worldwide, Inc', 'LIVE NATION')).toBe(true);
+    expect(probablySameEmployer('GSW Arena LLC', 'GSW Arena')).toBe(true);
+  });
+  it("doesn't match on a kind-of-company word alone, part of a word, or a missing word", () => {
+    expect(probablySameEmployer('Reliant AV Services', 'AV Services')).toBe(false);
+    expect(probablySameEmployer('Sarena Events', 'Arena')).toBe(false);
+    expect(probablySameEmployer('Bay Area Staging', 'Bay Area Lighting Co')).toBe(false);
+    expect(probablySameEmployer('Reliant', '')).toBe(false);
+  });
+  it('offers the link on the longer name only, into the plain one', () => {
+    const all = ['Reliant', 'Reliant AV Productions', 'Odeum', '  '];
+    expect(probablySameAs('Reliant AV Productions', all)).toEqual(['Reliant']);
+    expect(probablySameAs('Reliant', all)).toEqual([]);
+    expect(probablySameAs('Odeum', all)).toEqual([]);
+  });
+});
+
 describe('nothing counted twice', () => {
   const stub = (id: string, employer: string, start: string, end: string, gross: number): ClaimStub =>
     ({ id, employer, start, end, hours: 10, gross, createdAt: 'x' });
@@ -326,6 +347,35 @@ describe('nothing counted twice', () => {
     ]);
     expect(s.gross).toBe(1300);
     expect(s.stubs.map(u => [u.stub.id, u.status])).toEqual([['a', 'counted'], ['b', 'overlap'], ['c', 'counted']]);
+  });
+
+  it('stubs that share only the edge day of next weeks are two paychecks', () => {
+    expect(stubsOverlap({ start: '2026-05-11', end: '2026-05-17' }, { start: '2026-05-17', end: '2026-05-23' })).toBe(false);
+    expect(stubsOverlap({ start: '2026-03-01', end: '2026-03-14' }, { start: '2026-03-08', end: '2026-03-21' })).toBe(true);
+    expect(stubsOverlap({ start: '2026-03-01', end: '2026-03-14' }, { start: '2026-03-05', end: '2026-03-05' })).toBe(true);
+    expect(stubsOverlap({ start: '2026-03-01', end: '2026-03-07' }, { start: '2026-03-08', end: '2026-03-14' })).toBe(false);
+    // A date that can't be read: any shared day, as before.
+    expect(stubsOverlap({ start: '2026-03-01', end: '2026-03-07' }, { start: '2026-03-07', end: 'Mar 9' })).toBe(true);
+  });
+
+  it('linking a name keeps every stub: Reliant AV Productions into Reliant (Dec 2026)', () => {
+    const st = (id: string, employer: string, start: string, end: string, gross: number, hours: number, extra: Partial<ClaimStub> = {}) => ({ id, employer, start, end, gross, hours, createdAt: 'x', ...extra }) as ClaimStub;
+    // As saved.
+    const reliant = [
+      st('1', 'Reliant', '2025-10-05', '2025-10-11', 175, 5), st('2', 'Reliant', '2025-11-16', '2025-11-22', 280, 8),
+      st('3', 'Reliant', '2025-11-23', '2025-11-29', 560, 16), st('4', 'Reliant', '2025-12-21', '2025-12-27', 227.5, 6.5),
+      st('5', 'Reliant', '2026-01-04', '2026-01-10', 122.5, 3.5), st('6', 'Reliant', '2026-05-03', '2026-05-09', 350, 10),
+      st('av', 'Reliant AV Productions', '2026-05-11', '2026-05-17', 595, 17, { net: 496.7, paidOn: '2026-06-03' }),
+      st('7', 'Reliant', '2026-05-17', '2026-05-23', 1400, 40), st('8', 'Reliant', '2026-05-24', '2026-05-30', 280, 8),
+    ];
+    const run = (info = {}) => claimSummary([], [], EMPTY_PROFILE, '2025-07-01', '2026-09-30', 6, reliant, info);
+    expect(run().gross).toBe(3990);
+    const linked = run({ 'reliant av productions': { linkTo: 'Reliant' } });
+    expect(linked.employers).toHaveLength(1);
+    expect(linked.employers[0]).toMatchObject({ name: 'Reliant', gross: 3990, linked: ['Reliant AV Productions'] });
+    expect(linked.stubs.every(u => u.status === 'counted')).toBe(true);
+    expect(linked.weeks.find(w => w.weekEnding === '2026-05-16')!.gross).toBe(595);
+    expect(linked.weeks.find(w => w.weekEnding === '2026-05-23')!.gross).toBe(1400);
   });
 
   it('finds a stub already kept for the same employer and pay period', () => {
