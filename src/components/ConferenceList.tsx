@@ -32,6 +32,8 @@ const label = 'neon-label text-[hsl(var(--sc-label))]';
 const gold = (alpha = 1) => (alpha === 1 ? `hsl(${CONFERENCE_COLOUR})` : `hsl(${CONFERENCE_COLOUR} / ${alpha})`);
 // Drawn by the app, not the browser: Safari's own select is white, with the theme's light text on it.
 const selectClass = 'h-10 w-full appearance-none rounded-md border border-input bg-background pl-2 pr-7 text-sm text-foreground [color-scheme:dark]';
+// Bright, with only a faint glow so it stays easy to read.
+const NAME = { color: 'hsl(var(--sc-head))', textShadow: '0 0 6px hsl(var(--sc-head) / 0.45)' };
 const SelectArrow = () => <ChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />;
 
 function draftFor(c: Conference | undefined, today: string): Draft {
@@ -177,16 +179,16 @@ export default function ConferenceList({ open, onOpenChange, editId, month }: {
             {sorted.length === 0 ? (
               <p className="py-4 text-center text-sm text-muted-foreground">None yet. Add the ones you work every year.</p>
             ) : (
-              <ul className="space-y-2" data-testid="conference-rows">
+              <ul className="divide-y" style={{ borderColor: gold(0.2) }} data-testid="conference-rows">
                 {sorted.map(({ c }) => {
                   const alert = alerts.get(c.id);
                   const link = safeLink(c.link);
                   return (
-                    <li key={c.id} className="flex items-stretch rounded-md border" style={{ borderColor: gold(0.4), backgroundColor: gold(0.06) }}>
+                    <li key={c.id} className="flex items-stretch" style={{ borderColor: gold(0.2) }}>
                       <button type="button" onClick={() => setEditing({ id: c.id, draft: draftFor(c, today) })}
-                        className="min-w-0 flex-1 px-3 py-2.5 text-left space-y-1 hover:opacity-90 active:opacity-80">
+                        className="min-w-0 flex-1 px-1 py-2 text-left space-y-0.5 hover:opacity-90 active:opacity-80">
                         <p className="flex items-center gap-1.5 text-sm font-medium">
-                          <span className="truncate uppercase tracking-wide">{c.name}</span>
+                          <span className="truncate uppercase tracking-wide" style={NAME}>{c.name}</span>
                           {alert && (
                             <span className={cn('shrink-0 border px-1 text-[9px] font-bold uppercase text-mono',
                               alert.kind === 'dates' ? 'border-warning/60 text-warning' : 'border-current')}
@@ -196,13 +198,13 @@ export default function ConferenceList({ open, onOpenChange, editId, month }: {
                           )}
                         </p>
                         <p className="truncate text-[11px] text-mono">
-                          {c.where && <span className="text-muted-foreground"><MapPin size={10} className="mr-0.5 inline" aria-hidden />{c.where} · </span>}
+                          {c.where && <span style={{ color: 'hsl(var(--sc-label))' }}><MapPin size={10} className="mr-0.5 inline" aria-hidden />{c.where} · </span>}
                           <span style={{ color: gold() }}>{whenText(c, today)}</span>
                         </p>
                       </button>
                       {link && (
                         <a href={link} target="_blank" rel="noopener noreferrer" aria-label={`Open ${c.name}'s site`}
-                          className="flex w-11 shrink-0 items-center justify-center border-l text-muted-foreground hover:text-foreground" style={{ borderColor: gold(0.25) }}>
+                          className="flex w-11 shrink-0 items-center justify-center hover:opacity-80" style={{ color: 'hsl(var(--sc-label))' }}>
                           <ExternalLink size={15} />
                         </a>
                       )}
