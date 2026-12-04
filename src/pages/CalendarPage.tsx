@@ -51,6 +51,8 @@ import EmployerEditor from '@/components/EmployerEditor';
 import { ratesForShift, type PayerProfile } from '@/lib/payerProfile';
 import { contractFor, contractsWorked, shiftContract } from '@/lib/contracts';
 import { alreadyRecorded } from '@/lib/paymentRepeats';
+import { paycheckForStub, stubOntoPaycheck } from '@/lib/stubOnto';
+import { handStubFiles } from '@/lib/stubHandoff';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { calculateDayPay, dayInARow, dayMultiplierFor, dayPremiumLabel, compositeWeekendMultiplier, calculateWeeklyOvertimeBonus, calculateNightHours, resolveConfirmedNightHours, effectiveHoursWorked, netHoursWorked, isOverdueUpcoming, jobGross, jobPayBreakdown, jobHoursBreakdown, nightLeftAtEnd, nightWindowEnd, compareCalls, dayHoliday, dayCallsOf, orderCalls, parseTimeToMinutes } from '@/lib/payCalc';
 import { AUTO_MATCH_THRESHOLD, nameSimilarity, resolveEmployer } from '@/lib/employerMatch';
@@ -886,7 +888,9 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           payment: {
             amount,
             date: txn?.date ?? paystub?.payPeriodEnd ?? localToday(),
-            payer: txn?.client ?? paystub?.employer,
+            // A stub's own reading names its employer; the payment reading
+            // took the employee's name for the payer (Palace of Fine Arts, Dec 2026).
+            payer: (kind === 'stub' ? paystub?.employer ?? txn?.client : txn?.client ?? paystub?.employer) || undefined,
             hoursOn: (txn?.breakdown ?? paystub?.hoursBreakdown ?? []).map((b: { date: string }) => b.date),
           },
         });
@@ -986,6 +990,10 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   const payMatch = pendingPayment ? matchPaymentToProject(pendingPayment, payPiece, matchCtx) : null;
   const payElsewhere = pendingPayment && payFound ? betterProject(pendingPayment, job, matchCtx) : null;
   const payDuplicate = pendingPayment ? alreadyRecorded({ ...pendingPayment, client: pendingPayment.payer }, data.income) : undefined;
+  // A stub for a paycheck already in goes onto it: one paycheck, its gross beside its net.
+  const stubOnto = payFound?.kind === 'stub' && pendingPayment ? paycheckForStub(projectPayments, pendingPayment) : undefined;
+  // A project marked paid: the stub is that money, so it's in, not on its way.
+  const markedPaid = projectPayments.some(i => i.status === 'paid' && proofKindOf(i) === 'marked');
   const showPay = payOpen || !!editingStub || parsingStub || !!payFound || payMode !== null;
 
   const closePay = () => { setPayOpen(false); setPayMode(null); setPayFound(null); setPayAmount(''); setPayNet(''); setEditingStub(null); };
@@ -1019,24 +1027,33 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     const amount = Math.round(payLanded * 100) / 100;
     if (!(amount > 0)) { toast.error(grossTyped && typedAmount > 0 ? 'Type the net that landed too' : 'Enter the amount'); return; }
     const kind = payFound?.kind;
+    if (stubOnto && target.id === job.id && payFound) {
+      const read = { amount, payer: payFound.payment.payer, date: payFound.payment.date, ...(payFound.gross ? { gross: payFound.gross } : {}) };
+      await updateIncome(stubOnto.id, stubOntoPaycheck(stubOnto, read, isStoredRef(payStub) ? payStub : undefined));
+      const fmt = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      toast.success(`Stub filed with the ${fmt(stubOnto.amount)} already in${payFound.gross ? `: ${fmt(payFound.gross)} gross` : ''}`);
+      closePay();
+      return;
+    }
     // The proof goes with it: the photo, what the photo said, and every
     // reason it was matched to the project it was saved on.
     const match = payElsewhere && target.id !== job.id ? payElsewhere.match : payMatch;
     const proofKind: ProofKind = kind === 'stub' ? 'stub' : kind === 'check' ? 'check' : 'manual';
+    const status = kind === 'stub' && !(markedPaid && target.id === job.id) ? 'pending' as const : 'paid' as const;
     await addIncome({
       jobId: target.id,
       client: target.client,
       description: kind === 'stub' ? 'Pay stub' : kind === 'check' ? 'Check' : 'Added by hand',
       amount,
       date: payDate,
-      status: kind === 'stub' ? 'pending' : 'paid',
+      status,
       paymentMethod: kind === 'check' ? 'check' : kind ? undefined : payMethod,
       enteredByHand: kind ? undefined : true,
       proofRef: kind && isStoredRef(payStub) ? payStub : undefined,
       matchProof: proofFromMatch(proofKind, match, payFound ? { amount: payFound.payment.amount, payer: payFound.payment.payer, date: payFound.payment.date, ...(payFound.gross ? { gross: payFound.gross } : {}) } : undefined,
         kind ? undefined : grossTyped ? { as: 'gross', gross: Math.round(typedAmount * 100) / 100, ...(workedOutNet ? { netWorkedOut: true } : {}) } : { as: 'net' }),
     });
-    if (kind === 'stub') {
+    if (status === 'pending') {
       toast.success(`Stub in — $${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} on its way for ${target.name}. Tap Money in when it lands.`);
     } else {
       toast.success(`$${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} recorded for ${target.name}`);
@@ -2027,6 +2044,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                       <p className="text-[11px] text-muted-foreground">
                         Read from the {payFound.kind === 'check' ? 'check' : 'stub'}
                         {payFound.payment.payer ? <> · paid by <span className="text-foreground font-medium">{payFound.payment.payer}</span></> : null}
+                        {payFound.gross ? <> · gross <span className="text-foreground font-medium" data-testid="found-gross">${payFound.gross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>, net ${payFound.payment.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</> : payFound.kind === 'stub' ? <> · <span className="text-warning">no gross read: check the photo is upright</span></> : null}
                         {payFound.payment.hoursOn?.length ? <> · hours on {[...new Set(payFound.payment.hoursOn)].sort().map(d => format(new Date(d + 'T12:00:00'), 'MMM d')).join(', ')}</> : null}
                       </p>
                     )}
@@ -2043,7 +2061,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                     )}
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <label className="text-[10px] text-mono uppercase text-muted-foreground" htmlFor={`pay-amount-${job.id}`}>{payMode !== 'manual' ? 'Amount' : grossTyped ? 'Gross' : 'Net (landed)'}</label>
+                        <label className="text-[10px] text-mono uppercase text-muted-foreground" htmlFor={`pay-amount-${job.id}`}>{payMode !== 'manual' ? (payFound?.kind === 'stub' ? 'Net (landed)' : 'Amount') : grossTyped ? 'Gross' : 'Net (landed)'}</label>
                         <Input id={`pay-amount-${job.id}`} type="number" step="0.01" inputMode="decimal" value={payAmount} onChange={e => setPayAmount(e.target.value)} className="h-9 text-sm text-mono" placeholder="0.00" />
                       </div>
                       <div className="space-y-1">
@@ -2102,14 +2120,18 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                     )}
                     {payExplanation && <PayEstimateCard explanation={payExplanation} covers={payCovers} />}
                     {payFound && learnedFromStubs}
-                    {payDuplicate && (
+                    {stubOnto ? (
+                      <p className="text-[11px] text-dot-paid" data-testid="stub-onto-paycheck">
+                        Already in: ${stubOnto.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} on {showDay(stubOnto.date, 'MMM d')}. This stub goes with it: gross and net on one paycheck, counted once.
+                      </p>
+                    ) : payDuplicate && (
                       <p className="text-[11px] text-warning">Already in your payments ({payDuplicate.date}) — adding it again counts it twice.</p>
                     )}
 
                     <Button size="sm" className="w-full" disabled={!(payLanded > 0)} onClick={() => void savePayment(job)} data-testid="save-payment">
-                      Add {payLanded > 0 ? `$${payLanded.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${grossTyped ? ' landed' : ''}` : 'payment'} to this project
+                      {stubOnto ? 'File the stub with that paycheck' : <>Add {payLanded > 0 ? `$${payLanded.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${grossTyped ? ' landed' : ''}` : 'payment'} to this project</>}
                     </Button>
-                    {payElsewhere && (
+                    {payElsewhere && !stubOnto && (
                       <Button size="sm" variant="outline" className="w-full" onClick={() => void savePayment(payElsewhere.project[0])}>
                         Add it to {payElsewhere.project[0].name} instead
                       </Button>
@@ -3788,6 +3810,8 @@ export default function CalendarPage() {
           aiOff={!!prefs.aiFreeMode}
           onRead={text => setIntakeSeed({ text, n: Date.now() })}
           onPhoto={photo => setIntakeSeed({ photo, n: Date.now() })}
+          // The claim's stub reader: cover-up (and Turn), then every paycheck on it to confirm.
+          onStub={files => navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles(files) } })}
           onByHand={what => (what === 'shift' ? setIntakeSeed({ manual: true, n: Date.now() }) : what === 'hours' ? setQuickAddHoursOpen(true) : setQuickAddOpen(true))}
         />
       }

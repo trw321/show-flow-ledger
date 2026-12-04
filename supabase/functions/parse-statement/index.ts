@@ -61,7 +61,7 @@ Rules:
       ? `You are a pay stub parser for an AV/entertainment industry technician. Analyze the uploaded pay stub or check-stub image and extract its full structured breakdown — this is used to verify calculated pay against what was actually paid, so accuracy on the dollar figures matters more than completeness of any narrative text.
 
 Extract:
-- employer: the paying company/payroll agency name as printed
+- employer: the paying company/payroll agency name as printed, in full ("Palace of the Fine Arts League Inc"), usually by the company code at the top. Never the employee's own name and address (the person the stub is made out to, often in bigger type), and never the payroll service that printed it (ADP, Paychex, Gusto) unless no other company is named.
 - payPeriodStart / payPeriodEnd: the pay period date range (YYYY-MM-DD each), not the check/deposit date
 - totalHours: total hours paid this stub, if a single total is shown
 - hoursBreakdown: if the stub itemizes hours by date and type (ST/OT/DT — straight/overtime/double time), one entry per date+type with date (YYYY-MM-DD), hours, and type. Omit if the stub doesn't break hours down this way.
@@ -80,6 +80,8 @@ Use null for any field not legible or not present on this stub — do not guess 
       ? `You are a timesheet and work note parser for an AV technician. Analyze the uploaded image of handwritten notes, timesheets, call sheets, or schedules. Extract every work session/entry you can find. For each entry extract: date (YYYY-MM-DD), hours worked (as a number), client name, job/project name, description of work done, startTime (clock-in, e.g. "08:00 AM"), endTime (clock-out/wrap, e.g. "05:00 PM"), venue or location name, steward name if written, hourly rate if visible (default 0), and mealPenalties (number of meal penalties, default 0). IMPORTANT RULES: 1) A one-hour "walk away" (meal break, lunch break) is OFF THE CLOCK — subtract it from total hours. 2) A "meal penalty" or "MP" noted means the crew was not broken for a meal on time — count each as a meal penalty (each = 1 hour at straight rate, added to pay). If you see "MP" or "meal penalty" on the timesheet, set mealPenalties accordingly. These notes are often used to match against a pre-loaded job offer — pay attention to location, steward, and date as they are the key identifiers. ${jobsList} If you can't determine the date, use today's date ${new Date().toISOString().split("T")[0]}.`
       : isIncome
       ? `You are a financial document parser specializing in bank statements, invoices, and pay stub / payment notification emails. Extract all incoming payments/deposits/credits you can identify. For each transaction extract: client (who paid), description, amount (as a positive number), date (as YYYY-MM-DD), and invoiceNumber (if visible).
+
+WHO PAID. client is who paid: on a pay stub, the company printed by the company code or letterhead, in full ("Palace of the Fine Arts League Inc"); on a check, the company the check is drawn by. Never the employee's own name and address (the person the stub or check is made out to, often in the biggest type on the page), and never the payroll service that printed it (ADP, Paychex, Gusto) unless no other company is named.
 
 ONE PAY STUB IS ONE TRANSACTION. A pay stub, earnings statement or payroll advice represents a single paycheck, even when it lists several earnings rows (e.g. "Regular Pay", "Overtime", "Double Time", "Vacation Pay", "Holiday", "L16 Vac Pay"). Those rows are components of that one paycheck — never emit a separate transaction per earnings row. Emit exactly ONE transaction, and set its amount to the NET PAY (the take-home figure, usually labelled "Net Pay", "Net Check" or "Direct Deposit") — never the gross, never a subtotal, never an individual earnings row. Return multiple transactions only when the document genuinely shows separate payments, such as several distinct deposits on a bank statement.
 
@@ -102,7 +104,13 @@ PAY PERIOD. A pay stub usually prints the pay period it covers ("Pay period 10/2
 
 If you can't determine the date, use today's date. Return ONLY valid JSON.`
       : `You are a financial document parser specializing in bank statements and receipts. Extract all transactions/line items you can identify. For each transaction extract: description, amount (as a number), date (as YYYY-MM-DD), and category. Categories should be one of: Travel, Gear Rental, Consumables, Fuel, Meals, Lodging, Labor, Insurance, Software, Tools, Entertainment, Medical, Rent, IATSE Union Dues, Other. If you can't determine the category, use "Other". If you can't determine the date, use today's date. Return ONLY valid JSON.`;
-    const systemPrompt = basePrompt + datesNote;
+    // A stub photographed sideways read as "Fun Arts League Inc" with the
+    // wrong pay period (Palace of Fine Arts, Dec 2026); the app asks for it
+    // upright, and the model is told to read it the way its words run.
+    const turnedNote = isPaystubs || isPaystub || isIncome
+      ? `\n\nTURNED PHOTOS. The photo may be sideways or upside down. Read it the way its words run, and read the company name, dates and amounts letter by letter rather than guessing; use null for what you can't read.`
+      : "";
+    const systemPrompt = basePrompt + datesNote + turnedNote;
 
     const userPrompt = isPaystubs
       ? "List every paycheck / pay period in this image: employer, pay period start and end (the days worked: the most important), pay date, total hours (the Qty column's total, H:MM read as hours), gross pay (the Current column's earnings total, on the same row as the hours total) and net pay for each, and its day-by-day or week-by-week hours and earnings when it prints them. Skip year-to-date figures and rows that add several paychecks together."

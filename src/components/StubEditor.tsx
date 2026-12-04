@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { Crop, Stamp, Undo2, Check, X, ZoomIn, ZoomOut, Move, Maximize } from 'lucide-react';
+import { Crop, Stamp, Undo2, Check, X, ZoomIn, ZoomOut, Move, Maximize, RotateCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -94,6 +94,15 @@ function paintStamp(ctx: CanvasRenderingContext2D, r: Rect) {
   ctx.fillText('REDACTED', 0, size * 0.04);
   ctx.restore();
 }
+/** The picture: the photo as picked, or a canvas once it has been turned. */
+type Picture = HTMLImageElement | HTMLCanvasElement;
+const sizeOf = (p: Picture) => (p instanceof HTMLCanvasElement ? { w: p.width, h: p.height } : { w: p.naturalWidth, h: p.naturalHeight });
+
+/** Where a rect lands when its picture, pictureHeight tall, turns a quarter clockwise: (x, y) goes to (height - y, x). */
+export function turnRect(r: Rect, pictureHeight: number): Rect {
+  return { x: pictureHeight - (r.y + r.h), y: r.x, w: r.h, h: r.w };
+}
+
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -101,7 +110,7 @@ const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r
 export default function StubEditor({ source, onCancel, onDone }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-  const imageRef = useRef<HTMLImageElement | null>(null);
+  const imageRef = useRef<Picture | null>(null);
   const [tool, setTool] = useState<Tool>('redact');
   const [redactions, setRedactions] = useState<Rect[]>([]);
   const [crop, setCrop] = useState<Rect | null>(null);
@@ -205,8 +214,9 @@ export default function StubEditor({ source, onCancel, onDone }: Props) {
     const canvas = canvasRef.current;
     const img = imageRef.current;
     if (!canvas || !img || !ready) return;
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
+    const size = sizeOf(img);
+    canvas.width = size.w;
+    canvas.height = size.h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -214,7 +224,7 @@ export default function StubEditor({ source, onCancel, onDone }: Props) {
 
     for (const r of redactions) paintStamp(ctx, r);
 
-    const scale = img.naturalWidth / 800;
+    const scale = size.w / 800;
     const line = Math.max(2, 2 * scale);
 
     if (crop) {
@@ -237,7 +247,33 @@ export default function StubEditor({ source, onCancel, onDone }: Props) {
       ctx.lineWidth = line;
       ctx.strokeRect(r.x, r.y, r.w, r.h);
     }
-  }, [ready, redactions, crop, drag, tool]);
+  }, [ready, redactions, crop, drag, tool, natural.w, natural.h]);
+
+  /**
+   * A quarter turn clockwise. A stub photographed sideways is read wrong
+   * (Palace of Fine Arts, Dec 2026: "Fun Arts League Inc", the wrong pay
+   * period; upright, every figure right). Stamps and the crop turn with it.
+   */
+  const turn = () => {
+    const img = imageRef.current;
+    if (!img) return;
+    const { w, h } = sizeOf(img);
+    const turned = document.createElement('canvas');
+    turned.width = h;
+    turned.height = w;
+    const ctx = turned.getContext('2d');
+    if (!ctx) return;
+    ctx.translate(h, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(img, 0, 0);
+    imageRef.current = turned;
+    setRedactions(prev => prev.map(r => turnRect(r, h)));
+    setCrop(prev => (prev ? turnRect(prev, h) : prev));
+    // Undo would put stamps back where they sat on the unturned picture.
+    setHistory([]);
+    setNatural({ w: h, h: w });
+    setZoom(1);
+  };
 
   /** Remember how things are, so the next change can be undone. */
   const remember = () => setHistory(h => [...h, { redactions, crop }]);
@@ -354,7 +390,8 @@ export default function StubEditor({ source, onCancel, onDone }: Props) {
   const apply = () => {
     const img = imageRef.current;
     if (!img) return;
-    const area = crop ?? { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+    const size = sizeOf(img);
+    const area = crop ?? { x: 0, y: 0, w: size.w, h: size.h };
     const out = document.createElement('canvas');
     out.width = Math.max(1, Math.round(area.w));
     out.height = Math.max(1, Math.round(area.h));
@@ -408,6 +445,16 @@ export default function StubEditor({ source, onCancel, onDone }: Props) {
                 <Icon size={13} /> {label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={turn}
+              disabled={!ready}
+              aria-label="Turn the picture a quarter turn"
+              data-testid="stub-turn"
+              className="pixel-button pick-off flex items-center gap-1 px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider disabled:opacity-30"
+            >
+              <RotateCw size={13} /> Turn
+            </button>
             <button
               type="button"
               onClick={undo}
@@ -477,6 +524,7 @@ export default function StubEditor({ source, onCancel, onDone }: Props) {
             </button>
           </div>
           <p className="px-3 pb-2 pt-1.5 text-[11px] text-muted-foreground">
+            <span className="font-semibold text-foreground" data-testid="stub-turn-hint">Words sideways? Tap Turn till they read across: a sideways stub gets read wrong. </span>
             {tool === 'redact'
               ? `Tap to stamp it, or drag over a long line. Tap a stamp to take it off. Pinch or + to zoom, two fingers or Move to get around.${redactions.length ? ` · ${redactions.length} stamp${redactions.length === 1 ? '' : 's'}` : ''}`
               : tool === 'crop'

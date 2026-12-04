@@ -10,6 +10,9 @@ function normalize(s: string): string {
     .replace(/\btheatre\b/g, 'theater')
     .replace(/\bcentre\b/g, 'center')
     .replace(/\b(inc|incorporated|llc|ltd|co|company|corp|corporation|productions?|prod)\b/g, '')
+    // "Palace of the Fine Arts League Inc" on its stub is "PALACE OF FINE
+    // ARTS" on the calendar: a "the" in the middle kept them apart (0.63).
+    .replace(/\bthe\b/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

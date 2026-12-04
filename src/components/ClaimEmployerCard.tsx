@@ -292,7 +292,9 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
             <dt className={LABEL}>Hours</dt><dd className="text-right">{e.hours}</dd>
             <dt className={LABEL}>Gross from</dt>
             <dd className="text-right" data-testid="employer-proof-open">
-              {e.estimated > 0.005
+              {!(e.gross > 0.005)
+                ? <span className="text-warning">nothing yet: add the rate on its shift, or its pay stub</span>
+                : e.estimated > 0.005
                 ? <span className="text-warning">{e.estimated + 0.005 >= e.gross ? 'all estimate' : `${claimMoney(e.gross - e.estimated)} proof · ${claimMoney(e.estimated)} estimate`}</span>
                 : 'stubs and money in, no estimate'}
             </dd>
@@ -481,6 +483,9 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
  * estimates over full cold hard proof").
  */
 function ProofNote({ e }: { e: ClaimEmployer }) {
+  // Nothing counted isn't proof: a shift with no rate and no money in
+  // (Palace of Fine Arts, Feb 8 2026: 5 h, $0.00, read "all proof").
+  if (!(e.gross > 0.005)) return <span className="text-warning" data-testid="employer-proof"> · $0: no rate or pay on it</span>;
   if (!(e.estimated > 0.005)) return <span className="text-[hsl(46_100%_58%)]" data-testid="employer-proof"> · all proof</span>;
   return (
     <span className="text-warning" data-testid="employer-proof">

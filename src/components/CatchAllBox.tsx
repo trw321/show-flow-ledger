@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Camera, Sparkles } from 'lucide-react';
+import { Camera, Receipt, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -8,15 +8,22 @@ import { cn } from '@/lib/utils';
  * The old catch-all, back in place of the Load-in / Timecode / Cue buttons.
  * Entering by hand stays a small line under it.
  */
-export default function CatchAllBox({ aiOff, onRead, onPhoto, onByHand }: {
+export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }: {
   /** AI is off in Settings: nothing can read a paste, so only by hand. */
   aiOff?: boolean;
   onRead: (text: string) => void;
   onPhoto: (file: File) => void;
+  /**
+   * Pay stubs, straight to the stub reader the box sends pay to anyway
+   * (owner, 2026-12-04: "add a pay stub function to the catch all text box"),
+   * without the reader first guessing what the photo is.
+   */
+  onStub?: (files: File[]) => void;
   onByHand: (what: 'shift' | 'hours' | 'plan') => void;
 }) {
   const [text, setText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const stubRef = useRef<HTMLInputElement>(null);
   const read = () => {
     const t = text.trim();
     if (!t) return;
@@ -42,7 +49,7 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onByHand }: {
               if (file) { e.preventDefault(); onPhoto(file); }
             }}
             rows={text.includes('\n') ? 4 : 2}
-            placeholder="Paste anything: an offer, your hours, a plan… or upload a screenshot"
+            placeholder="Paste anything: an offer, your hours, a plan… or upload a screenshot or a pay stub"
             aria-label="Paste an offer, hours or a plan"
             className="block w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed md:text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
             data-testid="catch-all-text"
@@ -57,6 +64,17 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onByHand }: {
             >
               <Camera size={14} aria-hidden /> Photo
             </button>
+            {onStub && (
+              <button
+                type="button"
+                onClick={() => stubRef.current?.click()}
+                className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                aria-label="Add a pay stub"
+                data-testid="catch-all-stub"
+              >
+                <Receipt size={14} aria-hidden /> Pay stub
+              </button>
+            )}
             <button
               type="button"
               onClick={read}
@@ -75,6 +93,19 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onByHand }: {
             onChange={e => {
               const file = e.target.files?.[0];
               if (file) onPhoto(file);
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={stubRef}
+            type="file"
+            accept="image/*,application/pdf"
+            multiple
+            className="hidden"
+            data-testid="catch-all-stub-input"
+            onChange={e => {
+              const files = [...(e.target.files ?? [])];
+              if (files.length > 0) onStub?.(files);
               e.target.value = '';
             }}
           />

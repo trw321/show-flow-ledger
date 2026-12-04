@@ -21,6 +21,7 @@ import StubEditor from '@/components/StubEditor';
 import { cn } from '@/lib/utils';
 import { aiFetch } from '@/lib/aiSwitch';
 import { roundHours } from '@/lib/hoursFormat';
+import { canTakeStub } from '@/lib/stubOnto';
 
 /** Why a payment read off the image starts out left out. */
 interface LeftOut {
@@ -89,10 +90,8 @@ export function looksLikeStubOnly(txn: ParsedIncome): boolean {
     && !/\b(check|cheque|deposit|deposited|direct deposit|ach|transfer)\b/.test(what);
 }
 
-/** A payment a stub can go onto: it has no stub of its own yet, and no other photo to lose. */
-export function canTakeStub(p: Income): boolean {
-  return p.matchProof?.kind !== 'stub' && !p.proofRef;
-}
+// A payment a stub can go onto: one rule for every way a stub comes in.
+export { canTakeStub };
 
 /** The stub for a payment already recorded: read as a stub, and that payment can take it. */
 function stubFor(recorded: Income, txn: ParsedIncome): boolean {

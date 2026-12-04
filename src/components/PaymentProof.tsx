@@ -17,6 +17,7 @@ import { isDocumented, photoAgrees, photoForOlderPayment, PROOF_LABELS, proofFro
 import { projectOf } from '@/lib/projectGrouping';
 import type { Income } from '@/lib/store';
 import { stubViewUrl, uploadStub } from '@/lib/stubStorage';
+import { guessMadeReal, paycheckForStub, stubOntoPaycheck } from '@/lib/stubOnto';
 import { showDay as day } from '@/lib/today';
 import { cn } from '@/lib/utils';
 import { aiFetch } from '@/lib/aiSwitch';
@@ -292,7 +293,34 @@ export default function PaymentProof({ income, onClose }: { income: Income; onCl
       const match = project.length > 0
         ? matchPaymentToProject({ amount: live.amount, date: live.date, payer: txn?.client ?? live.client, hoursOn: hoursOn.length ? hoursOn : undefined }, project, { allJobs: data.jobs, employers: data.employers, payer: prefs.payer, paidJobIds: paidIds })
         : null;
-      await updateIncome(live.id, { proofRef: ref, matchProof: proofFromMatch(adding ?? 'stub', match, read) });
+      const proof = proofFromMatch(adding ?? 'stub', match, read);
+      if (kind === 'marked') {
+        // A "Mark paid" guess is the estimate; its paperwork replaces it, never
+        // stands beside it as a second paycheck (Palace of Fine Arts, Oct 2026:
+        // $554.42 marked, a $503.36 stub added, the stub's gross counted twice).
+        const amount = Number(read?.amount);
+        if (!(amount > 0)) {
+          // Nothing read: the photo is kept, and it's still a guess.
+          await updateIncome(live.id, { proofRef: ref });
+          toast.error("Photo added, but no amount could be read off it. Is it upright? Tap Change this payment to put in what came in.");
+          return;
+        }
+        const projectIds = new Set(project.map(j => j.id));
+        const others = data.income.filter(i => i.id !== live.id && i.jobId && projectIds.has(i.jobId) && (i.status === 'paid' || i.status === 'pending'));
+        const already = paycheckForStub(others, { amount, date: read?.date ?? live.date });
+        if (already) {
+          // That paycheck is in already: the stub's figures go onto it, and the guess stays a guess.
+          const onto = stubOntoPaycheck(already, read!, ref, adding ?? 'stub');
+          await updateIncome(already.id, onto);
+          if (!onto.proofRef) await updateIncome(live.id, { proofRef: ref });
+          toast.success(`That's the ${money(already.amount)} already in (${day(already.date, 'MMM d')})${read?.gross ? `: its gross, ${money(read.gross)}, is kept with it` : ''}.`);
+          return;
+        }
+        await updateIncome(live.id, { proofRef: ref, ...guessMadeReal(live, adding ?? 'stub', { ...read!, amount }, proof) });
+        toast.success(`Mark paid's ${money(live.amount)} guess is now the ${money(amount)} on the ${adding === 'check' ? 'check' : adding === 'deposit' ? 'deposit' : 'stub'}.`);
+        return;
+      }
+      await updateIncome(live.id, { proofRef: ref, matchProof: proof });
       toast.success(read?.amount != null && Math.abs(read.amount - live.amount) >= 0.005
         ? `Photo added. It says ${money(read.amount)}, not ${money(live.amount)}.`
         : 'Photo added');
