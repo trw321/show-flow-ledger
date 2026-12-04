@@ -43,8 +43,11 @@ export default function LampBulb({ progress, size = 140, ambient = true, hot = f
         />
       )}
 
-      {/* LED bulb */}
-      <motion.div
+      {/* LED bulb. It used to swell 1.5% and back every 2 s, forever: about
+          a pixel, too little to see, but it had the page redrawn 60 times a
+          second, and on a laptop with built-in graphics that alone was a
+          third of a core at rest (Dec 2026). The glow's breathing stays. */}
+      <div
         className="relative rounded-full border-2"
         style={{
           width: size,
@@ -53,8 +56,6 @@ export default function LampBulb({ progress, size = 140, ambient = true, hot = f
           background: `radial-gradient(circle at 45% 40%, ${color}44, ${color}11 70%, transparent)`,
           boxShadow: `0 0 ${(30 + progress * 1.5) * scale}px ${(10 + progress * 0.8) * scale}px ${color}${Math.round(glowOpacity * 255).toString(16).padStart(2, '0')}`,
         }}
-        animate={{ scale: [1, 1.015, 1] }}
-        transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
       >
         {/* Glass highlight */}
         <div
@@ -110,7 +111,7 @@ export default function LampBulb({ progress, size = 140, ambient = true, hot = f
             borderTop: `2px solid ${color}33`,
           }}
         />
-      </motion.div>
+      </div>
     </div>
   );
 }

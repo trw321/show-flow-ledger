@@ -160,7 +160,7 @@ export default function AppLayout() {
         {/* The filament, the app's mark, centred on the header line. On a
             phone it lives here, not in each page's header, so pages start
             with their own controls. */}
-        <div className="flex justify-center pt-1" data-testid="header-lamp"><PreampLamp size={36} /></div>
+        <div className="flex justify-center pt-1" data-testid="header-lamp"><PreampLamp size={36} on="phone" /></div>
         <div className="flex items-center justify-end gap-1">
           <ReportProblem />
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>

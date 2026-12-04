@@ -35,7 +35,7 @@ export default function SpacePageWrapper({ title, description, action, children,
             {action && <div className="mt-2 flex flex-wrap gap-2">{action}</div>}
           </div>
           {/* On a phone the lamp is in the top header instead. */}
-          <div className="hidden md:block"><PreampLamp /></div>
+          <div className="hidden md:block"><PreampLamp on="wide" /></div>
         </div>
         {children}
       </div>
