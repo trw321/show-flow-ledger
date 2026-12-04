@@ -19,6 +19,9 @@ interface Star {
   alpha: number;
 }
 
+/** At rest, frames per drawing: about 20 drawings a second. */
+const RESTING_STEPS = 3;
+
 interface Particle {
   angle: number;
   radius: number;
@@ -96,13 +99,23 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
     }
 
     let t = 0;
+    let frame = 0;
 
     const draw = () => {
+      rafRef.current = requestAnimationFrame(draw);
       const w = canvas.width;
       const h = canvas.height;
       const cx = w / 2;
       const cy = h / 2;
       const currentPhase = phaseRef.current;
+      // At rest the stars only drift, so they're drawn every third frame.
+      // Each drawing is the whole canvas, as tall as the page, and drawn
+      // every frame it kept a laptop busy just showing the calendar (Dec
+      // 2026: 20-odd ms a frame). They move as far as before, three steps
+      // at a time.
+      const resting = currentPhase === 'idle' && flashAlphaRef.current === 0;
+      const steps = resting ? RESTING_STEPS : 1;
+      if (resting && ++frame % RESTING_STEPS !== 0) return;
 
       ctx.clearRect(0, 0, w, h);
 
@@ -114,7 +127,7 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
       ctx.fillRect(0, 0, w, h);
 
       // Stars
-      for (const star of stars) {
+      for (const star of stars) for (let step = 0; step < steps; step++) {
         if (currentPhase === 'vortex') {
           // Pull toward center
           const dx = cx - star.x;
@@ -150,6 +163,7 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
         if (star.x > w) star.x = 0;
         if (star.y < 0) star.y = h;
         if (star.y > h) star.y = 0;
+        if (step < steps - 1) continue;
 
         const twinkle = 0.7 + 0.3 * Math.sin(t * 0.04 + star.x);
         ctx.beginPath();
@@ -199,8 +213,7 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
         flashAlphaRef.current = Math.max(0, flashAlphaRef.current - 0.06);
       }
 
-      t++;
-      rafRef.current = requestAnimationFrame(draw);
+      t += steps;
     };
 
     rafRef.current = requestAnimationFrame(draw);
