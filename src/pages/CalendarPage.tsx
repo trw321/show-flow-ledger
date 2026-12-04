@@ -4419,7 +4419,8 @@ export default function CalendarPage() {
                               className="flex items-center gap-3 border-l-2 border-current/40 pl-2 py-0.5">
                               {c.startTime ? <span>{c.startTime}{c.endTime ? ` – ${c.endTime}` : ''}</span> : <span className="opacity-60">No call time</span>}
                               {netHoursWorked(c) > 0 && <span>{roundHours(netHoursWorked(c))}h</span>}
-                              {shownPay(c) > 0 && <span>{money(shownPay(c))}</span>}
+                              {/* Paid in full: the day's real pay is below, and a call's share of it isn't printed anywhere, so its own figure is the estimate. */}
+                              {shownPay(c) > 0 && <span>{real && <span className="opacity-70" data-testid="call-est">est. </span>}{money(shownPay(c))}</span>}
                               {c.hoursPlanned && <span className="text-[10px] uppercase tracking-wider text-accent">planned</span>}
                               {stubButton(c)}
                               <span className="ml-auto" />
@@ -4432,7 +4433,11 @@ export default function CalendarPage() {
                           <div className="flex items-center gap-3 border-t border-current/20 pt-1">
                             <span className="opacity-70">Day</span>
                             {hours > 0 && <span>{roundHours(hours)}h</span>}
-                            {earned > 0 && <span className="font-semibold">{paid && <span className="font-normal opacity-70">exp. </span>}{money(earned)}</span>}
+                            {/* Paid in full: what really came in, as on a one-call day. A split day
+                                kept showing "exp." and the estimate (Brandi Carlile, Sep 19 2026:
+                                exp. $789.11 with a $925.83 stub; owner, 2026-12-04). */}
+                            {real ? <span className="font-semibold">{realText(real, true)} <span className="font-normal opacity-70">{real.basis}</span></span>
+                              : earned > 0 && <span className="font-semibold">{paid && <span className="font-normal opacity-70">exp. </span>}{money(earned)}</span>}
                           </div>
                         </div>
                       ) : (
