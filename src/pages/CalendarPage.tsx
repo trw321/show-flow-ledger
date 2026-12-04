@@ -4035,7 +4035,14 @@ export default function CalendarPage() {
                   // A closed end stops short of the line between days; a
                   // one-day bar is a dash in the middle of its square.
                   const inset = (open: boolean) => (open ? 0 : multi ? 4 : 2);
-                  const colour = employerColour(span.name);
+                  // Still ahead, every day of it under this bar: sky blue, as the
+                  // key's "upcoming" is (owner, 2026-12-04). The same test as the
+                  // money's colour, so a bar is blue exactly when its times are.
+                  const spanJobs = isStub || isConf ? [] : week.slice(span.from, span.to + 1)
+                    .flatMap(d => jobsByDate[format(d, 'yyyy-MM-dd')] ?? [])
+                    .filter(j => j.status !== 'cancelled' && projectGroupKey(j) === span.key);
+                  const ahead = spanJobs.length > 0 && moneyTone(spanJobs, paidJobIds, latePayIds) === 'text-dot-upcoming';
+                  const colour = ahead ? 'hsl(var(--dot-upcoming))' : employerColour(span.name);
                   // Every bar is named, on every run: a short one-day bar shows as much as fits.
                   const title = isConf ? span.name : projectTitleOf(span.key) || span.name;
                   return (
@@ -4071,9 +4078,9 @@ export default function CalendarPage() {
                         </span>
                       ) : (
                         // Every bar the same: the neon line, thick enough to hold its name, spaced out to read.
-                        <span data-testid="project-span-name"
+                        <span data-testid="project-span-name" data-ahead={ahead || undefined}
                           className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-extrabold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
-                          style={{ background: colour, color: employerInk(colour), boxShadow: `0 0 6px ${colour}` }}>
+                          style={{ background: colour, color: ahead ? 'hsl(var(--sc-page))' : employerInk(colour), boxShadow: `0 0 6px ${colour}` }}>
                           {title}
                         </span>
                       )}

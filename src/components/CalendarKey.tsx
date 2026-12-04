@@ -40,6 +40,11 @@ export default function CalendarKey({ month, employers, plans }: {
                 <span className="min-w-0 flex-1 truncate font-bold text-white">{e.title}</span>
               </li>
             ))}
+            {/* A shift still ahead wears sky blue, whoever it's for. */}
+            <li className="flex items-center gap-2 text-[11px] text-mono" data-testid="key-ahead">
+              <span className="h-1.5 w-6 shrink-0 rounded-full bg-dot-upcoming shadow-[0_0_6px_hsl(var(--dot-upcoming))]" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-white/80">Still ahead</span>
+            </li>
           </ul>
         )}
 
