@@ -5,7 +5,7 @@ import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { CalendarPlus, Camera, Check, ChevronDown, ChevronRight, FolderOpen, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import StubEditor from '@/components/StubEditor';
 import StubPhoto from '@/components/StubPhoto';
-import ClaimStubForm, { stubDraftOf, type StubDraft } from '@/components/ClaimStubForm';
+import ClaimStubForm, { stubDraftOf, type StubDraft, type StubValues } from '@/components/ClaimStubForm';
 import { multiWeek, periodText } from '@/lib/stubPeriod';
 import { aiFetch } from '@/lib/aiSwitch';
 import { readFileAsDataUrl, resizeImageForStorage } from '@/lib/imageResize';
@@ -65,7 +65,17 @@ interface Found {
   /** Read off this payment's stub photo: its photo is the proof, not uploaded again. */
   fromPayment?: string;
   photoRef?: string;
+  /** Typed in while checking it. */
+  note?: string;
+  noWeeks?: boolean;
 }
+
+/** A read paycheck as the stub form shows it, to be changed before it's added. */
+const foundDraft = (f: Found): StubDraft => ({
+  employer: f.employer, start: f.start ?? f.end ?? localToday(), end: f.end ?? f.start ?? localToday(),
+  hours: f.hours ? String(f.hours) : '', gross: f.gross ? f.gross.toFixed(2) : '', net: f.net ? f.net.toFixed(2) : '',
+  paidOn: f.paidOn ?? '', note: f.note ?? '', noWeeks: !!f.noWeeks,
+});
 
 /** What a stub came to on the claim, in a tag and a few words. */
 function StubStatus({ use }: { use?: StubUse }) {
@@ -188,6 +198,8 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     toast.success(stubsAddedText(justAdded, uses), { duration: 6000 });
   }, [justAdded, stubs, uses]);
   const [found, setFound] = useState<Found[] | null>(null);
+  /** A read paycheck being changed in the list, before it's added. */
+  const [fixing, setFixing] = useState<string | null>(null);
   /** The pictures the found list was read from: the photo, or each PDF page. */
   const [foundImages, setFoundImages] = useState<string[]>([]);
   /** Saving the confirmed stubs and their photos. */
@@ -305,6 +317,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       });
       if (unique.length === 0) { toast.error("Couldn't find a paycheck in it. Add it by hand."); return; }
       setFoundImages(images);
+      setFixing(null);
       setFound(unique);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not read the stubs');
@@ -448,6 +461,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
           ...(f.weeks ? { weeks: f.weeks } : {}), ...(f.paidOn ? { paidOn: f.paidOn } : {}),
           ...(photo ? { photo } : {}),
           ...(f.net ? { net: f.net } : {}), ...(f.fromPayment ? { fromPayment: f.fromPayment } : {}),
+          ...(f.note ? { note: f.note } : {}), ...(f.noWeeks ? { noWeeks: true } : {}),
         }];
         added.push(list[list.length - 1]);
       }
@@ -461,10 +475,22 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     }
   };
 
-  // One the reader couldn't finish: into the form, to fill in the rest.
-  const fixFound = (f: Found) => {
-    setEditing({ draft: { employer: f.employer, start: f.start ?? f.end ?? localToday(), end: f.end ?? f.start ?? localToday(), hours: f.hours ? String(f.hours) : '', gross: f.gross ? f.gross.toFixed(2) : '' } });
-    setFound(cur => cur && cur.filter(x => x.key !== f.key));
+  // A read paycheck, changed right in the list: its employer, figures and
+  // dates, kept with its photo, its days and weeks (while its dates hold),
+  // and the payment it came from. Changed, it's been looked at: ticked,
+  // unless it's now one already kept (owner, 2026-12-05: "sometimes it puts
+  // the wrong employer or number and i'm not able to change it easy").
+  const fixFound = (f: Found) => { setFixing(f.key); setEditing(null); };
+  const applyFix = (f: Found, v: StubValues) => {
+    const samePeriod = f.start === v.start && f.end === v.end;
+    const already = sameStub(stubsNow.current, { employer: v.employer, start: v.start, end: v.end, paidOn: v.paidOn });
+    const { doubt: _d, already: _a, net: _n, paidOn: _p, note: _o, noWeeks: _w, days, weeks, ...rest } = f;
+    setFound(cur => cur && cur.map(x => (x.key !== f.key ? x : {
+      ...rest, ...v, keep: !already,
+      ...(already ? { already } : {}),
+      ...(samePeriod && days ? { days } : {}),
+      ...(samePeriod && weeks ? { weeks } : {}),
+    })));
   };
 
   /**
@@ -547,7 +573,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
               const complete = !!f.employer && !!f.start && !!f.end && (f.hours > 0 || f.gross > 0);
               return (
                 <li key={f.key} className={cn('flex items-start gap-2.5 border px-2.5 py-2 text-[12px] text-mono', f.keep ? 'border-[hsl(140_100%_52%/0.6)]' : 'border-border/60 opacity-80')}
-                  data-testid="stub-found-row">
+                  data-testid="stub-found-row" data-found-key={f.key}>
                   <button type="button" disabled={!complete || !!f.already} aria-pressed={f.keep}
                     aria-label={`${f.keep ? 'Keeping' : 'Not keeping'} ${f.employer || 'this paycheck'}`}
                     onClick={() => setFound(cur => cur && cur.map(x => (x.key === f.key ? { ...x, keep: !x.keep } : x)))}
@@ -558,7 +584,14 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="truncate font-bold" style={{ color: f.employer ? colourOf(f.employer) : undefined }}>{f.employer || 'No employer read'}</span>
-                      <span className="neon-title shrink-0 font-bold">{f.gross ? claimMoney(f.gross) : 'no gross'}</span>
+                      <span className="flex shrink-0 items-baseline gap-1">
+                        <span className="neon-title font-bold">{f.gross ? claimMoney(f.gross) : 'no gross'}</span>
+                        <button type="button" onClick={() => (fixing === f.key ? setFixing(null) : fixFound(f))} aria-expanded={fixing === f.key}
+                          aria-label={`Change what was read for ${f.employer || 'this paycheck'}`} data-testid="stub-found-edit"
+                          className="self-center p-1 text-[hsl(var(--sc-label))] active:opacity-70">
+                          <Pencil size={13} aria-hidden />
+                        </button>
+                      </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground">
                       {f.start && f.end ? periodText(f.start, f.end) : f.end ? `period ending ${claimDay(f.end, false)}` : 'no pay period read'}
@@ -574,7 +607,13 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                       </button>
                     )}
                     {f.already && <p className="text-[11px] text-muted-foreground"><span className={cn(TAG, 'border-border text-muted-foreground')}>Already have it</span> not added twice</p>}
-                    {!complete && !f.already && (
+                    {f.note && <p className="text-[11px] text-muted-foreground">“{f.note}”</p>}
+                    {fixing === f.key && (
+                      <ClaimStubForm initial={foundDraft(f)} employerNames={employerNames} onSubmit={v => applyFix(f, v)} className="mt-2"
+                        // The form folds away: back to the paycheck just changed, or Safari is left far below it.
+                        onDone={() => { setFixing(null); requestAnimationFrame(() => document.querySelector(`[data-found-key="${f.key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })); }} />
+                    )}
+                    {!complete && !f.already && fixing !== f.key && (
                       <button type="button" onClick={() => fixFound(f)} className="mt-0.5 text-[11px] text-[hsl(var(--sc-label))] underline">
                         Missing {[!f.employer && 'employer', !(f.start && f.end) && 'pay period', !(f.hours || f.gross) && 'hours or gross'].filter(Boolean).join(', ')}: fill in
                       </button>

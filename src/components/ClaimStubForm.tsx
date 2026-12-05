@@ -17,6 +17,9 @@ const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 
 export interface StubDraft { employer: string; start: string; end: string; hours: string; gross: string; net?: string; noWeeks?: boolean; paidOn?: string; note?: string }
 
+/** What the form comes to once checked: the figures as numbers. */
+export interface StubValues { employer: string; start: string; end: string; hours: number; gross: number; net?: number; paidOn?: string; note?: string; noWeeks?: boolean }
+
 /** A saved stub, as the form shows it to be changed. */
 export const stubDraftOf = (s: ClaimStub): StubDraft => ({
   employer: s.employer, start: s.start, end: s.end,
@@ -33,7 +36,13 @@ export const stubDraftOf = (s: ClaimStub): StubDraft => ({
  * that box's (`employerSet`), shown once with a Change. The same employer and
  * pay period twice is refused: that's a copy, not another stub.
  */
-export default function ClaimStubForm({ initial, id, employerNames, onDone, className, employerSet, onPhotos }: {
+export default function ClaimStubForm({ initial, id, employerNames, onDone, className, employerSet, onPhotos, onSubmit }: {
+  /**
+   * A stub just read, not saved yet: its figures go back to the list being
+   * checked instead of onto the claim (owner, 2026-12-05: the read employer
+   * or a number can be wrong, and has to be easy to change).
+   */
+  onSubmit?: (values: StubValues) => void;
   /**
    * A new stub from its photo or PDF instead of typed: the files go to the
    * Pay stubs reader, painted over and read like any picked there, and kept
@@ -72,6 +81,17 @@ export default function ClaimStubForm({ initial, id, employerNames, onDone, clas
     if (![hours, gross, net].every(n => Number.isFinite(n) && n >= 0)) { toast.error('Hours, gross and take-home need to be numbers.'); return; }
     if (hours === 0 && gross === 0) { toast.error('Put in the hours or the gross from the stub.'); return; }
     if (net > 0 && gross > 0 && net > gross + 0.005) { toast.error("The take-home is more than the gross. Check they aren't swapped."); return; }
+    if (onSubmit) {
+      onSubmit({
+        employer, start: d.start, end: d.end, hours, gross: Math.round(gross * 100) / 100,
+        ...(net > 0 ? { net: Math.round(net * 100) / 100 } : {}),
+        ...(d.paidOn && isClaimDay(d.paidOn) ? { paidOn: d.paidOn } : {}),
+        ...(d.note?.trim() ? { note: d.note.trim() } : {}),
+        ...(d.noWeeks && multiWeek(d.start, d.end) ? { noWeeks: true } : {}),
+      });
+      onDone();
+      return;
+    }
     // The same employer and pay period again: that's a copy, not another stub.
     const copy = sameStub(stubs, { employer, start: d.start, end: d.end, paidOn: d.paidOn && isClaimDay(d.paidOn) ? d.paidOn : undefined }, id);
     if (copy) { toast.error(`You already have a ${copy.employer} stub for ${periodText(copy.start, copy.end)}. Edit that one.`); return; }
@@ -187,7 +207,7 @@ export default function ClaimStubForm({ initial, id, employerNames, onDone, clas
       )}
       <div className="flex gap-2">
         <button type="button" onClick={onDone} className="pixel-button pick-off flex-1 py-1.5 text-[11px] font-bold text-mono">Cancel</button>
-        <button type="button" onClick={save} data-testid="stub-save" className="pixel-button pick-on flex-1 py-1.5 text-[11px] font-bold text-mono">Save stub</button>
+        <button type="button" onClick={save} data-testid="stub-save" className="pixel-button pick-on flex-1 py-1.5 text-[11px] font-bold text-mono">{onSubmit ? 'Done' : 'Save stub'}</button>
       </div>
     </div>
   );
