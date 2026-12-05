@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Income, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, claimWithoutEmployer, renameClaimEmployer, stubsOverlap, probablySameEmployer, probablySameAs, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, claimPayGroups, payDatesText, shiftPayDates, sortPayGroups, claimWithoutEmployer, renameClaimEmployer, stubsOverlap, probablySameEmployer, probablySameAs, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
   status: 'completed', hourlyRate: 50, createdAt: 'x', ...extra,
 } as Job);
 
-/** A week's lines without the stubs behind them. */
-const plain = <T extends { stubs?: unknown }>(lines: T[]) => lines.map(({ stubs: _, ...l }) => l);
+/** A week's lines without the stubs behind them, or their pay dates (tested on their own). */
+const plain = <T extends { stubs?: unknown; byPayDate?: unknown }>(lines: T[]) => lines.map(({ stubs: _, byPayDate: _p, ...l }) => l);
 
 const summary = (jobs: Job[], from: string, through: string, employers: Employer[] = []) =>
   claimSummary(jobs, employers, EMPTY_PROFILE, from, through);
@@ -1202,5 +1202,87 @@ describe('payroll names: one employer, paid under other official names', () => {
   it('leaves a payroll name two employers both list where it is', () => {
     const s = run({ 'theatrical resources': { payrollNames: ['Cast & Crew Production Services'] }, 'other show': { payrollNames: ['Cast & Crew Production Services'] } });
     expect(s.employers.map(e => e.name).sort()).toEqual(['Cast & Crew Productions', 'THEATRICAL RESOURCES']);
+  });
+});
+
+describe('work week, pay week and pay date kept apart (owner, 2026-12-05)', () => {
+  const st = (id: string, employer: string, start: string, end: string, gross: number, extra: Partial<ClaimStub> = {}) => ({ id, employer, start, end, gross, hours: 10, createdAt: 'x', ...extra }) as ClaimStub;
+  const pay = (id: string, jobId: string, date: string, amount: number, extra: Partial<Income> = {}) =>
+    ({ id, jobId, client: 'ODEUM', description: 'Check', amount, date, status: 'paid', createdAt: 'x', matchProof: { kind: 'stub', at: 'x', read: { amount, gross: amount + 100 } }, ...extra }) as Income;
+  // Mon Mar 2 and Tue Mar 3 worked (week ending Sat Mar 7), and Tue Mar 10. Two checks: Fri Mar 13
+  // and Fri Mar 20. A check pays the oldest work not paid yet, as on the calendar: the 20th's pays Mar 3.
+  const jobs = [job('j1', '2026-03-02', 'ODEUM'), job('j2', '2026-03-03', 'ODEUM'), job('j3', '2026-03-10', 'ODEUM')];
+  const income = [pay('i1', 'j1', '2026-03-13', 300), pay('i3', 'j3', '2026-03-20', 320)];
+  const sumOf = (by: Record<string, { gross: number }> | undefined) => Math.round(Object.values(by ?? {}).reduce((t, v) => t + v.gross, 0) * 100) / 100;
+
+  it("each shift's money keeps the day it was paid; not paid yet has none", () => {
+    expect([...shiftPayDates(jobs, income, [], EMPTY_PROFILE)].sort()).toEqual([['j1', '2026-03-13'], ['j2', '2026-03-20']]);
+    const s = claimSummary(jobs, [], EMPTY_PROFILE, '2026-03-01', '2026-03-31', 6, [], {}, false, income);
+    const line = (we: string) => s.weeks.find(w => w.weekEnding === we)!.lines[0];
+    expect(line('2026-03-07').byPayDate).toEqual({ '2026-03-13': { gross: 400, estimated: 0 }, '2026-03-20': { gross: 420, estimated: 0 } });
+    expect(sumOf(line('2026-03-07').byPayDate)).toBe(line('2026-03-07').gross);
+    expect(payDatesText(line('2026-03-07').byPayDate)).toBe('paid Mar 13, Mar 20, 2026');
+    expect(line('2026-03-14').byPayDate).toEqual({ '': { gross: 400, estimated: 400 } });
+    expect(payDatesText(line('2026-03-14').byPayDate)).toBe('not paid yet');
+    expect(payDatesText({ '2026-03-13': { gross: 400, estimated: 0 }, '': { gross: 400, estimated: 400 } })).toBe('paid Mar 13, 2026 · $400.00 not paid yet');
+  });
+
+  it('pay weeks and pay dates: the same money, put together by when it was paid', () => {
+    const s = claimSummary(jobs, [], EMPTY_PROFILE, '2026-03-01', '2026-03-31', 6, [], {}, false, income);
+    const byWeek = claimPayGroups(s, 'payWeek');
+    expect(byWeek.map(g => [g.key, g.gross, g.lines[0].workWeeks, g.lines[0].payDates])).toEqual([
+      ['2026-03-14', 400, ['2026-03-07'], ['2026-03-13']],
+      ['2026-03-21', 420, ['2026-03-07'], ['2026-03-20']],
+      ['', 400, ['2026-03-14'], []],
+    ]);
+    // Week ending Mar 7's 16 h, shared between its two checks by their gross.
+    expect(byWeek[0].hours + byWeek[1].hours).toBeCloseTo(16, 1);
+    expect(byWeek.reduce((t, g) => t + g.gross, 0)).toBe(s.gross);
+    expect(byWeek[2].estimated).toBe(400);
+    expect(claimPayGroups(s, 'payDate').map(g => g.key)).toEqual(['2026-03-13', '2026-03-20', '']);
+    // Weeks that end on Sunday: the same Friday pay date is in the week ending the 15th.
+    expect(claimPayGroups(s, 'payWeek', 0).map(g => g.key)).toEqual(['2026-03-15', '2026-03-22', '']);
+    expect(sortPayGroups(byWeek, 'recent').map(g => g.key)).toEqual(['2026-03-21', '2026-03-14', '']);
+    expect(sortPayGroups(byWeek, 'oldest').map(g => g.key)).toEqual(['2026-03-14', '2026-03-21', '']);
+  });
+
+  it("a stub's pay date: its own, else its payment's; none says so", () => {
+    const stubs = [
+      st('a', 'Reliant', '2026-05-17', '2026-05-23', 1400, { paidOn: '2026-05-29' }),
+      st('b', 'Reliant', '2026-05-24', '2026-05-30', 280),
+      st('c', 'Reliant', '2026-05-31', '2026-06-06', 350, { fromPayment: 'p' }),
+      st('d', 'Big Show', '2026-04-01', '2026-05-31', 900, { noWeeks: true, paidOn: '2026-06-05' }),
+    ];
+    const money = [{ id: 'p', client: 'Reliant', description: 'Check', amount: 300, date: '2026-06-12', status: 'paid', createdAt: 'x' } as Income];
+    const s = claimSummary([], [], EMPTY_PROFILE, '2026-04-01', '2026-06-30', 6, stubs, {}, false, money);
+    const line = (we: string) => s.weeks.find(w => w.weekEnding === we)!.lines[0];
+    expect(line('2026-05-23').byPayDate).toEqual({ '2026-05-29': { gross: 1400, estimated: 0 } });
+    expect(payDatesText(line('2026-05-30').byPayDate)).toBe('no pay date');
+    expect(Object.keys(line('2026-06-06').byPayDate!)).toEqual(['2026-06-12']);
+    expect(s.unsplit[0].paidOn).toBe('2026-06-05');
+    // The same pay date on each stub, for the Excel's Pay stubs sheet.
+    expect(Object.fromEntries(s.stubs.map(u => [u.stub.id, u.paidOn ?? '']))).toEqual({ a: '2026-05-29', b: '', c: '2026-06-12', d: '2026-06-05' });
+    const groups = claimPayGroups(s, 'payDate');
+    expect(groups.map(g => [g.key, g.gross])).toEqual([['2026-05-29', 1400], ['2026-06-05', 900], ['2026-06-12', 350], ['', 280]]);
+    expect(groups[1].lines[0].spans).toEqual([{ start: '2026-04-01', end: '2026-05-31' }]);
+  });
+
+  it("a stub believed over the calendar's estimate: the estimate's pay date goes, the stub's comes", () => {
+    const stub = st('s', 'ODEUM', '2026-03-01', '2026-03-07', 900, { paidOn: '2026-03-12' });
+    const s = claimSummary(jobs, [], EMPTY_PROFILE, '2026-03-01', '2026-03-07', 6, [stub], {}, true, []);
+    const line = s.weeks[0].lines.find(l => !l.fromStub)!;
+    expect(line.byPayDate).toEqual({ '2026-03-12': { gross: 900, estimated: 0 } });
+    expect(sumOf(line.byPayDate)).toBe(line.gross);
+  });
+
+  it('messy stored values: a date that is not one, an amount that is not a number', () => {
+    const messy = [...income, pay('bad', 'j2', 'Nov 5', 100), { ...pay('nan', 'j2', '2026-03-09', 0), amount: 'abc' } as unknown as Income];
+    const s = claimSummary([...jobs, job('m', 'Nov 5', 'ODEUM')], [], EMPTY_PROFILE, '2026-03-01', '2026-03-31', 6, [], {}, false, messy);
+    for (const w of s.weeks) for (const l of w.lines) expect(sumOf(l.byPayDate)).toBe(l.gross);
+    const groups = claimPayGroups(s, 'payWeek');
+    expect(groups.every(g => g.key === '' || /^\d{4}-\d{2}-\d{2}$/.test(g.key))).toBe(true);
+    expect(Math.round(groups.reduce((t, g) => t + g.gross, 0) * 100) / 100).toBe(s.gross);
+    expect(payDatesText(undefined, 50, 50)).toBe('not paid yet');
+    expect(payDatesText({ '2025-12-30': { gross: 1, estimated: 0 }, '2026-01-02': { gross: 1, estimated: 0 } })).toBe('paid Dec 30, 2025, Jan 2, 2026');
   });
 });

@@ -53,6 +53,14 @@ export interface ClaimLine {
   stubSays?: number;
   /** The pay stubs behind this line, and each one's part of it: the proof, to be looked at. */
   stubs?: LineStub[];
+  /**
+   * Its gross by the day it was paid (owner, 2026-12-05: the work week, the
+   * pay week and the pay date are three things, and it's important to tell
+   * them apart). The key is the pay date; '' is money with no pay date: an
+   * estimate for shifts not paid yet, or a stub with no pay date on it.
+   * "estimated" is the part of it that's still the app's estimate.
+   */
+  byPayDate?: Record<string, { gross: number; estimated: number }>;
 }
 
 /**
@@ -317,6 +325,8 @@ export interface CoveredShift {
 export interface ClaimUnsplit {
   stubId: string;
   employer: string;
+  /** The day it was paid, when known. */
+  paidOn?: string;
   /** The part of its pay period inside the claim's dates. */
   start: string;
   end: string;
@@ -368,6 +378,8 @@ export interface StubUse {
    * one set of shifts fits clearly better than any other.
    */
   fits?: string[];
+  /** The day it was paid: printed on it, else its payment's, else its shift's paycheck's. */
+  paidOn?: string;
   /** Why its gross may be the take-home (see stubGrossDoubt): not believed over the calendar while it is. */
   doubt?: string;
 }
@@ -399,6 +411,17 @@ export const isClaimDay = (value: unknown): value is string =>
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 const cents = (n: number) => Math.round(n * 100) / 100;
+
+/** Money by pay date, to the cent, without what came to nothing (an estimate taken out for a stub's pay). */
+function cleanPayDates(by: Record<string, { gross: number; estimated: number }>): Record<string, { gross: number; estimated: number }> {
+  const out: Record<string, { gross: number; estimated: number }> = {};
+  for (const [date, v] of Object.entries(by)) {
+    const gross = cents(v.gross);
+    if (Math.abs(gross) < 0.005) continue;
+    out[date] = { gross, estimated: Math.max(0, cents(v.estimated)) };
+  }
+  return out;
+}
 export const claimMoney = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** The most hours one day's work comes to: a stub with no more than this, and no days listed, was one day. */
 const ONE_DAY_HOURS = 16;
@@ -812,6 +835,31 @@ export function shiftsStubFits(stub: Pick<ClaimStub, 'hours'>, shifts: Pick<Cove
 const isGuess = (i: Income) => proofKindOf(i) === 'marked';
 
 /**
+ * The day each shift was paid: the date of the paycheck that paid it, the
+ * last one when it came in parts. A deposit and the stub for the same pay
+ * are one paycheck, dated by the earlier (the check date, not the day the
+ * bank showed it). A "Mark paid" tap counts, dated the day it was tapped.
+ * A Local 8 savings-plan payout never paid a shift.
+ */
+export function shiftPayDates(jobs: Job[], income: Income[], employers: Employer[], payer: PayerProfile): Map<string, string> {
+  const out = new Map<string, string>();
+  const paid = income.filter(c => c.status === 'paid' && c.jobId && isClaimDay(c.date) && !isSavingsPlanPayout(c.client, c.description));
+  if (paid.length === 0) return out;
+  const groups = samePaycheckGroups(paid, { money: true });
+  const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
+  const once = income.filter(i => !dropped.has(i.id));
+  const shared = paidWork(jobs, once, employers, payer);
+  for (const { first, repeats } of groups) {
+    const date = [first, ...repeats].map(c => c.date).filter(isClaimDay).sort()[0];
+    for (const j of shiftsPaidBy(first, jobs, once, employers, payer, shared)) {
+      const was = out.get(j.id);
+      if (!was || date > was) out.set(j.id, date);
+    }
+  }
+  return out;
+}
+
+/**
  * Everything worked from `from` through `through`, both included: every week
  * in the range (a week with no work is there with nothing in it, so none gets
  * skipped), and every employer. Shifts that were cancelled, are still a plan,
@@ -1083,6 +1131,20 @@ export function claimSummary(
   const depositPay = income.length > 0 ? depositPayForRated(jobs, income, employers, payer, checkPay) : new Map<string, number>();
   /** What a shift counts from real money or a stub, if anything: else its estimate counts. */
   const provenPay = (id: string) => checkPay.get(id) ?? netPay.get(id) ?? depositPay.get(id);
+  // When each piece of money was paid, beside the week it was earned in.
+  const payDay = income.length > 0 ? shiftPayDates(jobs, income, employers, payer) : new Map<string, string>();
+  /** A stub's pay date: printed on it, else its payment's, else its shift's paycheck's. '' when none is known. */
+  const stubPaid = (stub: ClaimStub): string => {
+    if (isClaimDay(stub.paidOn)) return stub.paidOn;
+    const pay = stub.fromPayment ? income.find(i => i.id === stub.fromPayment) : undefined;
+    if (pay && isClaimDay(pay.date)) return pay.date;
+    return (stub.fromShift && payDay.get(stub.fromShift)) || '';
+  };
+  const notePay = (line: ClaimLine, date: string, gross: number, estimated: number) => {
+    const by = (line.byPayDate ??= {});
+    const cur = by[date] ?? { gross: 0, estimated: 0 };
+    by[date] = { gross: cur.gross + gross, estimated: cur.estimated + estimated };
+  };
   for (const job of jobs) {
     if (job.status === 'cancelled' || !isClaimDay(job.date) || job.date < from || job.date > through) continue;
     const week = weeks.get(weekEndingFor(job.date, weekEnd));
@@ -1106,6 +1168,7 @@ export function claimSummary(
     if (fromNet) line.fromNet = true;
     if (fromDeposit) line.fromDeposit = true;
     if (provenPay(job.id) === undefined) line.estimated = (line.estimated ?? 0) + gross;
+    notePay(line, payDay.get(job.id) ?? '', gross, provenPay(job.id) === undefined ? gross : 0);
     line.hours += hours;
     line.gross += gross;
     week.hours += hours;
@@ -1285,6 +1348,7 @@ export function claimSummary(
     }
     line.hours += hours;
     line.gross += gross;
+    notePay(line, stubPaid(stub), gross, 0);
     (line.stubs ??= []).push({ id: stub.id, role, hours, gross });
     week.hours += hours;
     week.gross += gross;
@@ -1402,6 +1466,7 @@ export function claimSummary(
         if (!week || !line) continue;
         line.gross -= x.counted;
         if (x.guessed) line.estimated = (line.estimated ?? 0) - x.counted;
+        notePay(line, payDay.get(x.job.id) ?? '', -x.counted, x.guessed ? -x.counted : 0);
         line.hours -= x.hours;
         line.perStub = true;
         week.gross -= x.counted;
@@ -1436,7 +1501,7 @@ export function claimSummary(
       stubUses.push({ stub, employer: name, status: 'counted', used: true, shifts: 0, estimate: 0 });
       // Not averaged: the part of it inside the dates, under its employer and in no week.
       const share = (differenceInCalendarDays(parseISO(last), parseISO(first)) + 1) / total;
-      const piece = { stubId: stub.id, employer: name, start: first, end: last, hours: stub.hours * share, gross: stub.gross * share };
+      const piece = { stubId: stub.id, employer: name, start: first, end: last, hours: stub.hours * share, gross: stub.gross * share, ...(stubPaid(stub) ? { paidOn: stubPaid(stub) } : {}) };
       unsplit.push(piece);
       const e = byEmployer.get(id) ?? { name, firstDay: first, lastDay: last, days: 0, hours: 0, gross: 0, worked: new Set<string>() };
       if (first < e.firstDay) e.firstDay = first;
@@ -1465,7 +1530,11 @@ export function claimSummary(
     byEmployer.set(id, e);
   }
 
-  for (const use of stubUses) Object.assign(use, stubExtras.get(use.stub.id) ?? {});
+  for (const use of stubUses) {
+    Object.assign(use, stubExtras.get(use.stub.id) ?? {});
+    const paid = stubPaid(use.stub);
+    if (paid) use.paidOn = paid;
+  }
 
   // Every line under the employer's one spelling, the one its box shows.
   const spelling = (n: string) => byEmployer.get(n.toLowerCase())?.name ?? n;
@@ -1482,6 +1551,7 @@ export function claimSummary(
       ...(l.estimated !== undefined ? (l.estimated > 0.005 ? { estimated: cents(l.estimated) } : { estimated: undefined }) : {}),
       ...(l.stubSays != null ? { stubSays: cents(l.stubSays) } : {}),
       ...(l.stubs ? { stubs: l.stubs.map(x => ({ ...x, hours: roundHours(x.hours), gross: cents(x.gross) })) } : {}),
+      ...(l.byPayDate ? { byPayDate: cleanPayDates(l.byPayDate) } : {}),
     })),
   }));
   // The most recent employer first: the order claim forms ask in.
@@ -1542,6 +1612,100 @@ export function claimSummary(
  */
 export type ClaimSort = 'recent' | 'oldest' | 'fewHours' | 'mostHours';
 
+/**
+ * How the claim's money is put together (owner, 2026-12-05): by the week the
+ * work was done (what a weekly claim asks), by the week it was paid, or by
+ * the day it was paid. Three different things, kept apart.
+ */
+export type ClaimWeeksBy = 'work' | 'payWeek' | 'payDate';
+
+/** One employer's money in a pay group: when it was paid, and the work it was for. */
+export interface PayLine {
+  employer: string;
+  gross: number;
+  /** The hours that pay was for: each work week's hours, shared by its gross. */
+  hours: number;
+  /** The part of it still the app's estimate. */
+  estimated: number;
+  /** The days it was paid, oldest first. */
+  payDates: string[];
+  /** The work weeks it was for, by their last day, oldest first. */
+  workWeeks: string[];
+  /** Work in no week (a long stub not split by week): its dates. */
+  spans: { start: string; end: string }[];
+}
+
+/** The claim's money gathered by when it was paid. */
+export interface PayGroup {
+  /** The pay week's last day, or the pay date itself. '' gathers the money with no pay date yet. */
+  key: string;
+  lines: PayLine[];
+  gross: number;
+  hours: number;
+  estimated: number;
+}
+
+/**
+ * The claim's money by the week it was paid in, or by the day: every line of
+ * every work week split by its pay dates (see ClaimLine.byPayDate), and the
+ * stubs not split by week by theirs. Money with no pay date yet (shifts not
+ * paid, a stub with no date) is one group of its own, last. A pay week can
+ * fall after the claim's dates: it's pay for work inside them.
+ */
+export function claimPayGroups(summary: Pick<ClaimSummary, 'weeks' | 'unsplit'>, by: 'payWeek' | 'payDate', weekEnd: WeekEnd = 6): PayGroup[] {
+  const groups = new Map<string, Map<string, PayLine>>();
+  const add = (date: string, employer: string, gross: number, hours: number, estimated: number, workWeek?: string, span?: { start: string; end: string }) => {
+    const key = !isClaimDay(date) ? '' : by === 'payWeek' ? weekEndingFor(date, weekEnd) : date;
+    const lines = groups.get(key) ?? new Map<string, PayLine>();
+    groups.set(key, lines);
+    const id = employer.trim().toLowerCase();
+    const line = lines.get(id) ?? { employer, gross: 0, hours: 0, estimated: 0, payDates: [], workWeeks: [], spans: [] };
+    line.gross += gross;
+    line.hours += hours;
+    line.estimated += estimated;
+    if (isClaimDay(date) && !line.payDates.includes(date)) line.payDates.push(date);
+    if (workWeek && !line.workWeeks.includes(workWeek)) line.workWeeks.push(workWeek);
+    if (span) line.spans.push(span);
+    lines.set(id, line);
+  };
+  for (const w of summary.weeks) {
+    for (const l of w.lines) {
+      const parts = l.byPayDate && Object.keys(l.byPayDate).length > 0 ? l.byPayDate : { '': { gross: l.gross, estimated: l.estimated ?? 0 } };
+      const total = Object.values(parts).reduce((t, v) => t + Math.max(0, v.gross), 0);
+      for (const [date, v] of Object.entries(parts)) {
+        add(date, l.employer, v.gross, total > 0 ? (l.hours * Math.max(0, v.gross)) / total : 0, v.estimated, w.weekEnding);
+      }
+    }
+  }
+  for (const u of summary.unsplit) add(u.paidOn ?? '', u.employer, u.gross, u.hours, 0, undefined, { start: u.start, end: u.end });
+  return [...groups]
+    .map(([key, lines]) => {
+      const list = [...lines.values()]
+        .map(l => ({ ...l, gross: cents(l.gross), hours: roundHours(l.hours), estimated: cents(Math.max(0, l.estimated)), payDates: [...l.payDates].sort(), workWeeks: [...l.workWeeks].sort() }))
+        .filter(l => Math.abs(l.gross) >= 0.005);
+      return {
+        key, lines: list,
+        gross: cents(list.reduce((t, l) => t + l.gross, 0)),
+        hours: roundHours(list.reduce((t, l) => t + l.hours, 0)),
+        estimated: cents(list.reduce((t, l) => t + l.estimated, 0)),
+      };
+    })
+    .filter(g => g.lines.length > 0)
+    .sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : a.key.localeCompare(b.key)));
+}
+
+/** Pay groups in the order picked; the money with no pay date yet stays last. */
+export function sortPayGroups(groups: PayGroup[], sort: ClaimSort): PayGroup[] {
+  const recent = (a: PayGroup, b: PayGroup) => b.key.localeCompare(a.key);
+  return [...groups].sort((a, b) =>
+    a.key === '' ? 1 : b.key === '' ? -1
+    : sort === 'oldest' ? a.key.localeCompare(b.key)
+    : sort === 'fewHours' ? a.hours - b.hours || recent(a, b)
+    : sort === 'mostHours' ? b.hours - a.hours || recent(a, b)
+    : recent(a, b));
+}
+
+
 /** Weeks in an order. Weeks with the same hours go most recent first. */
 export function sortWeeks(weeks: ClaimWeek[], sort: ClaimSort): ClaimWeek[] {
   const recent = (a: ClaimWeek, b: ClaimWeek) => b.weekEnding.localeCompare(a.weekEnding);
@@ -1590,6 +1754,44 @@ export function stubsAddedText(added: ClaimStub[], uses: StubUse[]): string {
 
 /** A day as a claim form shows it: "Sat, Oct 31, 2026". */
 export const claimDay = (day: string, withWeekday = true) => format(parseISO(day), withWeekday ? 'EEE, MMM d, yyyy' : 'MMM d, yyyy');
+
+/**
+ * When a line's money was paid, in a few words: "paid May 15", or
+ * "not paid yet" for estimates with no money in, or "no pay date" for real
+ * money (a stub) that doesn't say. Both, when it's some of each.
+ */
+export function payDatesText(by: ClaimLine['byPayDate'], gross = 0, estimated = 0): string {
+  const parts = by && Object.keys(by).length > 0 ? by : { '': { gross, estimated } };
+  const dates = Object.keys(parts).filter(isClaimDay).sort();
+  const none = parts[''];
+  const noneText = none ? (none.estimated + 0.005 >= none.gross ? 'not paid yet' : 'no pay date') : '';
+  const paid = dates.length === 0 ? '' : `paid ${shortDays(dates)}`;
+  if (!paid) return noneText;
+  return none ? `${paid} · ${claimMoney(none.gross)} ${noneText}` : paid;
+}
+
+/** Days in a few words: "May 15, May 22, 2026" in one year; across a new year, each in full. */
+export function shortDays(dates: string[]): string {
+  const days = [...new Set(dates.filter(isClaimDay))].sort();
+  if (days.length === 0) return '';
+  const oneYear = new Set(days.map(d => d.slice(0, 4))).size === 1;
+  return oneYear ? `${days.map(d => format(parseISO(d), 'MMM d')).join(', ')}, ${days[0].slice(0, 4)}` : days.map(d => claimDay(d, false)).join(', ');
+}
+
+/** What a pay group is called: its pay week, its pay date, or none yet ("Not paid yet" when it's all estimate). */
+export function payGroupLabel(key: string, by: 'payWeek' | 'payDate', allEstimate = false): { kind: string; day: string } {
+  if (!isClaimDay(key)) return { kind: allEstimate ? 'Not paid yet' : 'No pay date yet', day: allEstimate ? 'Estimate, no money in' : 'Paid, the day not known' };
+  return { kind: by === 'payWeek' ? 'Pay week ending' : 'Pay date', day: claimDay(key) };
+}
+
+/** The work a payment was for: "for work week ending May 9, 2026", or several, or a long stub's dates. */
+export function workWeeksText(workWeeks: string[], spans: { start: string; end: string }[] = []): string {
+  const parts: string[] = [];
+  const weeks = workWeeks.filter(isClaimDay);
+  if (weeks.length > 0) parts.push(`work week${weeks.length === 1 ? '' : 's'} ending ${shortDays(weeks)}`);
+  for (const sp of spans) if (isClaimDay(sp.start) && isClaimDay(sp.end)) parts.push(`work ${claimDay(sp.start, false)} to ${claimDay(sp.end, false)}`);
+  return parts.length ? `for ${parts.join('; ')}` : '';
+}
 
 /** The weeks as text to paste: one line a week, every employer in it. */
 export function weeksAsText(weeks: ClaimWeek[]): string {

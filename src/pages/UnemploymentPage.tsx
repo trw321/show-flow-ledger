@@ -4,7 +4,7 @@ import { stubFilesFor } from '@/lib/stubHandoff';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import ClaimExcelPicker from '@/components/ClaimExcelPicker';
-import { EMPLOYER_COLUMNS, STUB_COLUMNS, WEEK_COLUMNS, shapeSheet, type ClaimExcelPicks, type ClaimRow } from '@/lib/claimExcel';
+import { EMPLOYER_COLUMNS, PAID_COLUMNS, STUB_COLUMNS, WEEK_COLUMNS, payDateRows, payDaysCell, shapeSheet, type ClaimExcelPicks, type ClaimRow } from '@/lib/claimExcel';
 import { ArrowLeft, Check, ChevronDown, Copy, Download, Plus } from 'lucide-react';
 import { format, parseISO, subMonths } from 'date-fns';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
@@ -23,6 +23,7 @@ import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { localToday } from '@/lib/today';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { EMPLOYER_COLOURS, employerColours, employerId } from '@/lib/employerColours';
+import { claimPayGroups, payDatesText, payGroupLabel, shortDays, sortPayGroups, workWeeksText, type ClaimWeeksBy, type PayGroup } from '@/lib/unemployment';
 import { WEEKDAYS, claimDay, claimEmployerKey, claimEmployerOf, claimMoney, claimNameOf, claimSummary, howLongText, isClaimDay, probablySameAs, sortEmployers, sortWeeks, weekRun, type ClaimLine, type ClaimSort, type ClaimWeek, type WeekEnd } from '@/lib/unemployment';
 import { clearSpot, peekSpot } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
@@ -52,6 +53,26 @@ const SORTS: { value: ClaimSort; label: string; says: string }[] = [
   { value: 'mostHours', label: 'Hours: high → low', says: 'Most hours first' },
 ];
 const SORT_KEY = 'show-flow-claim-sort';
+
+/**
+ * How the money is put together (owner, 2026-12-05: "it is important to
+ * distinguish"): the week the work was done, the week it was paid, or the
+ * day it was paid. Remembered on this phone, like the order.
+ */
+const WEEKS_BY: { value: ClaimWeeksBy; label: string; says: string }[] = [
+  { value: 'work', label: 'Work week', says: 'Each week as worked: the money for the work you did that week, whenever it was paid.' },
+  { value: 'payWeek', label: 'Pay week', says: 'Each week as paid: the money paid that week, whatever week the work was. Pay can come after your dates; it is for work inside them.' },
+  { value: 'payDate', label: 'Pay date', says: 'Each payday: the money paid that day, and the work it was for.' },
+];
+const BY_KEY = 'show-flow-claim-weeks-by';
+const loadBy = (): ClaimWeeksBy => {
+  try {
+    const saved = localStorage.getItem(BY_KEY);
+    return WEEKS_BY.some(o => o.value === saved) ? saved as ClaimWeeksBy : 'work';
+  } catch {
+    return 'work';
+  }
+};
 const loadSort = (): ClaimSort => {
   try {
     const saved = localStorage.getItem(SORT_KEY);
@@ -59,6 +80,13 @@ const loadSort = (): ClaimSort => {
   } catch {
     return 'recent';
   }
+};
+
+/** Two lines' money by pay date as one. */
+const mergePayDates = (a: Record<string, { gross: number; estimated: number }> | undefined, b: Record<string, { gross: number; estimated: number }>) => {
+  const out = { ...(a ?? {}) };
+  for (const [d, v] of Object.entries(b)) out[d] = { gross: Math.round(((out[d]?.gross ?? 0) + v.gross) * 100) / 100, estimated: Math.round(((out[d]?.estimated ?? 0) + v.estimated) * 100) / 100 };
+  return out;
 };
 
 /** The dates last picked, so coming back for the next form starts there. This device only. */
@@ -140,6 +168,10 @@ export default function UnemploymentPage() {
   /** A week's line whose pay stubs are being looked at. */
   const [proof, setProof] = useState<{ week: ClaimWeek; line: ClaimLine } | null>(null);
   const [sort, setSort] = useState<ClaimSort>(loadSort);
+  const [weeksBy, setWeeksBy] = useState<ClaimWeeksBy>(loadBy);
+  useEffect(() => {
+    try { localStorage.setItem(BY_KEY, weeksBy); } catch { /* only a convenience */ }
+  }, [weeksBy]);
   useEffect(() => {
     try { localStorage.setItem(SORT_KEY, sort); } catch { /* only a convenience */ }
   }, [sort]);
@@ -167,6 +199,18 @@ export default function UnemploymentPage() {
   );
 
   const weeks = useMemo(() => sortWeeks(summary.weeks, sort), [summary.weeks, sort]);
+  // The same money by when it was paid: by pay week, or by pay date.
+  const payBy = weeksBy === 'work' ? null : weeksBy;
+  const payGroups = useMemo(() => (payBy ? sortPayGroups(claimPayGroups(summary, payBy, range.weekEnd), sort) : []), [summary, payBy, range.weekEnd, sort]);
+  /** One employer's money by when it was paid, newest first, the money with no pay date last. */
+  const payRowsOf = useMemo(() => {
+    const by = new Map<string, (PayGroup['lines'][number] & { key: string })[]>();
+    for (const g of payGroups) for (const l of g.lines) {
+      const k = l.employer.trim().toLowerCase();
+      by.set(k, [...(by.get(k) ?? []), { ...l, key: g.key }]);
+    }
+    return (name: string) => [...(by.get(name.trim().toLowerCase()) ?? [])].sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : b.key.localeCompare(a.key)));
+  }, [payGroups]);
 
   // Weeks ticked off as checked (entered on the state's site, say), and a
   // week's "+": the pay stub form, set to that week.
@@ -201,6 +245,7 @@ export default function UnemploymentPage() {
           fromStub: cur.fromStub || !!l.fromStub || !!l.perStub,
           ...(l.stubSays != null ? { stubSays: Math.round(((cur.stubSays ?? 0) + l.stubSays) * 100) / 100 } : {}),
           ...(l.stubs?.length ? { stubIds: [...new Set([...(cur.stubIds ?? []), ...l.stubs.map(s => s.id)])] } : {}),
+          byPayDate: mergePayDates(cur.byPayDate, l.byPayDate ?? { '': { gross: l.gross, estimated: l.estimated ?? 0 } }),
         });
         by.set(l.employer, weeksFor);
       }
@@ -252,13 +297,19 @@ export default function UnemploymentPage() {
   const [excelOpen, setExcelOpen] = useState(false);
   const download = (picks: ClaimExcelPicks) => {
     const weekRows: ClaimRow[] = weeks.flatMap((w): ClaimRow[] => {
-      const base = { 'Week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
+      const base = { 'Work week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
       return w.lines.length === 0
         ? [{ ...base, Employer: 'No work', Hours: 0, Gross: 0, 'Still estimate': 0 }]
-        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the paycheck's stub)` : l.fromNet ? `${l.employer} (take-home: no stub or rate)` : l.fromDeposit ? `${l.employer} (${(l.estimated ?? 0) > 0 ? 'part ' : ''}worked out from the money that came in: no pay stub)` : `${l.employer} (estimate: no pay stub)`, Hours: l.hours, Gross: l.gross, 'Still estimate': l.estimated ?? 0, __employer: l.employer }));
-    }).concat(summary.unsplit.map(u => ({
-      'Week ending': 'Not split by week', From: u.start, Through: u.end, 'Days worked': 0, Employer: `${u.employer} (pay stub, not averaged)`, Hours: u.hours, Gross: u.gross, 'Still estimate': 0, __employer: u.employer,
-    })));
+        : w.lines.map(l => ({ ...base, Employer: l.fromStub ? `${l.employer} (from pay stub)` : l.perStub ? `${l.employer} (per pay stub)` : l.fromCheck ? `${l.employer} (gross from the paycheck's stub)` : l.fromNet ? `${l.employer} (take-home: no stub or rate)` : l.fromDeposit ? `${l.employer} (${(l.estimated ?? 0) > 0 ? 'part ' : ''}worked out from the money that came in: no pay stub)` : `${l.employer} (estimate: no pay stub)`, Hours: l.hours, Gross: l.gross, 'Still estimate': l.estimated ?? 0, 'Pay date': payDaysCell(l.byPayDate, l.gross, l.estimated ?? 0), 'Pay week ending': payDaysCell(l.byPayDate, l.gross, l.estimated ?? 0, range.weekEnd), __employer: l.employer }));
+    }).concat(summary.unsplit.map(u => {
+      const paid = u.paidOn ? { [u.paidOn]: { gross: u.gross, estimated: 0 } } : undefined;
+      return {
+        'Work week ending': 'Not split by week', From: u.start, Through: u.end, 'Days worked': 0, Employer: `${u.employer} (pay stub, not averaged)`, Hours: u.hours, Gross: u.gross, 'Still estimate': 0,
+        'Pay date': payDaysCell(paid, u.gross), 'Pay week ending': payDaysCell(paid, u.gross, 0, range.weekEnd), __employer: u.employer,
+      };
+    }));
+    // The same money by the day it was paid: its own sheet, one row for each employer on each pay date.
+    const paidRows = payDateRows(sortPayGroups(claimPayGroups(summary, 'payDate', range.weekEnd), sort), range.weekEnd);
     const employerRows: ClaimRow[] = employers.map(e => ({
       __employer: e.name,
       Employer: claimNameOf(e),
@@ -273,7 +324,7 @@ export default function UnemploymentPage() {
       const use = summary.stubs.find(u => u.stub.id === st.id);
       return {
         __employer: st.employer,
-        Employer: st.employer, From: st.start, Through: st.end, Hours: st.hours, Gross: st.gross,
+        Employer: st.employer, From: st.start, Through: st.end, 'Pay date': use?.paidOn ?? (isClaimDay(st.paidOn) ? st.paidOn : ''), Hours: st.hours, Gross: st.gross,
         Counted: !use ? 'No: outside your dates' : use.used ? 'Yes: nothing on the calendar for it' : use.usesPay ? `Yes: believed, placed by the calendar's ${use.shifts} shift(s)${use.check?.farOff ? ' (far from the calendar: check it)' : ''}` : use.status === 'calendar' ? `No: the calendar's ${use.shifts} shift(s) count instead` : 'No: another stub covers the same days',
       };
     });
@@ -281,7 +332,8 @@ export default function UnemploymentPage() {
     const add = (rows: Record<string, string | number>[], name: string) => {
       if (rows.length > 0) XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), name);
     };
-    if (picks.sheets.includes('weeks')) add(shapeSheet(weekRows, WEEK_COLUMNS, picks.weekColumns, picks.leaveOut), 'Weeks');
+    if (picks.sheets.includes('weeks')) add(shapeSheet(weekRows, WEEK_COLUMNS, picks.weekColumns, picks.leaveOut), 'Work weeks');
+    if (picks.sheets.includes('paid')) add(shapeSheet(paidRows, PAID_COLUMNS, picks.paidColumns, picks.leaveOut), 'Pay dates');
     if (picks.sheets.includes('employers')) add(shapeSheet(employerRows, EMPLOYER_COLUMNS, picks.employerColumns, picks.leaveOut), 'Employers');
     if (picks.sheets.includes('stubs')) add(shapeSheet(stubRows, STUB_COLUMNS, [...STUB_COLUMNS], picks.leaveOut), 'Pay stubs');
     if (book.SheetNames.length === 0) { toast.error('Nothing to put in it: pick a sheet, a column and an employer.'); return; }
@@ -442,6 +494,18 @@ export default function UnemploymentPage() {
               ))}
             </div>
 
+            <div className="space-y-1" data-testid="claim-weeks-by">
+              <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Count the money by">
+                {WEEKS_BY.map(o => (
+                  <button key={o.value} type="button" role="radio" aria-checked={weeksBy === o.value} onClick={() => setWeeksBy(o.value)} data-testid={`weeks-by-${o.value}`}
+                    className={cn('pixel-button py-1.5 text-[12px] font-bold text-mono', weeksBy === o.value ? 'pick-on' : 'pick-off')}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-mono text-muted-foreground" data-testid="weeks-by-says">{WEEKS_BY.find(o => o.value === weeksBy)?.says}</p>
+            </div>
+
             <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Order" data-testid="claim-sort">
               {SORTS.map(o => (
                 <button key={o.value} type="button" role="radio" aria-checked={sort === o.value} aria-label={o.says} onClick={() => setSort(o.value)}
@@ -452,8 +516,16 @@ export default function UnemploymentPage() {
             </div>
 
             {/* Copy each employer (or week), one a line, with what you pick in it; or all of it as Excel. */}
-            <ClaimCopyPicker view={view} employers={employers} weeks={weeks} weeksOf={weeksOf} extra={unsplitLines}
-              onCopy={(text, n) => void copyText(text, `Copied ${n} ${view === 'weeks' ? 'week' : 'employer'}${n === 1 ? '' : 's'}`)}
+            <ClaimCopyPicker view={view} employers={employers} weeks={weeks} extra={unsplitLines} payBy={payBy} payGroups={payGroups}
+              // An employer's rows as worked, or as paid when that's picked.
+              weeksOf={name => (payBy
+                ? payRowsOf(name).map(r => {
+                  const n = payGroupLabel(r.key, payBy, r.estimated + 0.005 >= r.gross);
+                  const work = workWeeksText(r.workWeeks, r.spans);
+                  return { weekEnding: r.key, gross: r.gross, label: `${n.kind}${r.key ? ` ${claimDay(r.key, false)}` : ''}${work ? ` (${work})` : ''}` };
+                })
+                : weeksOf(name))}
+              onCopy={(text, n) => void copyText(text, `Copied ${n} ${view === 'employers' ? 'employer' : payBy === 'payDate' ? 'pay date' : payBy === 'payWeek' ? 'pay week' : 'week'}${n === 1 ? '' : 's'}`)}
               trailing={(
                 <button type="button" onClick={() => setExcelOpen(o => !o)} aria-expanded={excelOpen} data-testid="excel-open"
                   className={cn('pixel-button flex shrink-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-mono', excelOpen ? 'pick-on' : 'pick-off')}>
@@ -478,7 +550,49 @@ export default function UnemploymentPage() {
                 }} />
             )}
 
-            {view === 'weeks' ? (
+            {view === 'weeks' && payBy ? (
+              <>
+              <p className="text-[11px] text-mono text-muted-foreground" data-testid="pay-groups-note">
+                Pay dates come from the payments matched to your shifts and the pay date on each stub. A "Mark paid" counts on the day it was marked.
+              </p>
+              <ul className="neon-well divide-y divide-[hsl(var(--sc-head)/0.25)]" data-testid="claim-pay-groups">
+                {payGroups.length === 0 && <li className="px-3 py-2.5 text-[11px] text-mono text-muted-foreground">No money in your dates.</li>}
+                {payGroups.map(g => {
+                  const name = payGroupLabel(g.key, payBy, g.estimated + 0.005 >= g.gross);
+                  return (
+                    <li key={g.key || 'none'} className="px-3 py-2.5" data-testid="pay-group">
+                      <p className={cn(LABEL, 'flex justify-between gap-2')}>
+                        <span>{name.kind}</span>
+                        <span>{g.hours} h of work</span>
+                      </p>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className={cn('neon-title text-[13px] font-bold text-mono', !g.key && 'text-warning')}>{name.day}</p>
+                        <GrossButton amount={g.gross} onCopy={copyAmount} className="text-[13px]" />
+                      </div>
+                      <ul className="mt-1 space-y-0.5">
+                        {g.lines.map(l => (
+                          <li key={l.employer} className="flex flex-wrap items-baseline justify-between gap-x-2 text-[12px] text-mono" data-testid="pay-line">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="neon-soft truncate font-bold" style={{ color: colourOf(l.employer) }}>{l.employer}</span>
+                              {l.estimated > 0.005 && (
+                                <span className="shrink-0 border border-warning px-1 py-0.5 font-mono text-[9px] font-bold uppercase leading-tight tracking-wider text-warning">
+                                  {l.estimated + 0.005 >= l.gross ? 'Est.' : `Est. ${claimMoney(l.estimated)}`}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-muted-foreground">{l.hours} h · {claimMoney(l.gross)}</span>
+                            <span className="basis-full text-[11px] text-muted-foreground" data-testid="pay-line-when">
+                              {[payBy === 'payWeek' && l.payDates.length ? `paid ${shortDays(l.payDates)}` : '', workWeeksText(l.workWeeks, l.spans)].filter(Boolean).join(' · ')}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+              </>
+            ) : view === 'weeks' ? (
               <>
               <p className="flex items-center justify-between text-[11px] text-mono text-muted-foreground" data-testid="checked-count">
                 <span>Checked {checkedHere} of {summary.weeks.length} weeks</span>
@@ -506,7 +620,7 @@ export default function UnemploymentPage() {
                     </div>
                     <div className={cn('min-w-0 flex-1', w.lines.length === 0 && 'opacity-60')}>
                     <p className={cn(LABEL, 'flex justify-between gap-2')}>
-                      <span>Week ending</span>
+                      <span>Work week ending</span>
                       <span>{w.fromStub && w.days === 0 ? 'Pay stub' : `${w.days} day${w.days === 1 ? '' : 's'}`}</span>
                     </p>
                     <div className="flex items-baseline justify-between gap-2">
@@ -569,6 +683,8 @@ export default function UnemploymentPage() {
                                 a saved stub says {claimMoney(l.stubSays)} · {l.fromCheck ? "the paycheck's stub" : 'estimate'} counted ›
                               </button>
                             )}
+                            {/* When it was paid: another thing from the week it was worked. */}
+                            <span className="basis-full text-right text-[11px] text-muted-foreground" data-testid="line-paid">{payDatesText(l.byPayDate, l.gross, l.estimated ?? 0)}</span>
                           </li>
                         ))}
                         {w.pto > 0 && <li className="text-[11px] text-mono text-muted-foreground">Includes {claimMoney(w.pto)} paid time off</li>}
@@ -603,6 +719,7 @@ export default function UnemploymentPage() {
               <ul className="space-y-2" data-testid="claim-employers">
                 {employers.map(e => (
                   <ClaimEmployerCard key={e.name} employer={e} colour={colourOf(e.name)} onCopy={copyAmount} knownEmployers={knownEmployers} weeks={weeksOf(e.name)} weekEnd={range.weekEnd}
+                    payBy={payBy} payRows={payBy ? payRowsOf(e.name) : undefined}
                     onStub={weekEnding => {
                       // The week's line for this employer with stubs behind it: its proof, photos and all.
                       const week = summary.weeks.find(w => w.weekEnding === weekEnding);

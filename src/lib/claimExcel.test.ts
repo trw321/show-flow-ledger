@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_EXCEL_PICKS, EMPLOYER_COLUMNS, WEEK_COLUMNS, readExcelPicks, savedExcelPicks, shapeSheet, type ClaimRow } from './claimExcel';
+import { DEFAULT_EXCEL_PICKS, EMPLOYER_COLUMNS, PAID_COLUMNS, WEEK_COLUMNS, payDateRows, payDaysCell, readExcelPicks, savedExcelPicks, shapeSheet, type ClaimRow } from './claimExcel';
+import type { PayGroup } from './unemployment';
 
 const weeks: ClaimRow[] = [
-  { 'Week ending': '2026-11-21', From: '2026-11-15', Through: '2026-11-21', 'Days worked': 2, Employer: 'FREEMAN', Hours: 9.5, Gross: 545.21, __employer: 'FREEMAN' },
-  { 'Week ending': '2026-11-21', From: '2026-11-15', Through: '2026-11-21', 'Days worked': 2, Employer: 'ODEUM', Hours: 8, Gross: 320, __employer: 'ODEUM' },
-  { 'Week ending': '2026-11-28', From: '2026-11-22', Through: '2026-11-28', 'Days worked': 0, Employer: 'No work', Hours: 0, Gross: 0 },
+  { 'Work week ending': '2026-11-21', From: '2026-11-15', Through: '2026-11-21', 'Days worked': 2, Employer: 'FREEMAN', Hours: 9.5, Gross: 545.21, __employer: 'FREEMAN' },
+  { 'Work week ending': '2026-11-21', From: '2026-11-15', Through: '2026-11-21', 'Days worked': 2, Employer: 'ODEUM', Hours: 8, Gross: 320, __employer: 'ODEUM' },
+  { 'Work week ending': '2026-11-28', From: '2026-11-22', Through: '2026-11-28', 'Days worked': 0, Employer: 'No work', Hours: 0, Gross: 0 },
 ];
 
 describe('the claim as Excel, cut to what you pick', () => {
@@ -16,8 +17,8 @@ describe('the claim as Excel, cut to what you pick', () => {
   });
 
   it('keeps only the columns picked, in the usual order, whatever order they were picked in', () => {
-    const rows = shapeSheet(weeks, WEEK_COLUMNS, ['Gross', 'Week ending'], []);
-    expect(Object.keys(rows[0])).toEqual(['Week ending', 'Gross']);
+    const rows = shapeSheet(weeks, WEEK_COLUMNS, ['Gross', 'Work week ending'], []);
+    expect(Object.keys(rows[0])).toEqual(['Work week ending', 'Gross']);
   });
 
   it('leaves out an employer, and a "no work" week with it, which would no longer be true', () => {
@@ -40,7 +41,10 @@ describe('the claim as Excel, cut to what you pick', () => {
     expect(readExcelPicks('"Nov 5"')).toEqual(DEFAULT_EXCEL_PICKS);
     const odd = readExcelPicks(JSON.stringify({ sheets: ['weeks', 'nonsense'], weekColumns: ['Gross', 7], employerColumns: 'all', leaveOut: ['ODEUM', null] }));
     // Saved before columns were remembered: the ones added since start picked.
-    expect(odd).toEqual({ sheets: ['weeks'], weekColumns: ['Gross', 'Still estimate'], employerColumns: [...EMPLOYER_COLUMNS], leaveOut: ['ODEUM'] });
+    expect(odd).toEqual({
+      sheets: ['weeks', 'paid'], weekColumns: ['Gross', 'Still estimate', 'Pay date', 'Pay week ending'],
+      paidColumns: [...PAID_COLUMNS], employerColumns: [...EMPLOYER_COLUMNS], leaveOut: ['ODEUM'],
+    });
   });
 
   it('turns on a column added since the picks were saved, and keeps one you turned off off', () => {
@@ -48,7 +52,61 @@ describe('the claim as Excel, cut to what you pick', () => {
     expect(old.employerColumns).toEqual(['Employer', 'Payroll names', 'Gross', 'Still estimate']);
     const again = readExcelPicks(savedExcelPicks({ ...old, employerColumns: ['Employer', 'Gross'] }));
     expect(again.employerColumns).toEqual(['Employer', 'Gross']);
-    expect(again.weekColumns).toEqual(['Gross', 'Still estimate']);
+    expect(again.weekColumns).toEqual(['Gross', 'Still estimate', 'Pay date', 'Pay week ending']);
+  });
+
+  it('reads "Week ending" picked before it was renamed as "Work week ending", on or off', () => {
+    const before = ['Week ending', 'From', 'Through', 'Days worked', 'Employer', 'Hours', 'Gross', 'Still estimate'];
+    const on = readExcelPicks(JSON.stringify({ sheets: ['weeks'], weekColumns: ['Week ending', 'Gross'], employerColumns: [], leaveOut: [], seen: before }));
+    expect(on.weekColumns).toEqual(['Work week ending', 'Gross', 'Pay date', 'Pay week ending']);
+    const off = readExcelPicks(JSON.stringify({ sheets: ['weeks'], weekColumns: ['Gross'], employerColumns: [], leaveOut: [], seen: before }));
+    expect(off.weekColumns).toEqual(['Gross', 'Pay date', 'Pay week ending']);
+  });
+
+  it('turns the new Pay dates sheet on once, and keeps it off once you turn it off', () => {
+    const old = readExcelPicks(JSON.stringify({ sheets: ['employers'], weekColumns: [], employerColumns: ['Employer'], leaveOut: [] }));
+    expect(old.sheets).toEqual(['paid', 'employers']);
+    const again = readExcelPicks(savedExcelPicks({ ...old, sheets: ['employers'] }));
+    expect(again.sheets).toEqual(['employers']);
+    expect(readExcelPicks(JSON.stringify({ sheets: ['paid', 7], seenSheets: 'x' })).sheets).toEqual(['paid']);
+  });
+});
+
+describe('work week and pay date in the spreadsheet (owner, 2026-12-05)', () => {
+  it("puts a work week's pay dates in one cell, oldest first, and says when some isn't paid", () => {
+    const by = { '2026-03-20': { gross: 300, estimated: 0 }, '2026-03-13': { gross: 200, estimated: 0 }, '': { gross: 100, estimated: 100 } };
+    expect(payDaysCell(by)).toBe('2026-03-13, 2026-03-20, not paid yet');
+    // Fridays Mar 13 and 20 fall in the weeks ending Saturday the 14th and 21st.
+    expect(payDaysCell(by, 0, 0, 6)).toBe('2026-03-14, 2026-03-21, not paid yet');
+    // Two pay days in one pay week: that week once.
+    expect(payDaysCell({ '2026-03-13': { gross: 1, estimated: 0 }, '2026-03-14': { gross: 1, estimated: 0 } }, 0, 0, 6)).toBe('2026-03-14');
+    // Weeks end on Sunday: Saturday the 14th is in the week ending the 15th.
+    expect(payDaysCell({ '2026-03-14': { gross: 1, estimated: 0 } }, 0, 0, 0)).toBe('2026-03-15');
+  });
+
+  it('tells money not paid yet from real money with no pay date, and ignores a junk date', () => {
+    expect(payDaysCell(undefined, 50, 50)).toBe('not paid yet');
+    expect(payDaysCell(undefined, 50, 0)).toBe('no pay date');
+    expect(payDaysCell({}, 80, 0)).toBe('no pay date');
+    expect(payDaysCell({ '': { gross: 80, estimated: 0 } })).toBe('no pay date');
+    expect(payDaysCell({ 'Nov 5': { gross: 80, estimated: 0 }, '2026-11-06': { gross: 20, estimated: 0 } })).toBe('2026-11-06');
+  });
+
+  it('makes the Pay dates sheet: a row per employer per pay date, the work it paid for, the undated last', () => {
+    const line = (employer: string, gross: number, hours: number, estimated: number, workWeeks: string[], spans: { start: string; end: string }[] = []) =>
+      ({ employer, gross, hours, estimated, payDates: [], workWeeks, spans });
+    const groups: PayGroup[] = [
+      { key: '2026-03-13', gross: 545.21, hours: 9.5, estimated: 0, lines: [line('FREEMAN', 545.21, 9.5, 0, ['2026-03-07', '2026-02-28'])] },
+      { key: '', gross: 420, hours: 8, estimated: 320, lines: [line('ODEUM', 320, 8, 320, ['2026-03-14']), line('GSW', 100, 0, 0, [], [{ start: '2026-01-01', end: '2026-02-28' }])] },
+    ];
+    const rows = payDateRows(groups, 6);
+    expect(rows).toEqual([
+      { __employer: 'FREEMAN', 'Pay date': '2026-03-13', 'Pay week ending': '2026-03-14', Employer: 'FREEMAN', Gross: 545.21, Hours: 9.5, 'For work weeks ending': '2026-03-07, 2026-02-28', 'Still estimate': 0 },
+      { __employer: 'ODEUM', 'Pay date': 'Not paid yet', 'Pay week ending': '', Employer: 'ODEUM', Gross: 320, Hours: 8, 'For work weeks ending': '2026-03-14', 'Still estimate': 320 },
+      { __employer: 'GSW', 'Pay date': 'No pay date yet', 'Pay week ending': '', Employer: 'GSW', Gross: 100, Hours: 0, 'For work weeks ending': '2026-01-01 to 2026-02-28 (not split by week)', 'Still estimate': 0 },
+    ]);
+    // Cut like any sheet: leaving FREEMAN out leaves its pay date out.
+    expect(shapeSheet(rows, PAID_COLUMNS, ['Employer', 'Pay date'], ['freeman']).map(r => r.Employer)).toEqual(['ODEUM', 'GSW']);
   });
 });
 

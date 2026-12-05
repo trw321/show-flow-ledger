@@ -17,8 +17,9 @@ import { roundHours } from '@/lib/hoursFormat';
 import { compareCalls, netHoursWorked } from '@/lib/payCalc';
 import { splitShifts } from '@/lib/projectGrouping';
 import {
-  claimDay, claimEmployerKey, claimMoney, claimNameOf, claimWithoutEmployer, cleanPayrollNames, howLongText, isClaimDay, isUnclearEmployer, renameClaimEmployer, suggestEmployer, weekEndingFor,
-  type ClaimEmployer, type ClaimEmployerInfo, type ClaimStub, type ClaimUnsplit, type WeekEnd,
+  claimDay, claimEmployerKey, claimMoney, claimNameOf, claimWithoutEmployer, cleanPayrollNames, howLongText, isClaimDay, isUnclearEmployer, payDatesText, payGroupLabel,
+  renameClaimEmployer, shortDays, suggestEmployer, weekEndingFor, workWeeksText,
+  type ClaimEmployer, type ClaimEmployerInfo, type ClaimLine, type ClaimStub, type ClaimUnsplit, type PayLine, type WeekEnd,
 } from '@/lib/unemployment';
 import { openDayAndReturn, openShiftAndReturn } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
@@ -36,7 +37,12 @@ export interface EmployerWeek {
   stubSays?: number;
   /** The pay stubs behind it: each one's pencil is on the week. */
   stubIds?: string[];
+  /** Its money by the day it was paid (see ClaimLine.byPayDate). */
+  byPayDate?: ClaimLine['byPayDate'];
 }
+
+/** One employer's money in a pay week or on a pay date: the group's key ('' for none yet), and the line. */
+export type EmployerPayRow = PayLine & { key: string };
 
 /**
  * One employer on the claim. Its pencil opens what the claim form needs
@@ -58,7 +64,13 @@ export interface EmployerWeek {
  * period, and the details the claim form asks for. The arrow folds all of it
  * away, a form included, and opens it again.
  */
-export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [], probablySame = [], claimShiftIds = [] }: {
+export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [], probablySame = [], claimShiftIds = [], payBy = null, payRows = [] }: {
+  /**
+   * Its rows by when the money was paid, by pay week or by pay date, in
+   * place of its work weeks (owner, 2026-12-05). Null: by work week.
+   */
+  payBy?: 'payWeek' | 'payDate' | null;
+  payRows?: EmployerPayRow[];
   /**
    * Its shifts on the claim, under any name linked to it: left off the claim
    * when it's deleted. Never deleted from the calendar.
@@ -445,22 +457,46 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           {open && (
             <div className="mt-2 border-t border-[hsl(var(--sc-head)/0.3)] pt-2" data-testid="employer-weeks">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <p className={LABEL}>Week by week · {weeks.length}</p>
-                {weeks.length > 0 && (
+                <p className={LABEL}>{payBy === 'payWeek' ? 'Pay weeks' : payBy === 'payDate' ? 'Pay dates' : 'Work weeks'} · {payBy ? payRows.length : weeks.length}</p>
+                {(payBy ? payRows.length : weeks.length) > 0 && (
                   <button type="button" data-testid="employer-weeks-copy"
-                    onClick={() => void copyText(weeks.map(w => `Week ending ${claimDay(w.weekEnding, false)}: ${claimMoney(w.gross)}`).join('\n'))}
+                    onClick={() => void copyText(payBy
+                      ? payRows.map(r => `${payGroupLabel(r.key, payBy, r.estimated + 0.005 >= r.gross).kind}${r.key ? ` ${claimDay(r.key, false)}` : ''}: ${claimMoney(r.gross)}${workWeeksText(r.workWeeks, r.spans) ? ` (${workWeeksText(r.workWeeks, r.spans)})` : ''}`).join('\n')
+                      : weeks.map(w => `Work week ending ${claimDay(w.weekEnding, false)}: ${claimMoney(w.gross)}`).join('\n'))}
                     className="flex items-center gap-1 text-[11px] text-mono text-[hsl(var(--sc-label))]">
-                    <Copy size={11} aria-hidden /> Week + gross
+                    <Copy size={11} aria-hidden /> {payBy === 'payDate' ? 'Date + gross' : 'Week + gross'}
                   </button>
                 )}
               </div>
-              {weeks.length === 0 ? (
+              {payBy ? (
+                payRows.length === 0 ? (
+                  <p className="text-[11px] text-mono text-muted-foreground">No money in your dates.</p>
+                ) : (
+                  <ul className="divide-y divide-[hsl(var(--sc-head)/0.15)]" data-testid="employer-pay-rows">
+                    {payRows.map(r => {
+                      const name = payGroupLabel(r.key, payBy, r.estimated + 0.005 >= r.gross);
+                      return (
+                        <li key={r.key || 'none'} className="flex flex-wrap items-baseline justify-between gap-x-2 py-1 text-[12px] text-mono" data-testid="employer-pay-row">
+                          <span className={cn('min-w-0 truncate', !r.key && 'text-warning')}>{name.kind}{r.key ? ` ${claimDay(r.key, false)}` : ''}</span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className="text-muted-foreground">{r.hours} h ·</span>
+                            <span className="neon-title font-bold">{claimMoney(r.gross)}</span>
+                          </span>
+                          <span className="basis-full text-[11px] text-muted-foreground">
+                            {[payBy === 'payWeek' && r.payDates.length ? `paid ${shortDays(r.payDates)}` : '', workWeeksText(r.workWeeks, r.spans), r.estimated > 0.005 ? `${claimMoney(r.estimated)} estimate` : ''].filter(Boolean).join(' · ')}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )
+              ) : weeks.length === 0 ? (
                 <p className="text-[11px] text-mono text-muted-foreground">No weeks with work in your dates.</p>
               ) : (
                 <ul className="divide-y divide-[hsl(var(--sc-head)/0.15)]">
                   {weeks.map(w => (
                     <li key={w.weekEnding} className="flex flex-wrap items-baseline justify-between gap-x-2 py-1 text-[12px] text-mono">
-                      <span className="min-w-0 truncate">Week ending {claimDay(w.weekEnding, false)}</span>
+                      <span className="min-w-0 truncate">Work week ending {claimDay(w.weekEnding, false)}</span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         {w.fromStub && (onStub ? (
                           <button type="button" onClick={() => onStub(w.weekEnding)} data-testid="employer-week-stub"
@@ -474,6 +510,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                         {/* Its stubs, each changed right here (Reliant, Dec 2026: no way to its gross from its week). */}
                         {(w.stubIds ?? []).map(stubOf).filter((s): s is ClaimStub => !!s).map(s => <Fragment key={s.id}>{pencil(s)}</Fragment>)}
                       </span>
+                      {/* When it was paid: another thing from the week it was worked. */}
+                      <span className="basis-full text-right text-[11px] text-muted-foreground" data-testid="employer-week-paid">{payDatesText(w.byPayDate, w.gross)}</span>
                       {w.stubSays != null && (onStub ? (
                         <button type="button" onClick={() => onStub(w.weekEnding)} data-testid="employer-week-stub-says"
                           className="basis-full text-right text-[11px] text-[hsl(46_100%_58%)] underline-offset-2 active:underline">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
-import { CLAIM_SHEETS, EMPLOYER_COLUMNS, WEEK_COLUMNS, readExcelPicks, savedExcelPicks, type ClaimExcelPicks, type ClaimSheet } from '@/lib/claimExcel';
+import { CLAIM_SHEETS, EMPLOYER_COLUMNS, PAID_COLUMNS, WEEK_COLUMNS, readExcelPicks, savedExcelPicks, type ClaimExcelPicks, type ClaimSheet } from '@/lib/claimExcel';
 import { cn } from '@/lib/utils';
 
 const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
@@ -9,7 +9,8 @@ const chip = (on: boolean) => cn('pixel-button px-2 py-1 text-[11px] font-bold t
 
 /**
  * The claim's Excel download, with you picking what goes in it: which sheets
- * (weeks, employers, pay stubs), which columns on each, and which employers.
+ * (work weeks, pay dates, employers, pay stubs), which columns on each, and
+ * which employers.
  * The picks are remembered on this phone.
  */
 export default function ClaimExcelPicker({ employers, hasStubs, onDownload }: {
@@ -25,7 +26,7 @@ export default function ClaimExcelPicker({ employers, hasStubs, onDownload }: {
     try { localStorage.setItem(PICKS_KEY, savedExcelPicks(picks)); } catch { /* only a convenience */ }
   }, [picks]);
 
-  const flip = <K extends 'weekColumns' | 'employerColumns' | 'leaveOut'>(key: K, value: string) =>
+  const flip = <K extends 'weekColumns' | 'paidColumns' | 'employerColumns' | 'leaveOut'>(key: K, value: string) =>
     setPicks(p => ({ ...p, [key]: p[key].includes(value) ? p[key].filter(v => v !== value) : [...p[key], value] }));
   const flipSheet = (id: ClaimSheet) =>
     setPicks(p => ({ ...p, sheets: p.sheets.includes(id) ? p.sheets.filter(s => s !== id) : [...p.sheets, id] }));
@@ -35,7 +36,7 @@ export default function ClaimExcelPicker({ employers, hasStubs, onDownload }: {
   const leftOut = new Set(picks.leaveOut);
   const included = employers.filter(e => !leftOut.has(e.name)).length;
   // Something to put in it: a sheet picked that has columns, and an employer.
-  const usable = (on('weeks') && picks.weekColumns.length > 0) || (on('employers') && picks.employerColumns.length > 0) || (on('stubs') && hasStubs);
+  const usable = (on('weeks') && picks.weekColumns.length > 0) || (on('paid') && picks.paidColumns.length > 0) || (on('employers') && picks.employerColumns.length > 0) || (on('stubs') && hasStubs);
   const ready = usable && included > 0;
 
   return (
@@ -60,10 +61,20 @@ export default function ClaimExcelPicker({ employers, hasStubs, onDownload }: {
       )}
       {on('weeks') && (
         <div className="space-y-1.5">
-          <p className={LABEL}>Week columns</p>
+          <p className={LABEL}>Work week columns</p>
           <div className="flex flex-wrap gap-1.5">
             {WEEK_COLUMNS.map(c => (
-              <button key={c} type="button" onClick={() => flip('weekColumns', c)} aria-pressed={picks.weekColumns.includes(c)} className={chip(picks.weekColumns.includes(c))}>{c}</button>
+              <button key={c} type="button" onClick={() => flip('weekColumns', c)} aria-pressed={picks.weekColumns.includes(c)} className={chip(picks.weekColumns.includes(c))} data-testid="excel-week-column">{c}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {on('paid') && (
+        <div className="space-y-1.5">
+          <p className={LABEL}>Pay date columns</p>
+          <div className="flex flex-wrap gap-1.5">
+            {PAID_COLUMNS.map(c => (
+              <button key={c} type="button" onClick={() => flip('paidColumns', c)} aria-pressed={picks.paidColumns.includes(c)} className={chip(picks.paidColumns.includes(c))} data-testid="excel-paid-column">{c}</button>
             ))}
           </div>
         </div>
