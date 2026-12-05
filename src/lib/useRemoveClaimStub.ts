@@ -8,12 +8,13 @@ import { claimShiftStubKey, type ClaimStub } from '@/lib/unemployment';
  * would go straight back on, so it's kept off.
  */
 export function useRemoveClaimStub(): (s: ClaimStub) => void {
-  const { prefs, setClaimStubs, setClaimShiftSkipped } = useUserPrefs();
+  const { prefs, setClaimPrefs } = useUserPrefs();
   return (s: ClaimStub) => {
     const before = prefs.claimStubs;
     const skippedBefore = prefs.claimShiftSkipped ?? [];
-    setClaimStubs(before.filter(x => x.id !== s.id));
-    if (s.fromShift) setClaimShiftSkipped([...skippedBefore, claimShiftStubKey(s.fromShift, s)]);
-    toast(`Removed the ${s.employer} stub`, { action: { label: 'Undo', onClick: () => { setClaimStubs(before); if (s.fromShift) setClaimShiftSkipped(skippedBefore); } } });
+    // One save: two would each save over the other, and a shift's stub stayed
+    // on (Dec 2026).
+    setClaimPrefs({ claimStubs: before.filter(x => x.id !== s.id), ...(s.fromShift ? { claimShiftSkipped: [...skippedBefore, claimShiftStubKey(s.fromShift, s)] } : {}) });
+    toast(`Removed the ${s.employer} stub`, { action: { label: 'Undo', onClick: () => setClaimPrefs({ claimStubs: before, ...(s.fromShift ? { claimShiftSkipped: skippedBefore } : {}) }) } });
   };
 }

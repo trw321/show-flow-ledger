@@ -17,7 +17,7 @@ import { roundHours } from '@/lib/hoursFormat';
 import { compareCalls, netHoursWorked } from '@/lib/payCalc';
 import { splitShifts } from '@/lib/projectGrouping';
 import {
-  claimDay, claimEmployerKey, claimMoney, claimNameOf, cleanPayrollNames, howLongText, isClaimDay, isUnclearEmployer, suggestEmployer, weekEndingFor,
+  claimDay, claimEmployerKey, claimMoney, claimNameOf, claimWithoutEmployer, cleanPayrollNames, howLongText, isClaimDay, isUnclearEmployer, renameClaimEmployer, suggestEmployer, weekEndingFor,
   type ClaimEmployer, type ClaimEmployerInfo, type ClaimStub, type ClaimUnsplit, type WeekEnd,
 } from '@/lib/unemployment';
 import { openDayAndReturn, openShiftAndReturn } from '@/lib/returnSpot';
@@ -58,7 +58,12 @@ export interface EmployerWeek {
  * period, and the details the claim form asks for. The arrow folds all of it
  * away, a form included, and opens it again.
  */
-export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [], probablySame = [] }: {
+export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [], probablySame = [], claimShiftIds = [] }: {
+  /**
+   * Its shifts on the claim, under any name linked to it: left off the claim
+   * when it's deleted. Never deleted from the calendar.
+   */
+  claimShiftIds?: string[];
   /** Its pay stubs on the claim: each one changed right on the box. */
   stubs?: ClaimStub[];
   /** Photos or PDFs of a new stub, picked on the box: read by the Pay stubs reader. */
@@ -103,7 +108,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
 }) {
   const [open, setOpen] = useState(startOpen);
   const { updateJob } = useData();
-  const { prefs, setClaimEmployers, setClaimStubs } = useUserPrefs();
+  const { prefs, setClaimEmployers, setClaimStubs, setClaimPrefs } = useUserPrefs();
   const { data: ledger } = useData();
   const dayList = (ids: string[]) => [...new Set(ids.map(id => ledger.jobs.find(j => j.id === id)?.date).filter((d): d is string => !!d))]
     .sort().map(d => claimDay(d, false)).join(', ');
@@ -125,9 +130,19 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   const [addingStub, setAddingStub] = useState(false);
   /** One of its pay stubs being changed, right where it's listed. */
   const [editingStub, setEditingStub] = useState<string | null>(null);
+  /** Asking before it's deleted from the claim. */
+  const [deleting, setDeleting] = useState(false);
+  // The question opens under the button, at the foot of the box: into view, above the tab bar.
+  const askRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (deleting) askRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [deleting]);
   // Anything open below the name: the arrow points up, and folds it all.
   const showing = open || !!draft || addingStub || linking;
-  const fold = () => { setOpen(false); setDraft(null); setAddingStub(false); setLinking(false); setEditingStub(null); };
+  const fold = () => { setOpen(false); setDraft(null); setAddingStub(false); setLinking(false); setEditingStub(null); setDeleting(false); };
+  /** Its edit form: from the pencil on top, or the Edit button under its weeks (one job, one flow). */
+  const startEdit = () => {
+    setDraft({ ...(e.info ?? {}), claimName: claimNameOf(e) }); setPayrollText((e.info?.payrollNames ?? []).join('\n'));
+    setOpen(true); setAddingStub(false); setLinking(false); setEditingStub(null); setDeleting(false);
+  };
   /** A stub's line: tap the pencil and it's the form, set to that stub. */
   const stubForm = (stub: ClaimStub) => (
     <ClaimStubForm key={stub.id} initial={stubDraftOf(stub)} id={stub.id} employerSet
@@ -182,12 +197,60 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
     if (payrollNames) clean.payrollNames = payrollNames;
     // The name it already has, shown to be changed: not another name.
     if (clean.claimName?.trim() === e.name) delete clean.claimName;
+    // A new name (owner, 2026-12-04: "make the employer editable"): renamed,
+    // its stubs and details with it, and its shifts linked, left as they are.
+    // Another employer's name joins the two, spelled as that one is.
+    const typed = (clean.claimName ?? '').trim().replace(/\s+/g, ' ');
+    if (!unclear && typed && typed !== claimNameOf(e).trim() && claimEmployerKey(typed) !== key) {
+      const to = choices.find(n => claimEmployerKey(n) === claimEmployerKey(typed)) ?? typed;
+      const { claimName: _, ...details } = clean;
+      const before = { claimEmployers: prefs.claimEmployers, claimStubs: prefs.claimStubs };
+      setClaimPrefs(renameClaimEmployer(prefs.claimEmployers, prefs.claimStubs, e.name, to, details));
+      setDraft(null);
+      toast.success(to === typed && !choices.some(n => claimEmployerKey(n) === claimEmployerKey(to)) ? `Renamed ${to}` : `${claimNameOf(e)} is now under ${to}`,
+        { duration: 8000, action: { label: 'Undo', onClick: () => setClaimPrefs(before) } });
+      return;
+    }
     const next = { ...prefs.claimEmployers };
     if (Object.keys(clean).length) next[key] = clean; else delete next[key];
     setClaimEmployers(next);
     setDraft(null);
     toast.success(`Saved ${clean.claimName || e.name}`);
   };
+
+  /**
+   * Deleted from the claim (owner, 2026-12-04): its pay stubs deleted, its
+   * shifts left off the claim and listed there to put back, never off the
+   * calendar. Undo on the message.
+   */
+  const remove = () => {
+    const before = { claimStubs: prefs.claimStubs, claimLeftOut: prefs.claimLeftOut, claimShiftSkipped: prefs.claimShiftSkipped ?? [] };
+    setClaimPrefs(claimWithoutEmployer(prefs, stubs.map(x => x.id), claimShiftIds));
+    setDeleting(false);
+    setDraft(null);
+    toast(`Deleted ${claimNameOf(e)} from the claim`, { duration: 10000, action: { label: 'Undo', onClick: () => setClaimPrefs(before) } });
+  };
+  const deleteAsk = (
+    <div ref={askRef} className="mt-2 space-y-2 border border-dot-late/60 p-2.5" data-testid="employer-delete-confirm">
+      <p className="text-[12px] font-bold text-mono">Delete {claimNameOf(e)} from the claim?</p>
+      <ul className="space-y-0.5 text-[11px] text-mono text-muted-foreground">
+        {stubs.length > 0 && <li>Its {stubs.length} pay stub{stubs.length === 1 ? ' is' : 's are'} deleted.</li>}
+        {claimShiftIds.length > 0 && <li>Its {claimShiftIds.length} shift{claimShiftIds.length === 1 ? ' stays' : 's stay'} on your calendar, left off the claim. Put {claimShiftIds.length === 1 ? 'it' : 'them'} back any time under Left off the claim.</li>}
+        {(e.linked?.length ?? 0) > 0 && <li>{e.linked!.join(', ')} {e.linked!.length === 1 ? 'goes' : 'go'} with it.</li>}
+      </ul>
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setDeleting(false)} className="pixel-button pick-off flex-1 py-1.5 text-[11px] font-bold text-mono">Keep it</button>
+        <button type="button" onClick={remove} data-testid="employer-delete-yes"
+          className="pixel-button pick-off flex-1 py-1.5 text-[11px] font-bold text-mono text-dot-late">Delete</button>
+      </div>
+    </div>
+  );
+  const deleteButton = (
+    <button type="button" onClick={() => setDeleting(d => !d)} aria-expanded={deleting} data-testid="employer-delete"
+      className="pixel-button pick-off flex min-w-[5.5rem] flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold text-mono text-dot-late">
+      <Trash2 size={12} aria-hidden /> Delete
+    </button>
+  );
 
   // The same employer under another name: everything under this one counts
   // there on the claim. The shifts and stubs themselves aren't changed.
@@ -236,6 +299,14 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           <button type="button" onClick={() => onCopy(e.gross)} aria-label={`Copy ${claimMoney(e.gross)}`} data-testid="copy-amount"
             className="neon-title flex items-center gap-1 text-base font-bold text-mono active:opacity-70">
             {claimMoney(e.gross)} <Copy size={11} className="text-[hsl(var(--sc-label))]" aria-hidden />
+          </button>
+          {/* Its edit form, from the top: the Edit button sits under all its weeks. */}
+          <button type="button" onClick={() => (draft ? setDraft(null) : startEdit())} aria-expanded={!!draft}
+            aria-label={`Edit ${claimNameOf(e)}`} data-testid="employer-edit-top"
+            className={cn('flex h-7 w-7 items-center justify-center border', draft
+              ? 'border-[hsl(var(--sc-head))] bg-[hsl(var(--sc-head)/0.2)] text-[hsl(var(--sc-head))]'
+              : 'border-[hsl(var(--sc-head)/0.6)] text-[hsl(var(--sc-head))]')}>
+            <Pencil size={13} aria-hidden />
           </button>
           {/* Add a pay stub for this employer, right here on its box. */}
           <button type="button" onClick={() => { setAddingStub(a => !a); setLinking(false); setDraft(null); setEditingStub(null); }} aria-expanded={addingStub}
@@ -476,7 +547,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
             </div>
           )}
           {open && <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" onClick={() => { setDraft({ ...(e.info ?? {}), claimName: claimNameOf(e) }); setPayrollText((e.info?.payrollNames ?? []).join('\n')); setAddingStub(false); setLinking(false); setEditingStub(null); }} data-testid="employer-edit"
+            <button type="button" onClick={startEdit} data-testid="employer-edit"
               className="pixel-button pick-off flex min-w-[5.5rem] flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold text-mono">
               <Pencil size={12} aria-hidden /> Edit
             </button>
@@ -492,7 +563,9 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                 <Copy size={12} aria-hidden /> Copy details
               </button>
             )}
+            {deleteButton}
           </div>}
+          {open && deleting && deleteAsk}
           {/* A pay stub for this employer, typed in right here. */}
           {addingStub && (
             // This box's employer, already in: asked only when the app couldn't name it.
@@ -551,7 +624,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
           </div>
           <p className={cn(LABEL, 'border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5')}>For the claim form</p>
           {([
-            ['claimName', 'Name on the claim', e.name],
+            ['claimName', 'Employer name', e.name],
             ['address', 'Address', 'e.g. 123 Main St, San Francisco, CA'],
             ['phone', 'Phone', 'e.g. (415) 555-0100'],
           ] as const).map(([field, label, placeholder]) => (
@@ -559,6 +632,11 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
               <span className={LABEL}>{label}</span>
               <Input value={draft[field] ?? ''} placeholder={placeholder} inputMode={field === 'phone' ? 'tel' : undefined}
                 onChange={ev => setDraft({ ...draft, [field]: ev.target.value })} className="text-mono text-[13px]" data-testid={`employer-${field}`} />
+              {field === 'claimName' && !unclear && (
+                <span className="block text-[11px] text-mono text-muted-foreground">
+                  Renames it on the claim, its pay stubs too. Another employer's name puts the two together. Your shifts keep their name on the calendar.
+                </span>
+              )}
             </label>
           ))}
           <label className="block space-y-1">
@@ -587,6 +665,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
             <button type="button" onClick={() => setDraft(null)} className="pixel-button pick-off flex-1 py-1.5 text-[11px] font-bold text-mono">Cancel</button>
             <button type="button" onClick={save} data-testid="employer-save" className="pixel-button pick-on flex-1 py-1.5 text-[11px] font-bold text-mono">Save</button>
           </div>
+          <div className="flex border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5">{deleteButton}</div>
+          {deleting && deleteAsk}
         </div>
       )}
     </li>

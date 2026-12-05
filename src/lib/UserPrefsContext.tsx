@@ -152,6 +152,12 @@ interface UserPrefsContextValue {
   setClaimRange: (range: { from: string; through: string; weekEnd: number }) => void;
   setClaimUseStubPay: (on: boolean) => void;
   setClaimShiftSkipped: (keys: string[]) => void;
+  /**
+   * Several claim settings in one save. Two setters called together each
+   * save over the other (each starts from the settings as they were), so a
+   * change to more than one goes through here.
+   */
+  setClaimPrefs: (patch: Partial<Pick<UserPrefs, 'claimStubs' | 'claimEmployers' | 'claimLeftOut' | 'claimShiftSkipped'>>) => void;
 }
 
 const UserPrefsContext = createContext<UserPrefsContextValue | null>(null);
@@ -210,6 +216,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   const setClaimChecked = (claimChecked: string[]) => update({ ...prefs, claimChecked });
   const setClaimLeftOut = (claimLeftOut: string[]) => update({ ...prefs, claimLeftOut });
   const setClaimShiftSkipped = (claimShiftSkipped: string[]) => update({ ...prefs, claimShiftSkipped });
+  const setClaimPrefs: UserPrefsContextValue['setClaimPrefs'] = patch => update({ ...prefs, ...patch });
   const setClaimRange = (claimRange: { from: string; through: string; weekEnd: number }) => update({ ...prefs, claimRange });
   const setClaimUseStubPay = (claimUseStubPay: boolean) => update({ ...prefs, claimUseStubPay });
   const setReminder = (kind: ReminderKind, on: boolean) => update({ ...prefs, reminders: { ...prefs.reminders, [kind]: on } });
@@ -224,7 +231,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <UserPrefsContext.Provider value={{ prefs, prefsLoaded, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimShiftSkipped, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay }}>
+    <UserPrefsContext.Provider value={{ prefs, prefsLoaded, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimShiftSkipped, setClaimPrefs, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay }}>
       {children}
     </UserPrefsContext.Provider>
   );

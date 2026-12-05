@@ -188,6 +188,50 @@ export function probablySameAs(name: string, others: string[]): string[] {
 }
 
 /**
+ * An employer renamed on the claim (owner, 2026-12-04: "make the employer
+ * editable"). Its stubs typed under the old name take the new one, its claim
+ * details move to the new name, and the old name links to it, so the
+ * calendar's shifts count there without being changed (their name picks
+ * their pay rules). The name of another employer on the claim joins the two.
+ * A new spelling of the same name ("RELIANT" to "Reliant") can't be linked to
+ * itself: it's shown as the name on the claim instead.
+ */
+export function renameClaimEmployer(
+  info: Record<string, ClaimEmployerInfo>, stubs: ClaimStub[], from: string, to: string, details: ClaimEmployerInfo = info[claimEmployerKey(from)] ?? {},
+): { claimEmployers: Record<string, ClaimEmployerInfo>; claimStubs: ClaimStub[] } {
+  const name = to.trim().replace(/\s+/g, ' ');
+  const fromKey = claimEmployerKey(from);
+  const toKey = claimEmployerKey(name);
+  const next = { ...info };
+  const keep = (k: string, v: ClaimEmployerInfo) => {
+    const kept = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined && x !== '' && !(Array.isArray(x) && x.length === 0))) as ClaimEmployerInfo;
+    if (Object.keys(kept).length) next[k] = kept; else delete next[k];
+  };
+  if (!name || toKey === fromKey) {
+    keep(fromKey, { ...details, claimName: name && name !== from.trim() ? name : undefined, linkTo: info[fromKey]?.linkTo });
+    return { claimEmployers: next, claimStubs: stubs };
+  }
+  const { linkTo: _l, claimName: _c, ...moving } = details;
+  const target = { ...(info[toKey] ?? {}) };
+  // Already linked the other way: one into the other, not a loop.
+  if (target.linkTo && claimEmployerKey(target.linkTo) === fromKey) delete target.linkTo;
+  const payrollNames = cleanPayrollNames([...(target.payrollNames ?? []), ...(moving.payrollNames ?? [])]);
+  // The employer it joins keeps what it has; the gaps come from this one.
+  keep(toKey, { ...moving, ...Object.fromEntries(Object.entries(target).filter(([, x]) => x !== undefined)), payrollNames });
+  next[fromKey] = { linkTo: name };
+  // Names linked into the old one now go straight to the new one.
+  for (const [k, v] of Object.entries(next)) {
+    if (k === fromKey || !v.linkTo || claimEmployerKey(v.linkTo) !== fromKey) continue;
+    keep(k, { ...v, linkTo: k === toKey ? undefined : name });
+  }
+  return {
+    claimEmployers: next,
+    claimStubs: stubs.map(s => (typeof s.employer === 'string' && claimEmployerKey(s.employer) === fromKey ? { ...s, employer: name } : s)),
+  };
+}
+
+
+/**
  * A pay stub, summed up: who paid, the pay period, its hours and gross.
  * For work that isn't on the calendar, the stub stands in for it on the
  * claim. Kept with your synced settings.
@@ -641,6 +685,23 @@ export interface ShiftStubOffClaim {
 /** Which shift's stub a claim stub is, for leaving it off once you've taken it off. */
 export const claimShiftStubKey = (jobId: string, stub: Pick<ClaimStub, 'start' | 'end' | 'gross'>) =>
   `${jobId}|${stub.start}|${stub.end}|${Math.round((Number(stub.gross) || 0) * 100)}`;
+
+/**
+ * An employer taken off the claim: its pay stubs deleted, and its shifts
+ * left off the claim, never off the calendar. A stub that came from a shift
+ * is kept off, or it would come straight back.
+ */
+export function claimWithoutEmployer(
+  prefs: { claimStubs: ClaimStub[]; claimLeftOut: string[]; claimShiftSkipped?: string[] }, stubIds: string[], shiftIds: string[],
+): { claimStubs: ClaimStub[]; claimLeftOut: string[]; claimShiftSkipped: string[] } {
+  const ids = new Set(stubIds);
+  const gone = prefs.claimStubs.filter(s => ids.has(s.id));
+  return {
+    claimStubs: prefs.claimStubs.filter(s => !ids.has(s.id)),
+    claimLeftOut: [...new Set([...prefs.claimLeftOut, ...shiftIds])],
+    claimShiftSkipped: [...new Set([...(prefs.claimShiftSkipped ?? []), ...gone.filter(s => s.fromShift).map(s => claimShiftStubKey(s.fromShift!, s))])],
+  };
+}
 
 export function shiftStubsOffClaim(jobs: Job[], employers: Employer[], claimStubs: ClaimStub[], from: string, through: string): ShiftStubOffClaim[] {
   const key = (start: string, end: string, gross: number) => `${start}|${end}|${Math.round(gross * 100)}`;
@@ -1443,7 +1504,8 @@ export function claimSummary(
         gross: cents(e.gross),
         estimated: cents(weekList.reduce((t, w) => t + w.lines.filter(l => l.employer.toLowerCase() === e.name.toLowerCase()).reduce((s, l) => s + (l.estimated ?? 0), 0), 0)),
         ...(e.stubSays ? { stubSays: { gross: cents(e.stubSays.gross), hours: roundHours(e.stubSays.hours), estimate: cents(e.stubSays.estimate), stubs: e.stubSays.stubs } } : {}),
-        ...(linkedInto.has(e.name.toLowerCase()) ? { linked: [...linkedInto.get(e.name.toLowerCase())!].sort() } : {}),
+        // "SF JAZZ" and "sf jazz" linked are one name: unlinked together, so shown once.
+        ...(linkedInto.has(e.name.toLowerCase()) ? { linked: [...new Map([...linkedInto.get(e.name.toLowerCase())!].reverse().map(n => [claimEmployerKey(n), n])).values()].sort() } : {}),
       };
     })
     .sort((a, b) => b.lastDay.localeCompare(a.lastDay) || a.name.localeCompare(b.name));

@@ -23,7 +23,7 @@ import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { localToday } from '@/lib/today';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { EMPLOYER_COLOURS, employerColours, employerId } from '@/lib/employerColours';
-import { WEEKDAYS, claimDay, claimEmployerOf, claimMoney, claimNameOf, claimSummary, howLongText, isClaimDay, probablySameAs, sortEmployers, sortWeeks, weekRun, type ClaimLine, type ClaimSort, type ClaimWeek, type WeekEnd } from '@/lib/unemployment';
+import { WEEKDAYS, claimDay, claimEmployerKey, claimEmployerOf, claimMoney, claimNameOf, claimSummary, howLongText, isClaimDay, probablySameAs, sortEmployers, sortWeeks, weekRun, type ClaimLine, type ClaimSort, type ClaimWeek, type WeekEnd } from '@/lib/unemployment';
 import { clearSpot, peekSpot } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
 
@@ -624,7 +624,10 @@ export default function UnemploymentPage() {
                       .filter(u => u.fits?.length && u.covered?.length && [e.name, ...(e.linked ?? [])].some(n => n.toLowerCase() === u.stub.employer.trim().toLowerCase()))
                       .map(u => ({ stub: u.stub, fits: u.fits!, days: new Set(u.covered!.map(c => c.date)).size }))}
                     shifts={claimJobs.filter(j => j.status !== 'cancelled' && isClaimDay(j.date) && j.date >= range.from && j.date <= range.through
-                      && claimEmployerOf(j, data.employers) === e.name)} />
+                      && claimEmployerOf(j, data.employers) === e.name)}
+                    // Every shift on its box, under any name linked to it: left off the claim if it's deleted.
+                    claimShiftIds={claimJobs.filter(j => j.status !== 'cancelled' && isClaimDay(j.date) && j.date >= range.from && j.date <= range.through
+                      && [e.name, ...(e.linked ?? [])].some(n => claimEmployerKey(n) === claimEmployerKey(claimEmployerOf(j, data.employers)))).map(j => j.id)} />
                 ))}
               </ul>
             )}

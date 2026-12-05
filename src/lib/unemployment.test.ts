@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Income, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
-import { claimSummary, stubsOverlap, probablySameEmployer, probablySameAs, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, claimWithoutEmployer, renameClaimEmployer, stubsOverlap, probablySameEmployer, probablySameAs, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -376,6 +376,68 @@ describe('nothing counted twice', () => {
     expect(linked.stubs.every(u => u.status === 'counted')).toBe(true);
     expect(linked.weeks.find(w => w.weekEnding === '2026-05-16')!.gross).toBe(595);
     expect(linked.weeks.find(w => w.weekEnding === '2026-05-23')!.gross).toBe(1400);
+  });
+
+  describe('an employer renamed or deleted on its box (Dec 2026)', () => {
+    const st = (id: string, employer: string, start: string, end: string, gross: number, extra: Partial<ClaimStub> = {}) => ({ id, employer, start, end, gross, hours: 8, createdAt: 'x', ...extra }) as ClaimStub;
+    const jobs = [job('j1', '2026-03-02', 'SF JAZZ'), job('j2', '2026-03-03', 'sf jazz'), job('o1', '2026-03-04', 'ODEUM')];
+    const stubs = [st('s1', 'SF Jazz', '2026-04-05', '2026-04-11', 300), st('s2', 'Odeum', '2026-04-05', '2026-04-11', 200)];
+    const run = (info: Record<string, object>, list = stubs, js = jobs) => claimSummary(js, [], EMPTY_PROFILE, '2026-01-01', '2026-06-30', 6, list, info);
+
+    it('a new name: its shifts link to it untouched, its stubs and details go with it', () => {
+      const before = run({ 'sf jazz': { address: '201 Franklin St', claimName: 'SFJAZZ' } });
+      const jazz = before.employers.find(e => e.name === 'SF JAZZ')!;
+      const r = renameClaimEmployer({ 'sf jazz': { address: '201 Franklin St', claimName: 'SFJAZZ' } }, stubs, 'SF JAZZ', '  SFJAZZ   Center ');
+      expect(r.claimEmployers).toEqual({ 'sf jazz': { linkTo: 'SFJAZZ Center' }, 'sfjazz center': { address: '201 Franklin St' } });
+      expect(r.claimStubs.map(s => s.employer)).toEqual(['SFJAZZ Center', 'Odeum']);
+      const after = run(r.claimEmployers, r.claimStubs);
+      const box = after.employers.find(e => e.name === 'SFJAZZ Center')!;
+      expect(box).toMatchObject({ gross: jazz.gross, days: jazz.days, linked: ['SF JAZZ'], info: { address: '201 Franklin St' } });
+      expect(after.employers.map(e => e.name).sort()).toEqual(['ODEUM', 'SFJAZZ Center']);
+      expect(after.gross).toBe(before.gross);
+    });
+
+    it('the name of another employer on the claim joins the two; the one joined keeps its details', () => {
+      const info = { 'sf jazz': { address: 'old', phone: '415', payrollNames: ['Cast & Crew'] }, odeum: { address: 'Odeum St', payrollNames: ['ADP'] } };
+      // Their stubs in different weeks: one employer's two stubs in one week would read as one paycheck.
+      const list = [stubs[0], { ...stubs[1], start: '2026-04-12', end: '2026-04-18' }];
+      const r = renameClaimEmployer(info, list, 'SF JAZZ', 'odeum');
+      expect(r.claimEmployers.odeum).toEqual({ address: 'Odeum St', phone: '415', payrollNames: ['ADP', 'Cast & Crew'] });
+      const after = run(r.claimEmployers, r.claimStubs);
+      expect(after.employers).toHaveLength(1);
+      expect(after.gross).toBe(run(info, list).gross);
+    });
+
+    it('renamed to a name linked into it: one into the other, not a loop', () => {
+      const info = { odeum: { linkTo: 'SF JAZZ' } };
+      expect(run(info).employers.map(e => e.name)).toEqual(['SF JAZZ']);
+      const r = renameClaimEmployer(info, stubs, 'SF JAZZ', 'Odeum');
+      expect(r.claimEmployers).toEqual({ 'sf jazz': { linkTo: 'Odeum' } });
+      expect(run(r.claimEmployers, r.claimStubs).employers.map(e => e.name.toLowerCase())).toEqual(['odeum']);
+    });
+
+    it('names linked into the old name go to the new one', () => {
+      const r = renameClaimEmployer({ odeum: { linkTo: 'SF JAZZ', phone: '1' } }, stubs, 'SF JAZZ', 'SFJAZZ Center');
+      expect(r.claimEmployers.odeum).toEqual({ linkTo: 'SFJAZZ Center', phone: '1' });
+      expect(run(r.claimEmployers, r.claimStubs).employers.map(e => e.name)).toEqual(['SFJAZZ Center']);
+    });
+
+    it('the same name spelled another way is the name on the claim; empty changes nothing', () => {
+      const same = renameClaimEmployer({ 'sf jazz': { phone: '1' } }, stubs, 'SF JAZZ', 'Sf Jazz');
+      expect(same).toEqual({ claimEmployers: { 'sf jazz': { phone: '1', claimName: 'Sf Jazz' } }, claimStubs: stubs });
+      expect(renameClaimEmployer({}, stubs, 'SF JAZZ', '  ', { phone: '2' })).toEqual({ claimEmployers: { 'sf jazz': { phone: '2' } }, claimStubs: stubs });
+      expect(renameClaimEmployer({ 'sf jazz': { claimName: 'X' } }, stubs, 'SF JAZZ', 'SF JAZZ', {})).toEqual({ claimEmployers: {}, claimStubs: stubs });
+    });
+
+    it('deleted: its stubs go, its shifts are left off the claim, a shift stub stays off', () => {
+      const list = [...stubs, st('s3', 'SF JAZZ', '2026-03-01', '2026-03-07', 900, { fromShift: 'j1' }), { id: 'junk' } as ClaimStub];
+      const out = claimWithoutEmployer({ claimStubs: list, claimLeftOut: ['x', 'j2'] }, ['s1', 's3'], ['j1', 'j2']);
+      expect(out.claimStubs.map(s => s.id)).toEqual(['s2', 'junk']);
+      expect(out.claimLeftOut).toEqual(['x', 'j2', 'j1']);
+      expect(out.claimShiftSkipped).toEqual(['j1|2026-03-01|2026-03-07|90000']);
+      const left = new Set(out.claimLeftOut);
+      expect(run({}, out.claimStubs, jobs.filter(j => !left.has(j.id))).employers.map(e => e.name)).toEqual(['ODEUM']);
+    });
   });
 
   it('finds a stub already kept for the same employer and pay period', () => {
