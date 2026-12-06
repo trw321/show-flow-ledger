@@ -39,6 +39,7 @@ import { explainPay } from '@/lib/payExplain';
 import PayEstimateCard from '@/components/PayEstimateCard';
 import PaymentProof, { ProofOpen, SourceTag, WhoPaid } from '@/components/PaymentProof';
 import StubPhotoDialog from '@/components/StubPhotoDialog';
+import MarkPaidDate, { type MarkPaidAsk } from '@/components/MarkPaidDate';
 import { ProjectHoursSummary } from '@/components/ProjectHoursSummary';
 import { projectHours } from '@/lib/projectHours';
 import { PROOF_LABELS, proofFromMatch, proofKindOf, type ProofKind } from '@/lib/paymentProof';
@@ -3441,9 +3442,11 @@ export default function CalendarPage() {
    * The 💰 on a project. If it was paid once and then unmarked, that payment —
    * the real check, the real amount — is still here, set aside; it comes back
    * rather than a new guess being recorded over it. Only a project never paid
-   * gets a new payment, at what its unpaid days were expected to pay. On a
-   * project across pay periods, all of that is true of the shift's period.
+   * gets a new payment, at what its unpaid days were expected to pay, dated
+   * the day you say it was paid (today, or another day: owner, 2026-12-06).
+   * On a project across pay periods, all of that is true of the shift's period.
    */
+  const [paidAsk, setPaidAsk] = useState<(MarkPaidAsk & { worked: Job[]; amount: number }) | null>(null);
   const markProjectPaid = async (lead: Job) => {
     const project = projectOf(lead, data.jobs, data.employers);
     const piece = pieceOf(lead);
@@ -3470,12 +3473,17 @@ export default function CalendarPage() {
       setSelectedJobId(lead.id);
       return;
     }
+    setPaidAsk({ what: lead.name || lead.client || 'This project', amount, worked });
+  };
+  /** Mark paid's answer: the payment, on the day picked. */
+  const recordMarkedPaid = async (worked: Job[], amount: number, day: string) => {
     const created = await addIncome({
       jobId: worked[0].id, client: worked[0].client, description: 'Marked paid', amount, matchProof: { ...proofFromMatch('marked'), covers: worked.map(j => j.id) },
-      date: localToday(), status: 'paid', enteredByHand: true,
+      date: day, status: 'paid', enteredByHand: true,
     });
     rain();
-    undoToast(`Marked paid — $${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, () => void deleteIncome(created.id));
+    const on = day === localToday() ? '' : ` on ${showDay(day, 'MMM d')}`;
+    undoToast(`Marked paid${on} — ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, () => void deleteIncome(created.id));
   };
 
   /**
@@ -4347,6 +4355,10 @@ export default function CalendarPage() {
 
       {/* ── Export ─────────────────────────────────────────────────────────── */}
       <LedgerExport jobs={data.jobs} expenses={data.expenses} income={data.income} employers={data.employers} payer={prefs.payer} />
+
+      {/* Mark paid: today, or another day. Every Mark paid on the page asks with this. */}
+      <MarkPaidDate ask={paidAsk} onClose={() => setPaidAsk(null)}
+        onPick={day => { if (paidAsk) void recordMarkedPaid(paidAsk.worked, paidAsk.amount, day); }} />
 
       <Dialog open={!!selectedDate} onOpenChange={(o) => !o && closeDialog()}>
         <DialogContent

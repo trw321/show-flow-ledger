@@ -9,6 +9,7 @@ import { AUTO_MATCH_THRESHOLD, nameSimilarity, resolveEmployer } from './employe
 import { roundHours } from './hoursFormat';
 import { matchStubToShifts } from './stubMatching';
 import { samePaycheckGroups } from './samePaycheck';
+import { projectKeysFor } from './projectGrouping';
 import { proofKindOf } from './paymentProof';
 
 /**
@@ -838,14 +839,22 @@ const isGuess = (i: Income) => proofKindOf(i) === 'marked';
  * The day each shift was paid: the date of the paycheck that paid it, the
  * last one when it came in parts. A deposit and the stub for the same pay
  * are one paycheck, dated by the earlier (the check date, not the day the
- * bank showed it). A "Mark paid" tap counts, dated the day it was tapped.
+ * bank showed it). A "Mark paid" counts, on the day you said it was paid.
  * A Local 8 savings-plan payout never paid a shift.
  */
 export function shiftPayDates(jobs: Job[], income: Income[], employers: Employer[], payer: PayerProfile): Map<string, string> {
   const out = new Map<string, string>();
-  const paid = income.filter(c => c.status === 'paid' && c.jobId && isClaimDay(c.date) && !isSavingsPlanPayout(c.client, c.description));
-  if (paid.length === 0) return out;
-  const groups = samePaycheckGroups(paid, { money: true });
+  const dated = income.filter(c => c.status === 'paid' && c.jobId && isClaimDay(c.date) && !isSavingsPlanPayout(c.client, c.description));
+  if (dated.length === 0) return out;
+  // A "Mark paid" stands for its project's pay until a real record of that
+  // project's pay comes in, then the real one's date counts. Project by
+  // project: one real check anywhere in the ledger used to drop every Mark
+  // paid, and their shifts read "not paid yet" (2026-12-06).
+  const keys = projectKeysFor(jobs, employers);
+  const projectOf = (c: Income) => keys.get(c.jobId ?? '') ?? c.jobId ?? '';
+  const realIn = new Set(dated.filter(c => c.matchProof?.kind !== 'marked').map(projectOf));
+  const paid = dated.filter(c => c.matchProof?.kind !== 'marked' || !realIn.has(projectOf(c)));
+  const groups = samePaycheckGroups(paid);
   const dropped = new Set(groups.flatMap(g => g.repeats.map(c => c.id)));
   const once = income.filter(i => !dropped.has(i.id));
   const shared = paidWork(jobs, once, employers, payer);

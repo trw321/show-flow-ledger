@@ -553,7 +553,7 @@ export default function UnemploymentPage() {
             {view === 'weeks' && payBy ? (
               <>
               <p className="text-[11px] text-mono text-muted-foreground" data-testid="pay-groups-note">
-                Pay dates come from the payments matched to your shifts and the pay date on each stub. A "Mark paid" counts on the day it was marked.
+                Pay dates come from the payments matched to your shifts and the pay date on each stub. A "Mark paid" counts on the day you said it was paid.
               </p>
               <ul className="neon-well divide-y divide-[hsl(var(--sc-head)/0.25)]" data-testid="claim-pay-groups">
                 {payGroups.length === 0 && <li className="px-3 py-2.5 text-[11px] text-mono text-muted-foreground">No money in your dates.</li>}

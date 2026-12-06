@@ -24,3 +24,8 @@ export function localToday(now: Date = new Date()): string {
   const day = String(now.getDate()).padStart(2, '0');
   return `${now.getFullYear()}-${month}-${day}`;
 }
+
+/** A day given as when something was paid: a real YYYY-MM-DD, and not after today. */
+export function paidDayOk(day: string, today: string = localToday()): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && isValid(parseISO(day)) && day <= today;
+}

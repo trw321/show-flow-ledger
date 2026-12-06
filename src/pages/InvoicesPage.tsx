@@ -8,6 +8,7 @@ import { proofFromMatch } from '@/lib/paymentProof';
 import { useUserPrefs, type InvoiceFrom } from '@/lib/UserPrefsContext';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
 import SectionSwitch from '@/components/SectionSwitch';
+import MarkPaidDate from '@/components/MarkPaidDate';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,7 +18,7 @@ import { effectiveHoursWorked } from '@/lib/payCalc';
 import { nameSimilarity } from '@/lib/employerMatch';
 import { crewShiftWorked } from '@/lib/crew';
 import { alreadyInvoiced, invoiceOverdue, invoiceTotal, lineForCrewShift, lineForShift, liveInvoice, nextInvoiceNumber, paymentsForInvoice } from '@/lib/invoices';
-import { localToday } from '@/lib/today';
+import { localToday, showDay } from '@/lib/today';
 import { cn } from '@/lib/utils';
 import { roundHours } from '@/lib/hoursFormat';
 
@@ -264,19 +265,21 @@ export default function InvoicesPage() {
     await updateInvoice(v.id, { status: 'sent', paidIncomeIds: undefined });
   };
 
-  /** The money is in: a payment for each project it billed, so the calendar shows them paid. */
-  const markPaid = async (v: Invoice) => {
+  /** Mark paid asks when first (today, or another day), as the calendar's does. */
+  const [paidAsk, setPaidAsk] = useState<Invoice | null>(null);
+  /** The money is in: a payment for each project it billed, on the day picked, so the calendar shows them paid. */
+  const markPaid = async (v: Invoice, day: string) => {
     const ids: string[] = [];
     for (const p of paymentsForInvoice(v, data.jobs, data.employers)) {
       const created = await addIncome({
         jobId: p.jobId, client: v.client, description: `Invoice ${v.number}`, amount: p.amount,
-        date: today, status: 'paid', invoiceNumber: v.number,
+        date: day, status: 'paid', invoiceNumber: v.number,
         matchProof: proofFromMatch('invoice', { percent: 100, level: 'high', expected: p.amount, reasons: [{ text: `Invoice ${v.number} billed these shifts`, good: true }] }),
       });
       ids.push(created.id);
     }
     await updateInvoice(v.id, { status: 'paid', paidIncomeIds: ids, lines: v.lines });
-    toast.success(`${v.number} paid — ${money(invoiceTotal(v))}`, {
+    toast.success(`${v.number} paid${day === localToday() ? '' : ` on ${showDay(day, 'MMM d')}`} — ${money(invoiceTotal(v))}`, {
       duration: 8000,
       action: { label: 'Undo', onClick: () => void unmarkPaid({ ...v, status: 'paid', paidIncomeIds: ids }) },
     });
@@ -349,7 +352,7 @@ export default function InvoicesPage() {
                       <button type="button" onClick={() => void updateInvoice(v.id, { status: 'sent', lines: v.lines })} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Send size={12} /> Mark sent</button>
                     )}
                     {v.status !== 'paid' ? (
-                      <button type="button" onClick={() => void markPaid(v)} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Check size={12} /> Mark paid</button>
+                      <button type="button" onClick={() => setPaidAsk(v)} data-testid="invoice-mark-paid" className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Check size={12} /> Mark paid</button>
                     ) : (
                       <button type="button" onClick={() => void unmarkPaid(v)} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Undo2 size={12} /> Undo paid</button>
                     )}
@@ -388,6 +391,8 @@ export default function InvoicesPage() {
           </DialogContent>
         </Dialog>
       </div>
+      <MarkPaidDate ask={paidAsk ? { what: `Invoice ${paidAsk.number}`, amount: invoiceTotal(paidAsk) } : null} onClose={() => setPaidAsk(null)}
+        onPick={day => { if (paidAsk) void markPaid(paidAsk, day); }} />
     </SpacePageWrapper>
   );
 }

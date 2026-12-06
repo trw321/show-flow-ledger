@@ -1227,6 +1227,24 @@ describe('work week, pay week and pay date kept apart (owner, 2026-12-05)', () =
     expect(payDatesText({ '2026-03-13': { gross: 400, estimated: 0 }, '': { gross: 400, estimated: 400 } })).toBe('paid Mar 13, 2026 · $400.00 not paid yet');
   });
 
+  it("a Mark paid counts on the day given, until its own project's real pay comes in, whatever else was paid (2026-12-06)", () => {
+    const marked = (id: string, jobId: string, client: string, date: string, amount: number) =>
+      ({ id, jobId, client, description: 'Marked paid', amount, date, status: 'paid', enteredByHand: true, createdAt: 'x', matchProof: { kind: 'marked', at: 'x', covers: [jobId] } }) as Income;
+    const shifts = [job('d1', '2026-12-02', 'MOSCONE'), job('d2', '2026-12-03', 'ODEUM'), job('g1', '2026-11-18', 'GSW'), job('m1', 'Nov 5', 'ODEUM')];
+    const money = [
+      marked('a', 'd1', 'MOSCONE', '2026-12-06', 550),
+      marked('b', 'd2', 'ODEUM', '2026-12-04', 320),
+      // A real payment for another project: it used to drop every Mark paid in the ledger.
+      { ...pay('v', 'g1', '2026-11-30', 600), client: 'GSW', matchProof: { kind: 'invoice', at: 'x' } } as Income,
+      // Messy: a date that isn't one, an amount that isn't one.
+      { id: 'junk', jobId: 'm1', client: 'ODEUM', description: 'x', amount: 'abc', date: 'Nov 5', status: 'paid', createdAt: 'x' } as unknown as Income,
+    ];
+    expect([...shiftPayDates(shifts, money, [], EMPTY_PROFILE)].sort()).toEqual([['d1', '2026-12-06'], ['d2', '2026-12-04'], ['g1', '2026-11-30']]);
+    // MOSCONE's real check comes in (the 3rd, for less than the guess): its date counts now.
+    const real = { ...pay('r', 'd1', '2026-12-03', 512), client: 'MOSCONE' } as Income;
+    expect([...shiftPayDates(shifts, [...money, real], [], EMPTY_PROFILE)].sort()).toEqual([['d1', '2026-12-03'], ['d2', '2026-12-04'], ['g1', '2026-11-30']]);
+  });
+
   it('pay weeks and pay dates: the same money, put together by when it was paid', () => {
     const s = claimSummary(jobs, [], EMPTY_PROFILE, '2026-03-01', '2026-03-31', 6, [], {}, false, income);
     const byWeek = claimPayGroups(s, 'payWeek');
