@@ -638,6 +638,18 @@
       radial-gradient(ellipse 55% 35% at 85% 80%, hsl(var(--accent) / 0.12), transparent 60%);
     animation: haze-drift 14s ease-in-out infinite;
   }
+  /* On a computer, nothing loops forever in the background (Dec 2026, see
+     backgroundClock.ts): any one loop kept the whole page redrawing 60 times
+     a second on a laptop. The haze holds still halfway through its drift
+     (about 1% over 14 seconds). A 6th/7th day's sheen sweeps twice when the
+     month shows, then rests; the 6th/7th-day tags' shine slides once. */
+  @media (pointer: fine) {
+    .haze-fog { animation: none; opacity: 0.85; }
+    .sheen-6::after,
+    .sheen-7::after { animation-iteration-count: 2; }
+    .premium-6,
+    .premium-7 { animation-iteration-count: 1; }
+  }
 }
 
 @keyframes flame-flicker {

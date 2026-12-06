@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { onBackgroundTick } from '@/lib/backgroundClock';
 
 type VortexPhase = 'idle' | 'pulling' | 'vortex' | 'flash' | 'settling';
 
@@ -19,8 +20,8 @@ interface Star {
   alpha: number;
 }
 
-/** At rest, frames per drawing: about 20 drawings a second. */
-const RESTING_STEPS = 3;
+/** One frame at 60 a second: how far the stars move in one step. */
+const FRAME_MS = 1000 / 60;
 
 interface Particle {
   angle: number;
@@ -35,10 +36,13 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
   const phaseRef = useRef<VortexPhase>(phase);
   const rafRef = useRef<number>(0);
   const flashAlphaRef = useRef(0);
+  /** Back to drawing every frame, when the vortex or the flash starts. */
+  const wakeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     phaseRef.current = phase;
     if (phase === 'flash') flashAlphaRef.current = 1;
+    wakeRef.current?.();
   }, [phase]);
 
   useEffect(() => {
@@ -53,10 +57,17 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
     const lowPower = (navigator.hardwareConcurrency ?? 4) <= 2;
     const starCount = starCountOverride ?? (lowPower ? 40 : 80);
 
+    // A new size clears the canvas, so only when it really changed, and the
+    // sky is drawn again at once rather than at the next tick.
+    let redraw: (() => void) | null = null;
     const ro = new ResizeObserver(entries => {
       for (const entry of entries) {
-        canvas.width = entry.contentRect.width;
-        canvas.height = entry.contentRect.height;
+        const w = Math.round(entry.contentRect.width);
+        const h = Math.round(entry.contentRect.height);
+        if (canvas.width === w && canvas.height === h) continue;
+        canvas.width = w;
+        canvas.height = h;
+        redraw?.();
       }
     });
     ro.observe(canvas);
@@ -99,23 +110,14 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
     }
 
     let t = 0;
-    let frame = 0;
 
-    const draw = () => {
-      rafRef.current = requestAnimationFrame(draw);
+    /** One drawing, everything moved on by `steps` frames' worth. */
+    const paint = (steps: number) => {
       const w = canvas.width;
       const h = canvas.height;
       const cx = w / 2;
       const cy = h / 2;
       const currentPhase = phaseRef.current;
-      // At rest the stars only drift, so they're drawn every third frame.
-      // Each drawing is the whole canvas, as tall as the page, and drawn
-      // every frame it kept a laptop busy just showing the calendar (Dec
-      // 2026: 20-odd ms a frame). They move as far as before, three steps
-      // at a time.
-      const resting = currentPhase === 'idle' && flashAlphaRef.current === 0;
-      const steps = resting ? RESTING_STEPS : 1;
-      if (resting && ++frame % RESTING_STEPS !== 0) return;
 
       ctx.clearRect(0, 0, w, h);
 
@@ -216,10 +218,46 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
       t += steps;
     };
 
-    rafRef.current = requestAnimationFrame(draw);
+    // At rest the stars only drift, so they move on the background clock,
+    // in the same frame as the lamp (see backgroundClock.ts), not every
+    // frame: each drawing is the whole canvas, and frame after frame it kept
+    // a laptop busy just showing a page (Dec 2026). They move as far as
+    // before, a few steps at a time. The vortex and the flash still draw
+    // every frame.
+    const resting = () => phaseRef.current === 'idle' && flashAlphaRef.current === 0;
+    let stopTicking: (() => void) | null = null;
+    let lastDraw = performance.now();
+    const go = (now: number) => {
+      rafRef.current = 0;
+      if (resting()) {
+        // As far as the frames gone by: at most 10, back from a hidden tab.
+        const steps = Math.min(10, Math.max(1, Math.round((now - lastDraw) / FRAME_MS)));
+        lastDraw = now;
+        paint(steps);
+        stopTicking ??= onBackgroundTick(go);
+        return;
+      }
+      stopTicking?.();
+      stopTicking = null;
+      lastDraw = now;
+      paint(1);
+      rafRef.current = requestAnimationFrame(go);
+    };
+    wakeRef.current = () => {
+      if (resting() || !stopTicking) return;
+      stopTicking();
+      stopTicking = null;
+      rafRef.current = requestAnimationFrame(go);
+    };
+    redraw = () => { if (resting()) paint(1); };
+    // The first drawing straight away, so a page never shows without its sky.
+    go(performance.now());
 
     return () => {
       cancelAnimationFrame(rafRef.current);
+      stopTicking?.();
+      wakeRef.current = null;
+      redraw = null;
       ro.disconnect();
     };
   }, [starCountOverride]);

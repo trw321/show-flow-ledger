@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import LampBulb from '@/components/LampBulb';
+import { onBackgroundTick } from '@/lib/backgroundClock';
 
 // The boot screen's bulb, looping forever instead of tracking load progress.
 // Shared by both page wrappers so the filament reads as the app's mark on
@@ -30,7 +31,8 @@ export default function BreathingLamp({ size = 78, hot = false }: { size?: numbe
       const start = Date.now();
       let nextStutter = start + 2000 + Math.random() * 3000;
       let stutterFrom = -1;
-      const interval = setInterval(() => {
+      // On the background clock, in the same frame as the stars (see backgroundClock.ts).
+      return onBackgroundTick(() => {
         const now = Date.now();
         const wave = (Math.sin(((now - start) / HOT_BREATHE_MS) * Math.PI * 2) + 1) / 2;
         let level = 72 + wave * 28;
@@ -44,17 +46,15 @@ export default function BreathingLamp({ size = 78, hot = false }: { size?: numbe
           }
         }
         setProgress(level);
-      }, 50);
-      return () => clearInterval(interval);
+      });
     }
     if (still) return;
     const start = Date.now();
-    const interval = setInterval(() => {
+    return onBackgroundTick(() => {
       const elapsed = Date.now() - start;
       const wave = (Math.sin((elapsed / BREATHE_PERIOD_MS) * Math.PI * 2) + 1) / 2;
       setProgress(50 + wave * 50);
-    }, 50);
-    return () => clearInterval(interval);
+    });
   }, [hot]);
 
   return (
