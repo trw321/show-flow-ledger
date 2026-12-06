@@ -6,7 +6,7 @@ import { CalendarPlus, Camera, Check, ChevronDown, ChevronRight, FolderOpen, Loa
 import StubEditor from '@/components/StubEditor';
 import StubPhoto from '@/components/StubPhoto';
 import ClaimStubForm, { stubDraftOf, type StubDraft, type StubValues } from '@/components/ClaimStubForm';
-import { multiWeek, periodText } from '@/lib/stubPeriod';
+import { multiWeek, outsideClaim, periodText, type ClaimRange } from '@/lib/stubPeriod';
 import { aiFetch } from '@/lib/aiSwitch';
 import { readFileAsDataUrl, resizeImageForStorage } from '@/lib/imageResize';
 import { isPdf, pdfPageImages } from '@/lib/pdfImage';
@@ -23,7 +23,7 @@ import {
 } from '@/lib/unemployment';
 import { openShiftAndReturn } from '@/lib/returnSpot';
 import { paidShiftIds } from '@/lib/payPeriods';
-import { stubOfferWindow, stubShiftOffers, type OfferWindow, type StubShiftOffer } from '@/lib/stubShiftOffers';
+import { nearestOutsidePeriod, outsideText, stubOfferWindow, stubShiftOffers, type OfferWindow, type StubShiftOffer } from '@/lib/stubShiftOffers';
 import { stubPaidPayment } from '@/lib/markPaid';
 import { settleStubRead, type SettledStub } from '@/lib/stubRead';
 import { cn } from '@/lib/utils';
@@ -82,6 +82,9 @@ interface Found {
 }
 
 /** Enough to add: an employer, a pay period, and its hours or gross. */
+/** A "picture" that is pasted text: sent as text, never saved as a photo. */
+const PASTED = 'text:';
+
 const isComplete = (f: Found) => !!f.employer && !!f.start && !!f.end && (f.hours > 0 || f.gross > 0);
 
 /** Which kinds of evidence agreed, in a word or two each. */
@@ -120,8 +123,11 @@ function StubMore({ more, rate, testId }: {
 }
 
 /** What a stub came to on the claim, in a tag and a few words. */
-function StubStatus({ use }: { use?: StubUse }) {
-  if (!use) return <span className={cn(TAG, 'border-border text-muted-foreground')}>Outside dates</span>;
+function StubStatus({ use, stub, range }: { use?: StubUse; stub: { start?: string; end?: string }; range?: ClaimRange }) {
+  if (!use) {
+    const why = outsideClaim(stub.start, stub.end, range);
+    return <><span className={cn(TAG, 'border-border text-muted-foreground')}>Outside dates</span>{why && <span className="text-muted-foreground" data-testid="stub-outside-why">{why}</span>}</>;
+  }
   if (use.status === 'counted') {
     return <><span className={cn(TAG, GOLD)}>Counted</span><span className="text-muted-foreground">nothing on the calendar for it</span></>;
   }
@@ -171,7 +177,7 @@ function StubStatus({ use }: { use?: StubUse }) {
  * which to keep. Only the summaries are kept, never the photo. With AI-free
  * mode on, nothing is sent and stubs are typed in.
  */
-export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, request, readRequest, filesRequest }: {
+export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, request, readRequest, filesRequest, textRequest }: {
   /** The stubs with pay periods in the claim's dates, and what became of each. */
   uses: StubUse[];
   employerNames: string[];
@@ -183,6 +189,8 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   readRequest?: { url: string; paymentId: string; photoRef: string; nonce: number } | null;
   /** Stub files given to the Calendar's box: read like files picked here. */
   filesRequest?: { files: File[]; nonce: number } | null;
+  /** A pay stub pasted as text in the Calendar's box: read the same way. */
+  textRequest?: { text: string; nonce: number } | null;
 }) {
   const { prefs, setClaimStubs, setClaimShiftSkipped } = useUserPrefs();
 
@@ -293,6 +301,17 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
 
   /** What the reader finds on one picture. */
   const readOne = async (image: string): Promise<Record<string, unknown>[]> => {
+    // Pasted text, not a picture.
+    if (image.startsWith(PASTED)) {
+      const resp = await aiFetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/parse-statement`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}` },
+        body: JSON.stringify({ text: image.slice(PASTED.length), type: 'paystubs' }),
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(body.error || 'Could not read the stub');
+      return Array.isArray(body.paystubs) ? body.paystubs : [];
+    }
     const blob = await (await fetch(image)).blob();
     const small = await resizeImageForStorage(new File([blob], 'stubs.jpg', { type: blob.type || 'image/jpeg' }));
     const resp = await aiFetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/parse-statement`, {
@@ -452,6 +471,16 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     if (ready.length > 0) await readImages(ready);
   };
 
+  // Stub text pasted in the Calendar's box, read once.
+  const textDone = useRef<number | null>(null);
+  useEffect(() => {
+    if (!textRequest?.text || textDone.current === textRequest.nonce || reading) return;
+    textDone.current = textRequest.nonce;
+    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setReadFrom('the pasted text');
+    void readImages([PASTED + textRequest.text]);
+  }, [textRequest?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Stub files from the Calendar's box, read once each.
   const filesDone = useRef<number | null>(null);
   useEffect(() => {
@@ -497,7 +526,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       // Each picture a kept stub was read from goes up once, private to the
       // account, and every stub read off it keeps it as its proof.
       const photos = new Map<number, string | null>();
-      const pictures = [...new Set(kept.filter(f => !f.photoRef).map(f => f.image).filter((n): n is number => n != null && !!foundImages[n]))];
+      const pictures = [...new Set(kept.filter(f => !f.photoRef).map(f => f.image).filter((n): n is number => n != null && !!foundImages[n] && !foundImages[n].startsWith(PASTED)))];
       if (user) {
         for (const n of pictures) photos.set(n, await saveClaimStubPhoto(foundImages[n], user.id, `claim-${n}`));
         if ([...photos.values()].some(ref => !ref)) toast.error("Couldn't keep every photo. The stubs are added: add a photo from a stub's Stub tag.");
@@ -579,7 +608,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   // way a payment is (owner, 2026-12-06). Not shifts a payment or another
   // stub already stands for, nor ones picked for another paycheck here.
   const offersFor = useMemo(() => {
-    const out = new Map<string, { window: OfferWindow | null; offers: StubShiftOffer[] }>();
+    const out = new Map<string, { window: OfferWindow | null; offers: StubShiftOffer[]; nearest?: ReturnType<typeof nearestOutsidePeriod> }>();
     if (!found) return out;
     const tied = new Set([...stubs.flatMap(s => s.shiftIds ?? []), ...uses.flatMap(u => (u.covered ?? []).map(c => c.jobId))]);
     for (const f of found) {
@@ -591,9 +620,12 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       // From what was read, not from what a pick filled in.
       const was = f.read ?? f;
       const stub = { employer: was.employer, payrollCompany: f.more?.payrollCompany, start: was.start, end: was.end, paidOn: f.paidOn, gross: f.gross, days: f.days?.map(d => d.date) };
+      const ctx = { allJobs: data.jobs, employers: data.employers, payer: prefs.payer, paidJobIds: paidIds, taken };
+      const offers = stubShiftOffers(stub, ctx);
       out.set(f.key, {
         window: stubOfferWindow(stub),
-        offers: stubShiftOffers(stub, { allJobs: data.jobs, employers: data.employers, payer: prefs.payer, paidJobIds: paidIds, taken }),
+        offers,
+        ...(offers.length === 0 ? { nearest: nearestOutsidePeriod(stub, ctx) } : {}),
       });
     }
     return out;
@@ -738,6 +770,14 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                       {f.weeks && ` · ${f.weeks.length} week${f.weeks.length === 1 ? '' : 's'} on it`}
                       {f.paidOn && ` · paid ${claimDay(f.paidOn, false)}`}
                     </p>
+                    {(() => {
+                      const why = outsideClaim(f.start, f.end, prefs.claimRange);
+                      return why && (
+                        <p className="text-[11px] text-mono" data-testid="stub-found-outside">
+                          <span className={cn(TAG, GOLD)}>Outside your dates</span> <span className="text-muted-foreground">{why}</span>
+                        </p>
+                      );
+                    })()}
                     {f.net ? <p className="text-[11px] text-muted-foreground" data-testid="stub-found-net">Take-home {claimMoney(f.net)} · not counted (the claim is gross)</p> : null}
                     <StubMore more={f.more} rate={f.rate} testId="stub-found-more" />
                     {f.doubt && (
@@ -769,11 +809,19 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                     )}
                     {(() => {
                       const o = offersFor.get(f.key);
-                      if (!o?.window || fixing === f.key || (isComplete(f) && !f.offerKey && o.offers.length === 0)) return null;
-                      const where = o.window.by === 'period' ? 'in its pay period' : `in the month before ${claimDay(o.window.date, false)}`;
+                      if (!o?.window || fixing === f.key || (isComplete(f) && !f.offerKey && o.offers.length === 0 && !o.nearest)) return null;
+                      const where = o.window.by === 'period' ? `in its pay period, ${periodText(o.window.from, o.window.through)}` : `in the month before ${claimDay(o.window.date, false)}`;
+                      // Nothing in the period: the nearest shift outside it, so it's plain why.
+                      const near = o.offers.length === 0 ? o.nearest : undefined;
                       return (
                         <div className="mt-1.5 space-y-1" data-testid="stub-offers">
                           <p className="text-[11px] text-muted-foreground">{o.offers.length > 0 ? `Unpaid shifts ${where}. Tap the one it paid:` : `No unpaid shifts on the calendar ${where}.`}</p>
+                          {near && (
+                            <p className="text-[11px] text-dot-overdue" data-testid="stub-offer-near">
+                              Nearest: {near.job.name?.trim() || near.job.client} on {claimDay(near.job.date, false)}, {outsideText(near.days)}{near.paid ? ', and a payment already covers it' : ''}.
+                              {' '}If the stub's dates were read wrong, fix them (pencil).
+                            </p>
+                          )}
                           {o.offers.map(offer => {
                             const on = f.offerKey === offer.key;
                             const first = offer.shifts[0].date;
@@ -874,7 +922,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                 </button>
               )}
               <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-mono" data-testid="stub-status">
-                <StubStatus use={uses.find(u => u.stub.id === s.id)} />
+                <StubStatus use={uses.find(u => u.stub.id === s.id)} stub={s} range={prefs.claimRange} />
               </p>
               {/* Far from the calendar: worth a look, and why. */}
               {(() => {

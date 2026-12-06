@@ -11,6 +11,7 @@ import { matchStubToShifts } from './stubMatching';
 import { samePaycheckGroups } from './samePaycheck';
 import { projectKeysFor } from './projectGrouping';
 import { proofKindOf } from './paymentProof';
+import { typedGross } from './shiftGross';
 
 /**
  * What an unemployment claim asks of your work: for a stretch of dates the
@@ -44,6 +45,10 @@ export interface ClaimLine {
    * from what landed (see depositPayForRated), not the estimate.
    */
   fromDeposit?: boolean;
+  /** Some of its shifts have a gross you typed: it counts over anything else. */
+  fromTyped?: boolean;
+  /** The calendar shifts in it, to change their gross from the claim. */
+  shiftIds?: string[];
   /** The part of its gross that's still the app's estimate: no stub and no money behind it. */
   estimated?: number;
   /**
@@ -944,6 +949,9 @@ export function knownGross(payment: Income, jobs?: Job[]): number | undefined {
  * has it in (Yerba Buena, Sep 2026: 16 h at $57.39 + 8% = $991.68 gross).
  */
 export function wagesGross(job: Job, jobs: Job[], employers: Employer[], payer: PayerProfile): number {
+  // A gross you typed for it is what it was paid (shiftGross).
+  const typed = typedGross(job);
+  if (typed !== undefined) return typed;
   const b = jobPayBreakdown(job, jobs, employers, payer);
   return b.gross + b.vacation;
 }
@@ -1187,10 +1195,13 @@ export function claimSummary(
     const week = weeks.get(weekEndingFor(job.date, weekEnd));
     if (!week) continue;
     const estimate = wagesGross(job, jobs, employers, payer);
-    const fromCheck = checkPay.get(job.id);
-    const fromNet = fromCheck === undefined ? netPay.get(job.id) : undefined;
-    const fromDeposit = fromCheck === undefined && fromNet === undefined ? depositPay.get(job.id) : undefined;
-    const gross = fromCheck ?? fromNet ?? fromDeposit ?? estimate;
+    // A gross you typed for the shift counts over a stub's share or what landed.
+    const typed = typedGross(job);
+    const fromCheck = typed === undefined ? checkPay.get(job.id) : undefined;
+    const fromNet = typed === undefined && fromCheck === undefined ? netPay.get(job.id) : undefined;
+    const fromDeposit = typed === undefined && fromCheck === undefined && fromNet === undefined ? depositPay.get(job.id) : undefined;
+    const gross = typed ?? fromCheck ?? fromNet ?? fromDeposit ?? estimate;
+    const proven = typed !== undefined || provenPay(job.id) !== undefined;
     const hours = job.pto ? 0 : netHoursWorked(job);
     // Nothing worked or paid: a plan, not work.
     if (gross <= 0 && hours <= 0) continue;
@@ -1204,8 +1215,10 @@ export function claimSummary(
     if (fromCheck) line.fromCheck = true;
     if (fromNet) line.fromNet = true;
     if (fromDeposit) line.fromDeposit = true;
-    if (provenPay(job.id) === undefined) line.estimated = (line.estimated ?? 0) + gross;
-    notePay(line, payDay.get(job.id) ?? '', gross, provenPay(job.id) === undefined ? gross : 0);
+    if (typed !== undefined) line.fromTyped = true;
+    (line.shiftIds ??= []).push(job.id);
+    if (!proven) line.estimated = (line.estimated ?? 0) + gross;
+    notePay(line, payDay.get(job.id) ?? '', gross, proven ? 0 : gross);
     line.hours += hours;
     line.gross += gross;
     week.hours += hours;
@@ -1414,7 +1427,9 @@ export function claimSummary(
     // gross: the estimate, to compare with; counted: what its line has for it (a payment's stub, else the estimate).
     const workedAll = shifts.map(j => {
       const gross = wagesGross(j, jobs, employers, payer);
-      return { job: j, date: j.date, hours: j.pto ? 0 : netHoursWorked(j), gross, counted: provenPay(j.id) ?? gross, guessed: provenPay(j.id) === undefined };
+      // What its line has for it: a gross you typed, else real money or a stub, else the estimate.
+      const typed = typedGross(j);
+      return { job: j, date: j.date, hours: j.pto ? 0 : netHoursWorked(j), gross, counted: typed ?? provenPay(j.id) ?? gross, guessed: typed === undefined && provenPay(j.id) === undefined };
     })
       .filter(x => x.hours > 0 || x.counted > 0)
       .sort((x, y) => x.date.localeCompare(y.date));
@@ -1873,4 +1888,25 @@ export function stubShifts(stub: ClaimStub, now: string): Omit<Job, 'id' | 'crea
     notes: note,
     modifiedAt: now,
   }));
+}
+
+/**
+ * The amounts a claim line adds up, when it's more than one (owner,
+ * 2026-12-06: two checks in one week total right, "but i want to see the
+ * numbers that are added, to make sure in my records"): each pay date's,
+ * else each pay stub's part. Empty when it's one amount.
+ */
+export function lineParts(line: Pick<ClaimLine, 'byPayDate' | 'stubs' | 'gross'>): { label: string; gross: number }[] {
+  const by = line.byPayDate ?? {};
+  const dated = Object.keys(by).filter(isClaimDay).sort();
+  const keys = [...dated, ...(by[''] ? [''] : [])].filter(k => Math.abs(by[k].gross) >= 0.005);
+  if (keys.length >= 2) {
+    return keys.map(k => ({
+      label: k ? `paid ${format(parseISO(k), 'MMM d')}` : by[k].estimated + 0.005 >= by[k].gross ? 'estimate' : 'no pay date',
+      gross: cents(by[k].gross),
+    }));
+  }
+  const stubs = (line.stubs ?? []).filter(s => s.role !== 'says' && s.gross > 0);
+  if (stubs.length >= 2) return stubs.map((s, i) => ({ label: `stub ${i + 1}`, gross: cents(s.gross) }));
+  return [];
 }

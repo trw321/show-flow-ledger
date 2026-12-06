@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { stubFilesFor } from '@/lib/stubHandoff';
+import { stubFilesFor, stubTextFor } from '@/lib/stubHandoff';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import ClaimExcelPicker from '@/components/ClaimExcelPicker';
 import { EMPLOYER_COLUMNS, PAID_COLUMNS, STUB_COLUMNS, WEEK_COLUMNS, payDateRows, payDaysCell, shapeSheet, type ClaimExcelPicks, type ClaimRow } from '@/lib/claimExcel';
-import { ArrowLeft, Check, ChevronDown, Copy, Download, Plus } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Copy, Download, Pencil, Plus } from 'lucide-react';
+import ShiftGrossEditor from '@/components/ShiftGrossEditor';
 import { format, parseISO, subMonths } from 'date-fns';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
 import DateWheels, { Wheel } from '@/components/DateWheels';
@@ -23,7 +24,7 @@ import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { localToday } from '@/lib/today';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { EMPLOYER_COLOURS, employerColours, employerId } from '@/lib/employerColours';
-import { claimPayGroups, payDatesText, payGroupLabel, shortDays, sortPayGroups, workWeeksText, type ClaimWeeksBy, type PayGroup } from '@/lib/unemployment';
+import { claimPayGroups, lineParts, payDatesText, payGroupLabel, shortDays, sortPayGroups, workWeeksText, type ClaimWeeksBy, type PayGroup } from '@/lib/unemployment';
 import { WEEKDAYS, claimDay, claimEmployerKey, claimEmployerOf, claimMoney, claimNameOf, claimSummary, howLongText, isClaimDay, probablySameAs, sortEmployers, sortWeeks, weekRun, type ClaimLine, type ClaimSort, type ClaimWeek, type WeekEnd } from '@/lib/unemployment';
 import { clearSpot, peekSpot } from '@/lib/returnSpot';
 import { cn } from '@/lib/utils';
@@ -193,6 +194,13 @@ export default function UnemploymentPage() {
     setClaimLeftOut(before.filter(x => x !== id));
     toast.success('Back on the claim', { action: { label: 'Undo', onClick: () => setClaimLeftOut(before) } });
   };
+  // A week's line whose shifts' gross is being typed, or taken off the claim.
+  const [grossLine, setGrossLine] = useState<string | null>(null);
+  const leaveOff = (job: { id: string; date: string }) => {
+    const before = prefs.claimLeftOut;
+    setClaimLeftOut([...new Set([...before, job.id])]);
+    toast.success(`${claimDay(job.date, false)} is off the claim. It stays on your calendar.`, { duration: 8000, action: { label: 'Undo', onClick: () => setClaimLeftOut(before) } });
+  };
   const summary = useMemo(
     () => claimSummary(claimJobs, data.employers, prefs.payer, range.from, range.through, range.weekEnd, prefs.claimStubs, prefs.claimEmployers, !!prefs.claimUseStubPay, data.income),
     [claimJobs, data.employers, prefs.payer, range, prefs.claimStubs, prefs.claimEmployers, prefs.claimUseStubPay, data.income],
@@ -228,6 +236,11 @@ export default function UnemploymentPage() {
     const files = stubFilesFor(handedId);
     return files.length > 0 ? { files, nonce: Number(handedId) } : null;
   }, [handedId]);
+  const handedText = (location.state as { stubText?: unknown } | null)?.stubText;
+  const stubText = useMemo(() => {
+    const text = stubTextFor(handedText);
+    return text ? { text, nonce: Number(handedText) } : null;
+  }, [handedText]);
   // A stub's photo or PDF picked on an employer's box: the same reader.
   const [pickedFiles, setPickedFiles] = useState<{ files: File[]; nonce: number } | null>(null);
 
@@ -246,6 +259,7 @@ export default function UnemploymentPage() {
           ...(l.stubSays != null ? { stubSays: Math.round(((cur.stubSays ?? 0) + l.stubSays) * 100) / 100 } : {}),
           ...(l.stubs?.length ? { stubIds: [...new Set([...(cur.stubIds ?? []), ...l.stubs.map(s => s.id)])] } : {}),
           byPayDate: mergePayDates(cur.byPayDate, l.byPayDate ?? { '': { gross: l.gross, estimated: l.estimated ?? 0 } }),
+          ...(lineParts(l).length > 0 || cur.parts ? { parts: [...(cur.parts ?? []), ...(lineParts(l).length > 0 ? lineParts(l) : [{ label: 'other', gross: l.gross }])] } : {}),
         });
         by.set(l.employer, weeksFor);
       }
@@ -420,7 +434,7 @@ export default function UnemploymentPage() {
         {!backwards && <ClaimPaymentStubs jobs={claimJobs} from={range.from} through={range.through} onRead={setStubRead} />}
 
         {/* Pay stubs, for work that isn't on the calendar. */}
-        <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} filesRequest={pickedFiles ?? stubFiles} />
+        <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} filesRequest={pickedFiles ?? stubFiles} textRequest={stubText} />
 
         {/* The proof behind a week's line: its pay stubs, tapped. */}
         <ClaimStubProof open={!!proof} onClose={() => setProof(null)} week={proof?.week ?? null} line={proof?.line ?? null}
@@ -675,7 +689,33 @@ export default function UnemploymentPage() {
                                 </span>
                               )}
                             </span>
-                            <span className="shrink-0 text-muted-foreground">{l.hours} h · {claimMoney(l.gross)}</span>
+                            <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
+                              {l.hours} h · {claimMoney(l.gross)}
+                              {/* Its shifts' gross, typed; or an estimate taken off the claim. */}
+                              {(l.shiftIds?.length ?? 0) > 0 && (
+                                <button type="button" data-testid="line-gross-edit"
+                                  onClick={() => setGrossLine(k => (k === w.weekEnding + l.employer ? null : w.weekEnding + l.employer))}
+                                  aria-label={`Change the gross for ${l.employer}, week ending ${claimDay(w.weekEnding, false)}`}
+                                  className="p-0.5 text-[hsl(var(--sc-label))]">
+                                  <Pencil size={12} aria-hidden />
+                                </button>
+                              )}
+                            </span>
+                            {/* Two checks (or stubs) in one week: the amounts it adds up, to check against your records. */}
+                            {lineParts(l).length > 0 && (
+                              <span className="basis-full text-right text-[11px] text-[hsl(var(--sc-label))]" data-testid="line-parts">
+                                {lineParts(l).map(x => `${claimMoney(x.gross)} ${x.label}`).join(' + ')}
+                              </span>
+                            )}
+                            {(l.fromTyped) && (
+                              <span className="basis-full text-right text-[11px] text-muted-foreground" data-testid="line-typed">gross typed by you</span>
+                            )}
+                            {grossLine === w.weekEnding + l.employer && (
+                              <div className="basis-full pt-1">
+                                <ShiftGrossEditor shifts={(l.shiftIds ?? []).map(id => data.jobs.find(j => j.id === id)!).filter(Boolean)}
+                                  onDone={() => setGrossLine(null)} onLeaveOff={leaveOff} />
+                              </div>
+                            )}
                             {/* A pay stub for these shifts, beside the estimate that's counted. */}
                             {l.stubSays != null && (
                               <button type="button" onClick={() => setProof({ week: w, line: l })} data-testid="stub-says"

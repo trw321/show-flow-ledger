@@ -63,6 +63,8 @@ import { learnHoliday, readStubHoliday } from '@/lib/holidayLearning';
 import { isBgcaShift } from '@/lib/bgca';
 import { callHolidayHours } from '@/lib/holidays';
 import { withContractRule } from '@/lib/premiums';
+import { shiftFigures, typedGross } from '@/lib/shiftGross';
+import ShiftGrossEditor from '@/components/ShiftGrossEditor';
 import { callMinimum, forcedCallOf, isEarlyCall, premiumEndWords, premiumStartHours, premiumWindow, roundingLabel, shiftPremiums, splitSideMinimum, stepFor } from '@/lib/premiums';
 import RoundingRule from '@/components/RoundingRule';
 import CallPremiums from '@/components/CallPremiums';
@@ -83,7 +85,7 @@ import EventIntake from '@/components/EventIntake';
 import CatchAllBox from '@/components/CatchAllBox';
 import { calendarStubsByDate, claimStubsByShift } from '@/lib/stubMarks';
 import { markedPaidPayment } from '@/lib/markPaid';
-import { settledPaystub } from '@/lib/stubRead';
+import { fittingNet, settledPaystub } from '@/lib/stubRead';
 import { isSavingsPlanPayout, LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
@@ -894,10 +896,13 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
       // straight rate, vacation's own percent, every union line, the net
       // against gross less deductions (stubRead.ts).
       const paystub = stubRead.status === 'fulfilled' ? settledPaystub(stubRead.value?.paystub) : undefined;
+      const txn = paymentRead.status === 'fulfilled' ? paymentRead.value?.transactions?.[0] : undefined;
+      // The two readings' take-home disagreeing: the one that fits the gross is kept.
+      const fitNet = paystub ? fittingNet(paystub, txn?.amount) : undefined;
+      if (paystub && fitNet !== undefined && fitNet !== paystub.netPay) paystub.netPay = fitNet;
       if (paystub) setStubParsed(paystub);
       await updateJobDirect(job.id, { payStub: stubValue, payStubKind: kind, ...(paystub ? { stubParsed: paystub } : {}) });
 
-      const txn = paymentRead.status === 'fulfilled' ? paymentRead.value?.transactions?.[0] : undefined;
       // A stub's take-home is its net pay; the other reading can take the gross for the amount.
       const stubNet = kind === 'stub' && Number(paystub?.netPay) > 0 ? Number(paystub.netPay) : undefined;
       const amount = Math.abs(Number(stubNet ?? txn?.amount ?? paystub?.netPay ?? 0));
@@ -1394,9 +1399,12 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   // What this day is worth and whether it's been paid, and the project in a line.
   const payView: 'gross' | 'net' = prefs.calendarPay === 'gross' ? 'gross' : 'net';
   const moneyText = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // The shift's gross, typed in place (ShiftGrossEditor, the same box the claim opens).
+  const [grossOpen, setGrossOpen] = useState(false);
   const dayPay = useMemo(() => {
     const worked = job.date <= localToday() && effectiveHoursWorked(job) > 0;
-    const amount = worked ? jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView] : 0;
+    // A gross you typed for it shows in its place (shiftGross).
+    const amount = worked ? shiftFigures(job, data.jobs, data.employers, prefs.payer)[payView] : 0;
     const paidBy = projectPayments.find(i => i.status === 'paid'
       && shiftsPaidBy(i, data.jobs, data.income, data.employers, prefs.payer).some(j => j.id === job.id));
     return { worked, amount, paid: paidIds.has(job.id), paidBy };
@@ -1406,8 +1414,9 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     () => project.reduce((sum, j) => {
       if (j.date > localToday()) return sum;
       const b = jobPayBreakdown(j, data.jobs, data.employers, prefs.payer);
-      // Gross as a stub prints it: vacation paid in the check is in it.
-      return { gross: sum.gross + b.gross + b.vacation, net: sum.net + b.net };
+      // Gross as a stub prints it: vacation paid in the check is in it. A gross you typed instead, where there is one.
+      const f = shiftFigures(j, data.jobs, data.employers, prefs.payer);
+      return { gross: sum.gross + (f.typed ? f.gross : b.gross + b.vacation), net: sum.net + f.net };
     }, { gross: 0, net: 0 }),
     [project, data.jobs, data.employers, prefs.payer],
   );
@@ -1742,6 +1751,17 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                   {dayPay.paid ? (needsProof ? 'Needs proof' : 'Paid') : 'Waiting on pay'}
                 </span>
               )}
+              {dayPay.worked && (() => {
+                const typed = typedGross(job);
+                const gross = typed ?? shiftFigures(job, data.jobs, data.employers, prefs.payer).gross;
+                return (
+                  <button type="button" onClick={() => setGrossOpen(o => !o)} data-testid="shift-gross" aria-expanded={grossOpen}
+                    aria-label={`Gross ${moneyText(gross)}${typed ? ', typed by you' : ', estimate'}. Tap to change it`}
+                    className={cn(chip, 'gap-1', typed ? 'border-[hsl(var(--sc-label))] text-[hsl(var(--sc-label))]' : 'border-border text-muted-foreground')}>
+                    {typed ? 'Gross' : 'Est. gross'} {moneyText(gross)} <Pencil size={9} aria-hidden />
+                  </button>
+                );
+              })()}
               <span className="flex-1" />
               {job.date <= localToday() && !showPay && (
                 <button type="button" data-testid="add-money"
@@ -1755,6 +1775,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             </div>
           );
         })()}
+        {grossOpen && <ShiftGrossEditor shifts={[job]} onDone={() => setGrossOpen(false)} />}
         {/* Saved hours its own times don't add up to: shown here too, where a project's day opens. */}
         {(() => {
           const off = hoursOffTimes(job);
@@ -1825,7 +1846,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             it saves at once, with Undo, no scrolling down to Edit shift. */}
         {dayCalls.length > 1 && (() => {
           const view = prefs.calendarPay === 'gross' ? 'gross' : 'net';
-          const payOf = (c: Job) => jobPayBreakdown(c, data.jobs, data.employers, prefs.payer)[view];
+          const payOf = (c: Job) => shiftFigures(c, data.jobs, data.employers, prefs.payer)[view];
           const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
           const dayHours = dayCalls.reduce((sum, c) => sum + netHoursWorked(c), 0);
           const dayPay = dayCalls.reduce((sum, c) => sum + payOf(c), 0);
@@ -2023,7 +2044,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
             ))}
 
             {showPay && (
-              <div className="space-y-2" data-testid="add-pay-form">
+              <div className="space-y-2" data-testid="add-pay-form" data-no-swipe>
                 <div className="flex items-center justify-between">
                   <p className="neon-label text-[hsl(var(--sc-label))]">Add pay</p>
                   <button type="button" onClick={closePay} aria-label="Close add pay" className="p-1 text-muted-foreground hover:text-foreground"><X size={14} /></button>
@@ -3070,7 +3091,7 @@ export default function CalendarPage() {
   // Which estimate the calendar and the project boxes lead with.
   const payView = prefs.calendarPay ?? 'net';
   /** The estimate, in the money the calendar leads with: what a shift should bring in. */
-  const estPay = (job: Job) => jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView];
+  const estPay = (job: Job) => shiftFigures(job, data.jobs, data.employers, prefs.payer)[payView];
   const [currentDate, setCurrentDate] = useState(new Date());
   // The month-jump box under the month's title, and the year it's showing.
   const [monthPickOpen, setMonthPickOpen] = useState(false);
@@ -3609,7 +3630,7 @@ export default function CalendarPage() {
       if (job.status === 'cancelled') continue;
       // What came in, once it has: see shownPay.
       const real = realPay.get(job.id);
-      const pay = real ? (payView === 'gross' ? real.gross ?? real.net : real.net) : jobPayBreakdown(job, data.jobs, data.employers, prefs.payer)[payView];
+      const pay = real ? (payView === 'gross' ? real.gross ?? real.net : real.net) : shiftFigures(job, data.jobs, data.employers, prefs.payer)[payView];
       if (pay > 0) map[job.id] = pay;
     }
     return map;

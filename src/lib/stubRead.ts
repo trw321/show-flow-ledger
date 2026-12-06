@@ -136,13 +136,15 @@ export function settleStubRead(r: StubReadRaw | null | undefined): SettledStub {
   const vacRows = earnings.filter(e => /vac/i.test(e.label));
   const vacPercent = percent.find(e => /vac/i.test(e.label));
   const vacation = vacRows.length > 0 ? vacRows.reduce((t, e) => t + e.amount, 0) : pos(r.vacationAmount);
-  if (vacation !== undefined) out.vacation = cents(vacation);
   if (vacPercent) out.vacationPercent = Math.round(vacPercent.rate! * 100 * 1000) / 1000;
 
   // Gross: as printed, else the earnings rows added up.
   const sum = earnings.reduce((t, e) => t + e.amount, 0);
   const gross = pos(r.grossPay) ?? (sum > 0 ? sum : undefined);
   if (gross !== undefined) out.gross = cents(gross);
+  // Vacation is part of the gross, never all of it: one read as the whole
+  // gross is the gross misread (a Creative Technology stub, 2026-12-06).
+  if (vacation !== undefined && !(gross !== undefined && vacation >= gross - 0.005)) out.vacation = cents(vacation);
 
   // Deductions: each line, else the totals read.
   const deductions = deductionsOf(r.deductions);
@@ -195,7 +197,7 @@ export function settledPaystub(raw: unknown): NonNullable<import('./store').Job[
   if (s.duesLines) out.duesLines = s.duesLines;
   if (s.tax !== undefined) out.taxAmount = s.tax;
   if (s.other !== undefined) out.otherDeductions = s.other;
-  if (s.vacation !== undefined) out.vacationAmount = s.vacation;
+  if (s.vacation !== undefined) out.vacationAmount = s.vacation; else delete out.vacationAmount;
   if (s.vacationPercent !== undefined) out.vacationPercent = s.vacationPercent;
   if (s.payrollCompany) out.payrollCompany = s.payrollCompany; else delete out.payrollCompany;
   if (s.job) out.job = s.job; else delete out.job;
@@ -203,4 +205,24 @@ export function settledPaystub(raw: unknown): NonNullable<import('./store').Job[
   if (typeof out.checkDate !== 'string' || !ISO_DAY.test(out.checkDate)) delete out.checkDate;
   if (!out.employer && s.payrollCompany) out.employer = s.payrollCompany;
   return out;
+}
+
+/**
+ * The take-home to believe when a shift's stub is read twice (as a stub, and
+ * as a payment) and the two disagree: the one that fits the gross less the
+ * deductions read, else the one at or under the gross nearest it. A digit
+ * dropped in one reading (40.81 for 407.81, Creative Technology, 2026-12-06)
+ * is how they come to disagree.
+ */
+export function fittingNet(stub: { grossPay?: unknown; netPay?: unknown; duesAmount?: unknown; taxAmount?: unknown; otherDeductions?: unknown } | undefined, other: unknown): number | undefined {
+  const a = pos(stub?.netPay), b = pos(other);
+  if (a === undefined || b === undefined || Math.abs(a - b) <= 0.01) return a ?? b;
+  const gross = pos(stub?.grossPay);
+  if (gross === undefined) return a;
+  const under = [a, b].filter(n => n <= gross + 0.005);
+  if (under.length === 0) return a;
+  if (under.length === 1) return under[0];
+  const taken = [stub?.duesAmount, stub?.taxAmount, stub?.otherDeductions].map(pos).filter((n): n is number => n !== undefined);
+  const target = taken.length > 0 ? gross - taken.reduce((t, n) => t + n, 0) : gross;
+  return Math.abs(a - target) <= Math.abs(b - target) ? a : b;
 }

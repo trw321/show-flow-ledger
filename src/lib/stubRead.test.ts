@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { settleStubRead } from './stubRead';
+import { fittingNet, settledPaystub, settleStubRead } from './stubRead';
 
 /** A weekly Local 8 stub through a payroll company, figures as printed (2026-12-06). */
 const backstage = {
@@ -70,5 +70,28 @@ describe('a pay stub checked line by line, not trusted', () => {
     expect(settleStubRead(null)).toEqual({});
     expect(settleStubRead({ grossPay: 'abc', netPay: '354.33', totalHours: -4, earnings: 'x', deductions: [null, { amount: '15.54-', label: 'CITY TAX' }], weekOf: 'Nov 5' }))
       .toEqual({ net: 354.33, tax: 15.54 });
+  });
+});
+
+describe('a Creative Technology stub read badly (2026-12-06)', () => {
+  // As saved: gross 481.42, vacation read as the whole gross, net 40.81 with a
+  // digit dropped (the payment reading had 407.81), tax 12.90, other 16.85.
+  const raw = { grossPay: 481.42, netPay: 40.81, vacationAmount: 481.42, taxAmount: 12.9, otherDeductions: 16.85, totalHours: 6, hourlyRate: 55.72 };
+
+  it('drops a vacation read as the whole gross', () => {
+    expect(settledPaystub(raw)?.vacationAmount).toBeUndefined();
+    expect(settledPaystub({ ...raw, vacationAmount: 17.45 })?.vacationAmount).toBe(17.45);
+  });
+
+  it('keeps the take-home that fits the gross less deductions', () => {
+    expect(fittingNet(settledPaystub(raw), 407.81)).toBe(407.81);
+    // Agreeing, or only one reading: as read.
+    expect(fittingNet(settledPaystub(raw), 40.81)).toBe(40.81);
+    expect(fittingNet(settledPaystub(raw), undefined)).toBe(40.81);
+    expect(fittingNet(undefined, 407.81)).toBe(407.81);
+    // Over the gross can't be the take-home.
+    expect(fittingNet({ grossPay: 481.42, netPay: 407.81 }, 4078.1)).toBe(407.81);
+    // Junk stays harmless.
+    expect(fittingNet({ grossPay: 'Nov 5', netPay: null } as never, 'x')).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import { isSavingsPlanPayout } from './local8Benefits';
 import { effectiveHoursWorked, jobPayBreakdown, netHoursWorked } from './payCalc';
 import { withholdsNothing, type PayerProfile } from './payerProfile';
 import { resolveEmployer } from './employerMatch';
+import { typedGross } from './shiftGross';
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -69,6 +70,9 @@ export function realShiftPay(
     if (!sum || !paidIds.has(j.id) || j.status === 'cancelled') continue;
     const estimate = wagesGross(j, jobs, employers, payer);
     if (!sum.stubbed && estimate > 0 && sum.net < MIN_TAKE_HOME * estimate) continue;
+    // A gross you typed for the shift is its gross, whatever the stub or the deposit says.
+    const typed = typedGross(j);
+    if (typed !== undefined) { out.set(j.id, { net: cents(sum.net), gross: typed }); continue; }
     if (sum.stubbed) { out.set(j.id, { net: cents(sum.net), gross: cents(sum.gross) }); continue; }
     // No stub: the gross worked back from what landed, by the estimate's own
     // gross-to-take-home, as the claim does (depositPayForRated). The real

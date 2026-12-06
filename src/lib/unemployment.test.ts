@@ -10,7 +10,8 @@ const job = (id: string, date: string, client: string, extra: Partial<Job> = {})
 } as Job);
 
 /** A week's lines without the stubs behind them, or their pay dates (tested on their own). */
-const plain = <T extends { stubs?: unknown; byPayDate?: unknown }>(lines: T[]) => lines.map(({ stubs: _, byPayDate: _p, ...l }) => l);
+// The proof, the pay dates and the shift list are tested on their own.
+const plain = <T extends { stubs?: unknown; byPayDate?: unknown; shiftIds?: unknown }>(lines: T[]) => lines.map(({ stubs: _, byPayDate: _p, shiftIds: _i, ...l }) => l);
 
 const summary = (jobs: Job[], from: string, through: string, employers: Employer[] = []) =>
   claimSummary(jobs, employers, EMPTY_PROFILE, from, through);

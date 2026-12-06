@@ -10,8 +10,10 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { imageBase64, mimeType, type = "expense", jobs } = await req.json();
-    if (!imageBase64) throw new Error("No image provided");
+    const { imageBase64, mimeType, type = "expense", jobs, text } = await req.json();
+    // A pay stub pasted as text (owner, 2026-12-06): read like its picture.
+    const pasted = typeof text === "string" && text.trim() ? text.trim().slice(0, 20000) : "";
+    if (!imageBase64 && !pasted) throw new Error("No image provided");
 
     const isIncome = type === "income";
     const isTimesheet = type === "timesheet";
@@ -406,7 +408,11 @@ If you can't determine the date, use today's date. Return ONLY valid JSON.`
 
     const userContent: UserPart[] = [
       { type: "input_text", text: userPrompt },
-      { type: "input_image", image_url: `data:${mimeType || "image/jpeg"};base64,${imageBase64}` },
+      imageBase64
+        ? { type: "input_image", image_url: `data:${mimeType || "image/jpeg"};base64,${imageBase64}` }
+        : { type: "input_text", text: `The pay stub, pasted as text. Its columns may have lost their spacing: read each row's label, units, rate and amount in order.
+
+${pasted}` },
     ];
 
     const result = await callToolWithGateway(systemPrompt, userContent, toolDef);

@@ -5,6 +5,19 @@
  * is kept.
  */
 let waiting: { id: number; files: File[] } | null = null;
+let waitingText: { id: number; text: string } | null = null;
+
+/** A pay stub pasted as text in the Calendar's box, for the claim's stub reader. */
+export function handStubText(text: string): number {
+  const id = Date.now();
+  waitingText = { id, text };
+  return id;
+}
+
+/** The text handed off under this number, or ''. */
+export function stubTextFor(id: unknown): string {
+  return waitingText && typeof id === 'number' && waitingText.id === id ? waitingText.text : '';
+}
 
 /** Keep the files for the claim page; returns the number to send it. */
 export function handStubFiles(files: File[]): number {

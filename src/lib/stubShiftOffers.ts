@@ -1,4 +1,4 @@
-import { format, parseISO, subMonths } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO, subMonths } from 'date-fns';
 import type { Job } from './store';
 import { netHoursWorked } from './payCalc';
 import { matchPaymentToProject, type MatchContext, type ProjectMatch } from './paymentMatch';
@@ -111,4 +111,38 @@ export function stubShiftOffers(stub: StubForOffers, ctx: MatchContext & { taken
   const shown = theirs.length > 0 ? theirs : offers;
   const lastDay = (o: StubShiftOffer) => o.shifts[o.shifts.length - 1].date;
   return shown.sort((a, b) => b.match.percent - a.match.percent || lastDay(b).localeCompare(lastDay(a))).slice(0, limit);
+}
+
+/**
+ * When a stub's pay period holds none of your unpaid shifts: the nearest shift
+ * just outside it (a week either side), so the claim can say why nothing was
+ * offered (owner, 2026-12-06: a Creative Technology stub read as paying
+ * May 8 – 14 offered nothing for a May 7 shift, with no reason given). Its
+ * employer's shifts first; `paid` says a payment already covers it.
+ */
+export function nearestOutsidePeriod(stub: StubForOffers, ctx: MatchContext & { taken?: Set<string> }, within = 7):
+  { job: Job; days: number; paid: boolean } | undefined {
+  const w = stubOfferWindow(stub);
+  if (!w || w.by !== 'period') return undefined;
+  const from = parseISO(w.from), through = parseISO(w.through);
+  const near = ctx.allJobs.flatMap(job => {
+    if (job.status === 'cancelled' || !isClaimDay(job.date) || netHoursWorked(job) <= 0) return [];
+    if (job.date >= w.from && job.date <= w.through) return [];
+    const d = parseISO(job.date);
+    const days = job.date < w.from ? differenceInCalendarDays(d, from) : differenceInCalendarDays(d, through);
+    return Math.abs(days) <= within ? [{ job, days, paid: ctx.paidJobIds.has(job.id) || !!ctx.taken?.has(job.id) }] : [];
+  });
+  const names = [stub.employer, stub.payrollCompany].map(n => n?.trim().toLowerCase()).filter(Boolean) as string[];
+  const theirs = (j: Job) => names.some(n => [j.client, claimEmployerOfShift(j, ctx.employers)].some(c => {
+    const t = (c ?? '').trim().toLowerCase();
+    return !!t && (t.includes(n.split(/[\s,-]+/)[0]) || n.includes(t.split(/[\s,-]+/)[0]));
+  }));
+  const pool = near.some(n => theirs(n.job)) ? near.filter(n => theirs(n.job)) : near;
+  return pool.sort((a, b) => Math.abs(a.days) - Math.abs(b.days) || Number(a.paid) - Number(b.paid))[0];
+}
+
+/** "a day before it", "3 days after it". */
+export function outsideText(days: number): string {
+  const n = Math.abs(days);
+  return `${n === 1 ? 'a day' : `${n} days`} ${days < 0 ? 'before' : 'after'} it`;
 }

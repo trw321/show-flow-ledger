@@ -39,6 +39,8 @@ export interface EmployerWeek {
   stubIds?: string[];
   /** Its money by the day it was paid (see ClaimLine.byPayDate). */
   byPayDate?: ClaimLine['byPayDate'];
+  /** Two checks or stubs in the week: each one's amount, to see what was added (see lineParts). */
+  parts?: { label: string; gross: number }[];
 }
 
 /** One employer's money in a pay week or on a pay date: the group's key ('' for none yet), and the line. */
@@ -512,6 +514,12 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                       </span>
                       {/* When it was paid: another thing from the week it was worked. */}
                       <span className="basis-full text-right text-[11px] text-muted-foreground" data-testid="employer-week-paid">{payDatesText(w.byPayDate, w.gross)}</span>
+                      {/* Two checks in the week (owner, 2026-12-06): each one's amount, added up. */}
+                      {(w.parts?.length ?? 0) >= 2 && (
+                        <span className="basis-full text-right text-[11px] text-muted-foreground" data-testid="employer-week-parts">
+                          {w.parts!.map(p => `${claimMoney(p.gross)} ${p.label}`).join(' + ')} = {claimMoney(w.gross)}
+                        </span>
+                      )}
                       {w.stubSays != null && (onStub ? (
                         <button type="button" onClick={() => onStub(w.weekEnding)} data-testid="employer-week-stub-says"
                           className="basis-full text-right text-[11px] text-[hsl(46_100%_58%)] underline-offset-2 active:underline">

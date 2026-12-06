@@ -1,6 +1,6 @@
 import { Calendar } from '@/components/ui/calendar';
 import { useNavigate } from 'react-router-dom';
-import { handStubFiles } from '@/lib/stubHandoff';
+import { handStubFiles, handStubText } from '@/lib/stubHandoff';
 import { placePlansByWeekday, planToSave, repeatChoices, repeatDates, weeklyOnce } from '@/lib/eventDates';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { isUnclearEmployer } from '@/lib/unemployment';
@@ -585,8 +585,11 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
       if (result.type === 'hours') finishHoursParse(result.hourUpdates || []);
       else if (result.type === 'events') finishEventsParse(result.events || []);
       else if (result.type === 'income') {
-        toast.info('That looks like pay. For a pay stub, tap Photo and give it a picture or PDF of the stub.');
-        setVortexPhase('pulling');
+        // Pay stub text: read by the stub reader, as a stub's picture is
+        // (owner, 2026-12-06: it was turned away here).
+        setVortexPhase('idle');
+        toast.info('That looks like pay: reading it as a pay stub');
+        navigate('/benefits/unemployment', { state: { stubText: handStubText(text) } });
       } else finishJobsParse(result.jobs || []);
     } catch (err) {
       void logParseFailure({
