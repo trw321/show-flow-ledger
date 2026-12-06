@@ -82,6 +82,7 @@ import EventIntake from '@/components/EventIntake';
 import CatchAllBox from '@/components/CatchAllBox';
 import { calendarStubsByDate, claimStubsByShift } from '@/lib/stubMarks';
 import { markedPaidPayment } from '@/lib/markPaid';
+import { settledPaystub } from '@/lib/stubRead';
 import { isSavingsPlanPayout, LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
@@ -888,7 +889,10 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
         kind === 'stub' ? read('paystub') : Promise.resolve(null),
         read('income'),
       ]);
-      const paystub = stubRead.status === 'fulfilled' ? stubRead.value?.paystub : undefined;
+      // Checked line by line, not trusted: hours off the hourly rows, the
+      // straight rate, vacation's own percent, every union line, the net
+      // against gross less deductions (stubRead.ts).
+      const paystub = stubRead.status === 'fulfilled' ? settledPaystub(stubRead.value?.paystub) : undefined;
       if (paystub) setStubParsed(paystub);
       await updateJobDirect(job.id, { payStub: stubValue, payStubKind: kind, ...(paystub ? { stubParsed: paystub } : {}) });
 
@@ -904,7 +908,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           ...(readGross > amount ? { gross: readGross } : {}),
           payment: {
             amount,
-            date: txn?.date ?? paystub?.payPeriodEnd ?? localToday(),
+            date: paystub?.checkDate ?? txn?.date ?? paystub?.payPeriodEnd ?? localToday(),
             // A stub's own reading names its employer; the payment reading
             // took the employee's name for the payer (Palace of Fine Arts, Dec 2026).
             payer: (kind === 'stub' ? paystub?.employer ?? txn?.client : txn?.client ?? paystub?.employer) || undefined,
@@ -912,7 +916,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
           },
         });
         setPayAmount(amount.toFixed(2));
-        setPayDate(txn?.date ?? paystub?.payPeriodEnd ?? localToday());
+        setPayDate(paystub?.checkDate ?? txn?.date ?? paystub?.payPeriodEnd ?? localToday());
       } else {
         // Kept as an attachment either way; there was just no amount to record.
         toast.error(kind === 'check' ? 'Could not read an amount off the check — add it by hand' : 'Could not read the net pay — add it by hand');

@@ -290,6 +290,16 @@ describe('pay stubs on a claim', () => {
     expect(kept).toMatchObject({ paidOn: '2026-03-20', useEstimate: true, weeks: [{ end: '2026-03-07', hours: 10, gross: 500 }, { end: '2026-03-14', hours: 20, gross: 1000 }] });
   });
 
+  it('keeps the payroll company, show, dues, taxes and vacation read off a stub, and drops junk ones', () => {
+    const [kept] = cleanStubs([{ ...stub('s1', 'TEST Productions', '2026-07-12', '2026-07-18', 8, 453.65),
+      payrollCompany: ' TEST Payroll Services, Inc. ', job: 'TEST GAME', dues: 20.42, duesLines: [{ label: 'PAC', amount: 4.54 }, { label: 'Union Dues', amount: 15.88 }, { label: 'x', amount: 'abc' }, null],
+      tax: 78.9, vacation: 17.45, vacationPercent: 4 }]);
+    expect(kept).toMatchObject({ payrollCompany: 'TEST Payroll Services, Inc.', job: 'TEST GAME', dues: 20.42,
+      duesLines: [{ label: 'PAC', amount: 4.54 }, { label: 'Union Dues', amount: 15.88 }], tax: 78.9, vacation: 17.45, vacationPercent: 4 });
+    const [junk] = cleanStubs([{ ...stub('s2', 'TEST Co', '2026-07-12', '2026-07-18', 8, 400), payrollCompany: 5, dues: 'x', duesLines: 'x', tax: -3, vacationPercent: 400 }]);
+    for (const k of ['payrollCompany', 'dues', 'duesLines', 'tax', 'vacationPercent']) expect(junk).not.toHaveProperty(k);
+  });
+
   it("shares a stub's figures over its shifts' weeks by their estimate", () => {
     const s = claimSummary([job('a', '2026-03-03', 'Odeum'), job('b', '2026-03-10', 'Odeum')], [], EMPTY_PROFILE, '2026-03-01', '2026-03-14', 6,
       [stub('s1', 'Odeum', '2026-03-01', '2026-03-14', 20, 900)], {}, true);

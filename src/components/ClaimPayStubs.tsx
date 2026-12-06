@@ -25,6 +25,7 @@ import { openShiftAndReturn } from '@/lib/returnSpot';
 import { paidShiftIds } from '@/lib/payPeriods';
 import { stubOfferWindow, stubShiftOffers, type OfferWindow, type StubShiftOffer } from '@/lib/stubShiftOffers';
 import { stubPaidPayment } from '@/lib/markPaid';
+import { settleStubRead, type SettledStub } from '@/lib/stubRead';
 import { cn } from '@/lib/utils';
 
 const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
@@ -73,6 +74,8 @@ interface Found {
   noWeeks?: boolean;
   /** The calendar shifts you picked as what it paid: linked on their cards. */
   shiftIds?: string[];
+  /** What the stub says beyond hours and gross, checked line by line (stubRead.ts). */
+  more?: Pick<SettledStub, 'payrollCompany' | 'job' | 'dues' | 'duesLines' | 'tax' | 'vacation' | 'vacationPercent' | 'netFixed' | 'netOff'>;
   /** The suggested project picked, and what was read before it filled anything in. */
   offerKey?: string;
   read?: Pick<Found, 'employer' | 'start' | 'end' | 'hours' | 'note'>;
@@ -90,6 +93,31 @@ const foundDraft = (f: Found): StubDraft => ({
   hours: f.hours ? String(f.hours) : '', gross: f.gross ? f.gross.toFixed(2) : '', net: f.net ? f.net.toFixed(2) : '',
   paidOn: f.paidOn ?? '', note: f.note ?? '', noWeeks: !!f.noWeeks,
 });
+
+/** What else the stub says: who ran the payroll, the show, the rate, vacation, union dues and taxes. None of it is counted. */
+function StubMore({ more, rate, testId }: {
+  more?: Partial<Pick<SettledStub, 'payrollCompany' | 'job' | 'dues' | 'duesLines' | 'tax' | 'vacation' | 'vacationPercent' | 'netFixed' | 'netOff'>>;
+  rate?: number; testId: string;
+}) {
+  if (!more && !rate) return null;
+  const m = more ?? {};
+  const lines = [
+    m.payrollCompany ? `Payroll: ${m.payrollCompany}` : '',
+    m.job ? `Show: ${m.job}` : '',
+    rate ? `Rate ${claimMoney(rate)}/h` : '',
+    m.vacation ? `Vacation ${claimMoney(m.vacation)}${m.vacationPercent ? ` (${m.vacationPercent}%)` : ''}` : '',
+    m.dues ? `Union dues ${claimMoney(m.dues)}${m.duesLines && m.duesLines.length > 1 ? ` (${m.duesLines.map(l => `${l.label} ${claimMoney(l.amount)}`).join(', ')})` : ''}` : '',
+    m.tax ? `Taxes ${claimMoney(m.tax)}` : '',
+  ].filter(Boolean);
+  if (lines.length === 0 && !m.netFixed && !m.netOff) return null;
+  return (
+    <div className="text-[11px] text-mono text-muted-foreground" data-testid={testId}>
+      {lines.length > 0 && <p>{lines.join(' · ')}</p>}
+      {m.netFixed && <p data-testid="stub-net-fixed">Take-home read as {claimMoney(m.netFixed.read)}; gross less deductions is {claimMoney(m.netFixed.worked)}, so that's used.</p>}
+      {m.netOff && <p className="text-dot-overdue" data-testid="stub-net-off">Take-home read as {claimMoney(m.netOff.read)}, but gross less deductions is {claimMoney(m.netOff.worked)}. Worth a look.</p>}
+    </div>
+  );
+}
 
 /** What a stub came to on the claim, in a tag and a few words. */
 function StubStatus({ use }: { use?: StubUse }) {
@@ -306,23 +334,31 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       const raw = results.flat();
       if (raw.length === 0 && failed) throw failed;
       const list: Found[] = raw.map((r, i) => {
-        const start = isClaimDay(r.payPeriodStart) ? r.payPeriodStart : undefined;
-        const end = isClaimDay(r.payPeriodEnd) ? r.payPeriodEnd : undefined;
+        // Checked line by line, not trusted (owner, 2026-12-06): hours off the
+        // hourly rows, the straight rate, every union line, the net against
+        // gross less deductions, the payroll company, a "7/14 WK" period.
+        const s = settleStubRead(r);
+        // "PERIOD 7/14 WK": the claim week that day is in.
+        const weekEnds = s.weekOf ? weekEndingFor(s.weekOf, weekEnd) : undefined;
+        const start = isClaimDay(r.payPeriodStart) ? r.payPeriodStart : weekEnds ? iso(addDays(parseISO(weekEnds), -6)) : undefined;
+        const end = isClaimDay(r.payPeriodEnd) ? r.payPeriodEnd : weekEnds;
         const [a, b] = start && end && end < start ? [end, start] : [start, end];
-        const employer = typeof r.employer === 'string' ? r.employer.trim() : '';
-        const hours = Number(r.totalHours) > 0 ? Math.round(Number(r.totalHours) * 1000) / 1000 : 0;
+        const employer = (typeof r.employer === 'string' ? r.employer.trim() : '') || s.payrollCompany || '';
+        const hours = s.hours && s.hours > 0 ? Math.round(s.hours * 1000) / 1000 : 0;
         // Gross and net read apart, and put right if read the wrong way round.
-        const { gross, net } = settleGrossNet(Number(r.grossPay), Number(r.netPay) > 0 ? Number(r.netPay) : undefined);
+        const { gross, net } = settleGrossNet(Number(s.gross), s.net && s.net > 0 ? s.net : undefined);
+        const more = Object.fromEntries(Object.entries({ payrollCompany: s.payrollCompany, job: s.job, dues: s.dues, duesLines: s.duesLines, tax: s.tax, vacation: s.vacation, vacationPercent: s.vacationPercent, netFixed: s.netFixed, netOff: s.netOff })
+          .filter(([, v]) => v !== undefined)) as Found['more'];
         const paidOnRead = isClaimDay(r.checkDate) ? r.checkDate : undefined;
         const already = employer && a && b ? sameStub(stubs, { employer, start: a, end: b, paidOn: paidOnRead }) : undefined;
         const complete = !!employer && !!a && !!b && (hours > 0 || gross > 0);
         const days = a && b ? stubDays(r.hoursBreakdown, a, b) : undefined;
-        const rate = Number(r.hourlyRate) > 0 ? Number(r.hourlyRate) : undefined;
+        const rate = s.rate && s.rate > 0 ? s.rate : undefined;
         const weeks = a && b ? stubWeeks(r.weekBreakdown, a, b) : undefined;
         const paidOn = isClaimDay(r.checkDate) ? r.checkDate : undefined;
         const image = Number.isInteger(r.__image) ? Number(r.__image) : undefined;
         const doubt = grossDoubt({ gross, net, hours, rate });
-        return { key: `${i}`, employer, start: a, end: b, hours, gross, already, keep: complete && !already && !doubt, days, rate, weeks, paidOn, image,
+        return { key: `${i}`, employer, start: a, end: b, hours, gross, already, keep: complete && !already && !doubt, days, rate, weeks, paidOn, image, ...(more && Object.keys(more).length ? { more } : {}),
           ...(net ? { net } : {}), ...(doubt ? { doubt } : {}), ...(readFor.current ? { fromPayment: readFor.current.paymentId, photoRef: readFor.current.photoRef } : {}) };
       });
       // The same paycheck read twice off one image is one.
@@ -481,6 +517,10 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
           ...(f.net ? { net: f.net } : {}), ...(f.fromPayment ? { fromPayment: f.fromPayment } : {}),
           ...(f.note ? { note: f.note } : {}), ...(f.noWeeks ? { noWeeks: true } : {}),
           ...(f.shiftIds?.length ? { shiftIds: f.shiftIds } : {}),
+          ...(f.more?.payrollCompany ? { payrollCompany: f.more.payrollCompany } : {}), ...(f.more?.job ? { job: f.more.job } : {}),
+          ...(f.more?.dues ? { dues: f.more.dues } : {}), ...(f.more?.duesLines ? { duesLines: f.more.duesLines } : {}),
+          ...(f.more?.tax ? { tax: f.more.tax } : {}), ...(f.more?.vacation ? { vacation: f.more.vacation } : {}),
+          ...(f.more?.vacationPercent ? { vacationPercent: f.more.vacationPercent } : {}),
         }];
         added.push(list[list.length - 1]);
       }
@@ -543,11 +583,14 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
     if (!found) return out;
     const tied = new Set([...stubs.flatMap(s => s.shiftIds ?? []), ...uses.flatMap(u => (u.covered ?? []).map(c => c.jobId))]);
     for (const f of found) {
-      if (f.already || (isComplete(f) && !f.offerKey)) continue;
+      // A stub read in full is offered its shifts too: its employer may be
+      // printed another way than the calendar's (a payroll company's stub),
+      // and only a pick ties it to the shift card and marks it paid.
+      if (f.already) continue;
       const taken = new Set([...tied, ...found.filter(o => o.key !== f.key).flatMap(o => o.shiftIds ?? [])]);
       // From what was read, not from what a pick filled in.
       const was = f.read ?? f;
-      const stub = { employer: was.employer, start: was.start, end: was.end, paidOn: f.paidOn, gross: f.gross, days: f.days?.map(d => d.date) };
+      const stub = { employer: was.employer, payrollCompany: f.more?.payrollCompany, start: was.start, end: was.end, paidOn: f.paidOn, gross: f.gross, days: f.days?.map(d => d.date) };
       out.set(f.key, {
         window: stubOfferWindow(stub),
         offers: stubShiftOffers(stub, { allJobs: data.jobs, employers: data.employers, payer: prefs.payer, paidJobIds: paidIds, taken }),
@@ -696,6 +739,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                       {f.paidOn && ` · paid ${claimDay(f.paidOn, false)}`}
                     </p>
                     {f.net ? <p className="text-[11px] text-muted-foreground" data-testid="stub-found-net">Take-home {claimMoney(f.net)} · not counted (the claim is gross)</p> : null}
+                    <StubMore more={f.more} rate={f.rate} testId="stub-found-more" />
                     {f.doubt && (
                       <button type="button" onClick={() => fixFound(f)} className="mt-0.5 block text-left text-[11px] text-dot-overdue underline" data-testid="stub-found-doubt">
                         <span className={cn(TAG, 'border-dot-overdue text-dot-overdue')}>Gross?</span> {f.doubt} Tap to fix it.
@@ -725,7 +769,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                     )}
                     {(() => {
                       const o = offersFor.get(f.key);
-                      if (!o?.window || fixing === f.key) return null;
+                      if (!o?.window || fixing === f.key || (isComplete(f) && !f.offerKey && o.offers.length === 0)) return null;
                       const where = o.window.by === 'period' ? 'in its pay period' : `in the month before ${claimDay(o.window.date, false)}`;
                       return (
                         <div className="mt-1.5 space-y-1" data-testid="stub-offers">
@@ -823,6 +867,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
               </div>
               {s.note && <p className="text-[11px] text-mono text-muted-foreground" data-testid="stub-note-shown">“{s.note}”</p>}
               {s.net ? <p className="text-[11px] text-mono text-muted-foreground">Take-home {claimMoney(s.net)} · not counted</p> : null}
+              <StubMore more={s} testId="stub-list-more" />
               {grossDoubt(s) && (
                 <button type="button" onClick={() => edit(s)} className="mt-0.5 block text-left text-[11px] text-mono text-dot-overdue underline" data-testid="stub-doubt">
                   <span className={cn(TAG, 'border-dot-overdue text-dot-overdue')}>Gross?</span> {grossDoubt(s)} Tap to fix it.

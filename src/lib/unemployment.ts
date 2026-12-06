@@ -287,6 +287,18 @@ export interface ClaimStub {
   note?: string;
   /** Its take-home (net pay), when read: kept apart from the gross and never counted. */
   net?: number;
+  /** The payroll service that issued it (Backstage Payroll Services): who the claim may know it by. */
+  payrollCompany?: string;
+  /** The show or production printed on it. */
+  job?: string;
+  /** Union dues paid on it, every line together, and each line (dues, PAC). Never counted in the claim. */
+  dues?: number;
+  duesLines?: { label: string; amount: number }[];
+  /** Taxes taken from it, all together. Never counted in the claim. */
+  tax?: number;
+  /** Vacation pay on it, and its percent when its row prints one (4 for 0.0400). Part of the gross. */
+  vacation?: number;
+  vacationPercent?: number;
   /** Put on the claim from the pay stub on this calendar shift (its id). */
   fromShift?: string;
   /** Read off the stub photo on this payment (its id). */
@@ -626,6 +638,19 @@ export function cleanStubs(raw: unknown): ClaimStub[] {
       ...(isClaimDay(r.week) ? { week: r.week } : {}),
       ...(typeof r.note === 'string' && r.note.trim() ? { note: r.note.trim() } : {}),
       ...(Number(r.net) > 0 && Number.isFinite(Number(r.net)) ? { net: cents(Number(r.net)) } : {}),
+      ...(typeof r.payrollCompany === 'string' && r.payrollCompany.trim() ? { payrollCompany: r.payrollCompany.trim() } : {}),
+      ...(typeof r.job === 'string' && r.job.trim() ? { job: r.job.trim() } : {}),
+      ...(Number(r.dues) > 0 && Number.isFinite(Number(r.dues)) ? { dues: cents(Number(r.dues)) } : {}),
+      ...(Array.isArray(r.duesLines) ? (() => {
+        const lines = (r.duesLines as unknown[]).flatMap(l => {
+          const o = l as Record<string, unknown> | null;
+          return o && typeof o.label === 'string' && Number(o.amount) > 0 && Number.isFinite(Number(o.amount)) ? [{ label: o.label, amount: cents(Number(o.amount)) }] : [];
+        });
+        return lines.length > 0 ? { duesLines: lines } : {};
+      })() : {}),
+      ...(Number(r.tax) > 0 && Number.isFinite(Number(r.tax)) ? { tax: cents(Number(r.tax)) } : {}),
+      ...(Number(r.vacation) > 0 && Number.isFinite(Number(r.vacation)) ? { vacation: cents(Number(r.vacation)) } : {}),
+      ...(Number(r.vacationPercent) > 0 && Number(r.vacationPercent) < 100 ? { vacationPercent: Number(r.vacationPercent) } : {}),
       ...(typeof r.fromShift === 'string' ? { fromShift: r.fromShift } : {}),
       ...(typeof r.fromPayment === 'string' ? { fromPayment: r.fromPayment } : {}),
       // A stored reference only (see stubStorage): never an image kept inline.

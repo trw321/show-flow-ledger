@@ -51,7 +51,11 @@ function impliedPercents(stub: NonNullable<Job['stubParsed']>): Partial<Record<L
   // it to. Reading it off the net made every stub teach a rate several points
   // too high, so the learned figure was wrong in the same direction the
   // calculation was.
-  if (stub.vacationAmount != null) {
+  // Its own row's percent when it prints one (0.0400 is 4%): the gross
+  // includes the vacation, so dividing by it read 4% as 3.85% (2026-12-06).
+  if (stub.vacationPercent != null && stub.vacationPercent > 0) {
+    out.vacationPercent = round2(stub.vacationPercent);
+  } else if (stub.vacationAmount != null) {
     out.vacationPercent = round2((stub.vacationAmount / gross) * 100);
   }
   return out;

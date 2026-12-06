@@ -9,6 +9,8 @@ import { claimEmployerOfShift, isClaimDay } from './unemployment';
 /** What a read pay stub says, as far as the reader got. */
 export interface StubForOffers {
   employer?: string;
+  /** The payroll service printed on it (Backstage Payroll Services), which may be who the shifts list as payroll. */
+  payrollCompany?: string;
   /** Its pay period, when read. */
   start?: string;
   end?: string;
@@ -86,13 +88,15 @@ export function stubShiftOffers(stub: StubForOffers, ctx: MatchContext & { taken
   const gross = Number(stub.gross);
   const offers: StubShiftOffer[] = [...groups].map(([key, shifts]) => {
     shifts.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-    const match = matchPaymentToProject({
+    // Scored as from the employer and as from its payroll company: the better counts.
+    const payers = [...new Set([stub.employer?.trim(), stub.payrollCompany?.trim()].filter(Boolean))] as string[];
+    const match = (payers.length ? payers : [undefined]).map(payer => matchPaymentToProject({
       amount: gross > 0 ? gross : 0,
       date: w.date,
-      payer: stub.employer?.trim() || undefined,
+      payer,
       hoursOn: stub.days?.length ? stub.days : undefined,
       period,
-    }, shifts, ctx);
+    }, shifts, ctx)).sort((a, b) => b.percent - a.percent)[0];
     return {
       key,
       name: shifts[0].name?.trim() || shifts[0].client?.trim() || 'A show',

@@ -35,13 +35,31 @@ serve(async (req) => {
 DATES. Today is ${today}. These pay stubs can be up to two years old: read every year exactly as printed, and never change a printed year to make a date more recent. A two-digit year belongs to this century: "10/06/25" is 2025-10-06 and "05/18/26" is 2026-05-18. Read slashed or dashed US dates month first. When no year is printed, use the year that puts the date closest before today.`
       : `\n\nDATES. Today is ${today}. Documents you are shown are recent: dated within the last few months, never more than a few days in the future. A two-digit year belongs to this century: "10/23/26" is ${today.slice(0, 2)}26-10-23, never 2023. Read slashed or dashed US dates month first ("10/23/26" is October 23). When no year is printed, use the year that puts the date closest before today. Never use a year earlier than the one printed.`;
 
+    // Learned from a Backstage Payroll stub the reader got wrong (owner,
+    // 2026-12-06): "Total Units/Hrs" taken as hours though it added in the
+    // vacation's dollar base, the rate missed, the net's digits swapped, the
+    // payroll company dropped, and "PERIOD 7/14 WK" not understood. The app
+    // checks these lines itself (src/lib/stubRead.ts).
+    const stubLinesNote = `
+
+READ EVERY LINE AS PRINTED. Copy each figure from its own row and column; never move a figure to another row, and never take one from the year-to-date (YTD) column.
+- earnings: every earnings row of THIS check: label as printed ("Regular Earnings", "Vacation", "Double Time"), amount (this check), units (the Units / Hrs / Qty figure on that row, or null) and rate (the Rate figure on that row as a number: "36.3500" is 36.35, "0.0400" is 0.04; null if none).
+- A row whose rate is a fraction below 1 is a PERCENTAGE: "0.0400" is 4%. Its units figure is the DOLLAR amount the percentage was taken of, never hours (Vacation 17.45, units 436.20, rate 0.0400 is 4% of $436.20).
+- totalHours: add the units of the HOURLY rows only (Regular, Overtime, Double Time: units x rate = amount). A printed "Total Units/Hrs" that adds in a percentage row's dollar base is not hours: 4.00 + 436.20 + 4.00 = "444.20" is 8 hours.
+- hourlyRate: the straight-time rate, from the Regular / Gross Wages row (36.35), never a double-time or percentage rate.
+- deductions: every deduction of THIS check with label, amount (positive: "15.54-" is 15.54) and kind: "tax" (FIT, federal, SOC SEC, MEDI / Medicare, state SIT, SUI, SDI, city or local tax), "dues" (union dues, work dues, PAC, assessments) or "other". When the stub prints both a total and its parts (UNION DUES 20.42 on one side; PAC 4.54 and Union Dues 15.88 on the other), list the parts only.
+- netPay: the NET EARNINGS / Net Pay of this check. Read it digit by digit: it equals the gross less every deduction.
+- payrollCompany: the payroll service or employer of record that issued the check (Backstage Payroll Services, Entertainment Partners, Cast & Crew, ADP, Paychex), even when it is printed under "EMPLOYER". Null if none is printed.
+- job: the show, event or production the check is for when printed (a line like "MLB ALL STAR GAME 2026 INV.2050834" is "MLB ALL STAR GAME 2026"), else null.
+- weekOf: a period printed as one date and "WK" ("PERIOD 7/14 WK") is the week of that day: put that day here (YYYY-MM-DD). "PAY PERIOD Weekly" / "Biweekly" says how often, not which days. Never make up a start or end from it.`;
+
     const basePrompt = isPaystubs
       ? `You read pay stubs for an AV/entertainment technician who is filing for unemployment and needs, for every paycheck, who paid, the pay period, the hours and the gross pay.
 
 The image may hold MANY paychecks: a payroll website's list of pay statements, a screenshot of several stubs, an earnings history table with one row per pay period, or a single stub. Return one entry per paycheck / pay period you can see. Read every row; do not stop at the first.
 
 For each one:
-- employer: the company that paid, as printed at the top of the stub, in its letterhead or its footer ("Hughston Engineering, Inc."). Never the employee's own name or address, and never the payroll service that printed it ("Powered by Intuit Payroll", ADP, Paychex, Gusto) unless no other company is named. When the page belongs to one employer (its name in the header, a single company's payroll portal), use that name for every row.
+- employer: the company that paid, as printed at the top of the stub, in its letterhead or its footer ("Hughston Engineering, Inc."). Never the employee's own name or address, and never the payroll service that printed it ("Powered by Intuit Payroll", ADP, Paychex, Gusto) unless no other company is named. A union payroll service (Backstage Payroll Services, Entertainment Partners, Cast & Crew) in the header with a production company printed elsewhere on the stub (often at the bottom): the production company is the employer and the service is its payrollCompany, never the employer. When the page belongs to one employer (its name in the header, a single company's payroll portal), use that name for every row.
 - payPeriodStart / payPeriodEnd: THE MOST IMPORTANT FIELDS. The pay period it covers (YYYY-MM-DD each): the days the work was done, not the check or pay date. It is usually printed in the stub's header: "Pay Period: 05/18/26 - 05/24/26" is 2026-05-18 to 2026-05-24; also "Period Beginning / Period Ending", "Period: 10/06/25 to 10/12/25", "Week Ending 05/24/26". If only a period end or "week ending" is printed, put it in payPeriodEnd and null in payPeriodStart. Null for both when no period is printed; never work one out from the check date.
 - checkDate: the pay date, printed as "Pay Date", "Check Date", "Pay Day", "Deposit Date" or "Advice Date" (YYYY-MM-DD). It is a different date from the pay period: keep them apart.
 - totalHours: the hours paid on this paycheck, from the Qty / Hours / Units column of its earnings section ("Earnings and Hours", "Earnings"). Use that column's total: the unlabelled figure under the column on the earnings total row (for example "11:00" under "10:00" and "1:00"); without a total row, add the column's hour rows. A quantity written like a clock time is hours and minutes: "10:00" is 10 hours, "7:30" is 7.5, "0:45" is 0.75, "11:00" is 11. Never take a rate, an amount or a YTD figure as hours.
@@ -63,11 +81,12 @@ Rules:
 Extract:
 - employer: the paying company/payroll agency name as printed, in full ("Palace of the Fine Arts League Inc"), usually by the company code at the top. Never the employee's own name and address (the person the stub is made out to, often in bigger type), and never the payroll service that printed it (ADP, Paychex, Gusto) unless no other company is named.
 - payPeriodStart / payPeriodEnd: the pay period date range (YYYY-MM-DD each), not the check/deposit date
-- totalHours: total hours paid this stub, if a single total is shown
+- checkDate: the check / pay date printed on it (YYYY-MM-DD), often at the top beside the check number ("08-05-26")
+- totalHours: total hours paid this stub (see READ EVERY LINE below)
 - hoursBreakdown: if the stub itemizes hours by date and type (ST/OT/DT — straight/overtime/double time), one entry per date+type with date (YYYY-MM-DD), hours, and type. Omit if the stub doesn't break hours down this way.
 - hourlyRate: the base hourly rate, if shown
 - grossPay: gross earnings before any deductions
-- duesAmount: union/local dues deducted, if a labeled line item shows it
+- duesAmount: every union deduction together (dues, PAC, assessments), counted once
 - taxAmount: total tax withheld (combine federal/state/local/FICA if separately listed into one number), if shown
 - vacationAmount: vacation/fringe pay, if separately listed as an addition
 - holidayAmount: holiday pay this paycheck: the current-period amount on the earnings row(s) labelled "Holiday", "HOL", "Holiday Pay", "Holiday Premium" or "Hol Prem", summed if there are several. Null when the stub has no holiday row. Never the year-to-date column.
@@ -110,12 +129,12 @@ If you can't determine the date, use today's date. Return ONLY valid JSON.`
     const turnedNote = isPaystubs || isPaystub || isIncome
       ? `\n\nTURNED PHOTOS. The photo may be sideways or upside down. Read it the way its words run, and read the company name, dates and amounts letter by letter rather than guessing; use null for what you can't read.`
       : "";
-    const systemPrompt = basePrompt + datesNote + turnedNote;
+    const systemPrompt = basePrompt + ((isPaystubs || isPaystub) ? stubLinesNote : "") + datesNote + turnedNote;
 
     const userPrompt = isPaystubs
-      ? "List every paycheck / pay period in this image: employer, pay period start and end (the days worked: the most important), pay date, total hours (the Qty column's total, H:MM read as hours), gross pay (the Current column's earnings total, on the same row as the hours total) and net pay for each, and its day-by-day or week-by-week hours and earnings when it prints them. Skip year-to-date figures and rows that add several paychecks together."
+      ? "List every paycheck / pay period in this image: employer, pay period start and end (the days worked: the most important), pay date, total hours (the Qty column's total, H:MM read as hours), gross pay (the Current column's earnings total, on the same row as the hours total) and net pay for each, and its day-by-day or week-by-week hours and earnings when it prints them; every earnings row (units and rate as printed) and every deduction of each check; its payroll company, job and any 'WK' period. Skip year-to-date figures and rows that add several paychecks together."
       : isPaystub
-      ? "Extract the full structured breakdown from this pay stub image: employer, pay period, hours, rate, gross, dues, tax, vacation, and net pay."
+      ? "Extract the full structured breakdown from this pay stub image: employer, payroll company, job, pay period or WK period, check date, every earnings row (units and rate as printed) and every deduction of this check, hours, rate, gross, dues, tax, vacation, and net pay."
       : isTimesheet
       ? "Extract all work sessions/time entries from this handwritten note, timesheet, call sheet, or schedule image. Calculate hours from any clock-in/clock-out times. Return structured time entries."
       : isIncome
@@ -141,6 +160,36 @@ If you can't determine the date, use today's date. Return ONLY valid JSON.`
                     grossPay: { type: ["number", "null"] },
                     netPay: { type: ["number", "null"] },
                     hourlyRate: { type: ["number", "null"] },
+                    payrollCompany: { type: ["string", "null"], description: "The payroll service / employer of record that issued the check." },
+                    job: { type: ["string", "null"], description: "The show, event or production printed on it." },
+                    weekOf: { type: ["string", "null"], description: "YYYY-MM-DD: the day in a 'PERIOD 7/14 WK' label." },
+                    earnings: {
+                      type: ["array", "null"],
+                      items: {
+                        type: "object",
+                        properties: {
+                          label: { type: "string" },
+                          amount: { type: "number" },
+                          units: { type: ["number", "null"] },
+                          rate: { type: ["number", "null"] },
+                        },
+                        required: ["label", "amount", "units", "rate"],
+                        additionalProperties: false,
+                      },
+                    },
+                    deductions: {
+                      type: ["array", "null"],
+                      items: {
+                        type: "object",
+                        properties: {
+                          label: { type: "string" },
+                          amount: { type: "number" },
+                          kind: { type: "string", enum: ["tax", "dues", "other"] },
+                        },
+                        required: ["label", "amount", "kind"],
+                        additionalProperties: false,
+                      },
+                    },
                     hoursBreakdown: {
                       type: ["array", "null"],
                       items: {
@@ -169,7 +218,7 @@ If you can't determine the date, use today's date. Return ONLY valid JSON.`
                       },
                     },
                   },
-                  required: ["employer", "payPeriodStart", "payPeriodEnd", "checkDate", "totalHours", "grossPay", "netPay", "hourlyRate", "hoursBreakdown", "weekBreakdown"],
+                  required: ["employer", "payPeriodStart", "payPeriodEnd", "checkDate", "totalHours", "grossPay", "netPay", "hourlyRate", "payrollCompany", "job", "weekOf", "earnings", "deductions", "hoursBreakdown", "weekBreakdown"],
                   additionalProperties: false,
                 },
               },
@@ -188,6 +237,37 @@ If you can't determine the date, use today's date. Return ONLY valid JSON.`
               employer: { type: ["string", "null"] },
               payPeriodStart: { type: ["string", "null"], description: "YYYY-MM-DD" },
               payPeriodEnd: { type: ["string", "null"], description: "YYYY-MM-DD" },
+              checkDate: { type: ["string", "null"], description: "YYYY-MM-DD" },
+              payrollCompany: { type: ["string", "null"], description: "The payroll service / employer of record that issued the check." },
+              job: { type: ["string", "null"], description: "The show, event or production printed on it." },
+              weekOf: { type: ["string", "null"], description: "YYYY-MM-DD: the day in a 'PERIOD 7/14 WK' label." },
+              earnings: {
+                type: ["array", "null"],
+                items: {
+                  type: "object",
+                  properties: {
+                    label: { type: "string" },
+                    amount: { type: "number" },
+                    units: { type: ["number", "null"] },
+                    rate: { type: ["number", "null"] },
+                  },
+                  required: ["label", "amount", "units", "rate"],
+                  additionalProperties: false,
+                },
+              },
+              deductions: {
+                type: ["array", "null"],
+                items: {
+                  type: "object",
+                  properties: {
+                    label: { type: "string" },
+                    amount: { type: "number" },
+                    kind: { type: "string", enum: ["tax", "dues", "other"] },
+                  },
+                  required: ["label", "amount", "kind"],
+                  additionalProperties: false,
+                },
+              },
               totalHours: { type: ["number", "null"] },
               hoursBreakdown: {
                 type: ["array", "null"],
@@ -213,7 +293,7 @@ If you can't determine the date, use today's date. Return ONLY valid JSON.`
               otherDeductions: { type: ["number", "null"] },
               netPay: { type: ["number", "null"] },
             },
-            required: ["employer", "payPeriodStart", "payPeriodEnd", "totalHours", "hoursBreakdown", "hourlyRate", "grossPay", "duesAmount", "taxAmount", "vacationAmount", "holidayAmount", "holidayHours", "otherDeductions", "netPay"],
+            required: ["employer", "payPeriodStart", "payPeriodEnd", "checkDate", "payrollCompany", "job", "weekOf", "earnings", "deductions", "totalHours", "hoursBreakdown", "hourlyRate", "grossPay", "duesAmount", "taxAmount", "vacationAmount", "holidayAmount", "holidayHours", "otherDeductions", "netPay"],
             additionalProperties: false,
           },
         }

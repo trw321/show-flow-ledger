@@ -89,6 +89,18 @@ export interface Job {
      */
     holidayAmount?: number | null;
     holidayHours?: number | null;
+    /** The check / pay date printed on it. */
+    checkDate?: string;
+    /** The payroll service that issued it (Backstage Payroll Services). */
+    payrollCompany?: string;
+    /** The show or production printed on it. */
+    job?: string;
+    /** "PERIOD 7/14 WK": the week of that day. */
+    weekOf?: string;
+    /** Vacation's own percent, off its row (0.0400 is 4): what it was taken at. */
+    vacationPercent?: number;
+    /** Each union line (dues, PAC), as paid. */
+    duesLines?: { label: string; amount: number }[];
   };
   /** Figures the user accepted from a pay stub over what the app calculated.
    *  Kept so the change stays visible after the fact, and so the settings

@@ -71,6 +71,12 @@ describe('the shifts a stub missing its numbers may have paid', () => {
     expect(stubShiftOffers({ paidOn: '2026-08-05', employer: 'Nobody Payroll' }, ctx(july))).toHaveLength(2);
   });
 
+  it('knows the shifts by the payroll company printed on the stub (owner, 2026-12-06: Backstage Payroll)', () => {
+    const jobs = [...july, shift('p1', '2026-07-18', { name: 'TEST Game', client: 'TEST Stadium', payrollCompany: 'TEST Payroll Services' } as Partial<Job>)];
+    const offers = stubShiftOffers({ paidOn: '2026-08-05', employer: 'TEST Productions Inc', payrollCompany: 'TEST Payroll Services, Inc.' }, ctx(jobs));
+    expect(offers.map(o => o.name)).toEqual(['TEST Game']);
+  });
+
   it('puts the project its pay fits first, once a gross is read', () => {
     const offers = stubShiftOffers({ paidOn: '2026-08-05', gross: 400 }, ctx(july));
     expect(offers[0].name).toBe('TEST Launch');
