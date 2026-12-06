@@ -61,9 +61,10 @@ describe('compareStubToShifts', () => {
   });
 
   it('reconciles dues and tax as their own lines', () => {
-    // Dues are 3.5% of the $1200 gross; tax is 22% of what's left after dues
-    // (union dues come out pre-tax), so 22% of $1158 — not of the gross.
-    const rows = compareStubToShifts({ duesAmount: 42, taxAmount: 254.76 } as StubParsed, jobs, jobs, [employer]);
+    // Dues and tax are both of the whole gross, its 6% vacation in it: $1272.
+    // Dues aren't taken before tax (a Local 8 stub's Social Security is 6.2%
+    // of its whole gross, 2026-12-06): 3.5% is $44.52 and 22% is $279.84.
+    const rows = compareStubToShifts({ duesAmount: 44.52, taxAmount: 279.84 } as StubParsed, jobs, jobs, [employer]);
     expect(row(rows, 'dues').status).toBe('match');
     expect(row(rows, 'tax').status).toBe('match');
   });

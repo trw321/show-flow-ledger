@@ -159,7 +159,8 @@ export function explainPay({ stub, received, typedGross, netWorkedOut, jobs, all
     }
 
     // What came off it.
-    const base = stubGross != null && stubGross > 0 ? (grossHasVacation ? stubGross - (stub.vacationAmount ?? 0) : stubGross) : est.gross;
+    // Dues and tax are taken of the whole gross, its vacation in it (a Local 8 stub, 2026-12-06).
+    const base = stubGross != null && stubGross > 0 ? (grossHasVacation ? stubGross : stubGross + (stub.vacationAmount ?? 0)) : est.gross + est.vacation;
     if (stub.duesAmount != null) {
       const delta = stub.duesAmount - est.dues;
       if (Math.abs(delta) >= 0.5) add('dues', `Dues took ${money(stub.duesAmount)} (${percent(stub.duesAmount, base)} of gross). The estimate had ${money(est.dues)}.`, -delta);
@@ -168,8 +169,7 @@ export function explainPay({ stub, received, typedGross, netWorkedOut, jobs, all
     }
     if (stub.taxAmount != null) {
       const delta = stub.taxAmount - est.tax;
-      const afterDues = base - (stub.duesAmount ?? 0);
-      if (Math.abs(delta) >= 0.5) add('tax', `Tax took ${money(stub.taxAmount)} (${percent(stub.taxAmount, afterDues)}). The estimate had ${money(est.tax)}.`, -delta);
+      if (Math.abs(delta) >= 0.5) add('tax', `Tax took ${money(stub.taxAmount)} (${percent(stub.taxAmount, base)} of gross). The estimate had ${money(est.tax)}.`, -delta);
     } else if (est.tax >= 0.5) {
       add('tax', `The estimate took ${money(est.tax)} in tax, and the stub shows none.`, est.tax);
     }

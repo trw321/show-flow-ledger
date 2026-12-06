@@ -44,7 +44,7 @@ const dayNumber = (date: string) => typeof date === 'string'
   ? Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000)
   : NaN;
 
-const normalName = (s: string) => s.toUpperCase().replace(/\s+/g, ' ').trim();
+const normalName = (s: string) => (typeof s === 'string' ? s : '').toUpperCase().replace(/\s+/g, ' ').trim();
 
 /** What a shift's terms are filed under: its contract's name, or its employer's when it names none. */
 export function ruleKeyFor(job: Pick<Job, 'contract' | 'notes' | 'client'>, employer?: Pick<Employer, 'name'>): string {

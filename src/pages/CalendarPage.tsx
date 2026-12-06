@@ -62,6 +62,7 @@ import { holidayNames, holidayTermsFor } from '@/lib/holidayTerms';
 import { learnHoliday, readStubHoliday } from '@/lib/holidayLearning';
 import { isBgcaShift } from '@/lib/bgca';
 import { callHolidayHours } from '@/lib/holidays';
+import { withContractRule } from '@/lib/premiums';
 import { callMinimum, forcedCallOf, isEarlyCall, premiumEndWords, premiumStartHours, premiumWindow, roundingLabel, shiftPremiums, splitSideMinimum, stepFor } from '@/lib/premiums';
 import RoundingRule from '@/components/RoundingRule';
 import CallPremiums from '@/components/CallPremiums';
@@ -69,7 +70,7 @@ import { useSwipe } from '@/lib/useSwipe';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { matchStubToShifts, type MatchConfidence } from '@/lib/stubMatching';
-import { learnFromStubs, dismissSuggestion, type Suggestion } from '@/lib/stubLearning';
+import { learnFromStubs, acceptSuggestion, dismissSuggestion, type Suggestion } from '@/lib/stubLearning';
 import { uploadStub, deleteStub, isStoredRef } from '@/lib/stubStorage';
 import { useAuth } from '@/lib/AuthContext';
 import { compareStubToShifts, disagreements, type RowStatus } from '@/lib/stubComparison';
@@ -1360,8 +1361,8 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   const stubDisagreements = useMemo(() => (stubComparison ? disagreements(stubComparison) : []), [stubComparison]);
 
   const stubSuggestions = useMemo(
-    () => (stubParsed ? learnFromStubs(data.jobs, data.employers) : []),
-    [stubParsed, data.jobs, data.employers],
+    () => (stubParsed ? learnFromStubs(data.jobs, data.employers, prefs.payer, prefs.claimStubs) : []),
+    [stubParsed, data.jobs, data.employers, prefs.payer, prefs.claimStubs],
   );
 
   // The estimate beside what came in, and why they differ: for the payment
@@ -1450,20 +1451,21 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
     toast.success(`Recorded ${field} as ${now}`);
   };
 
-  const applySuggestion = async (s: Suggestion) => {
-    await updateEmployer(s.employerId, {
-      [s.field]: s.suggested,
-      dismissedSuggestions: (data.employers.find(e => e.id === s.employerId)?.dismissedSuggestions ?? [])
-        .filter(d => d.field !== s.field),
-    });
-    toast.success(`${s.label} set to ${s.suggested}% for ${s.employerName}`);
+  // Learned per contract (or employer, when the shift names no contract): ahead of the local's.
+  const ruleOf = (name: string) => {
+    const key = name.trim().toUpperCase().replace(/\s+/g, ' ');
+    return prefs.payer.contractRules?.find(r => typeof r?.name === 'string' && r.name.trim().toUpperCase().replace(/\s+/g, ' ') === key);
+  };
+  const applySuggestion = (s: Suggestion) => {
+    const before = prefs.payer;
+    const rule = ruleOf(s.contractName);
+    setPayer(withContractRule(before, s.contractName, { ...acceptSuggestion(s), dismissedSuggestions: rule?.dismissedSuggestions?.filter(d => d.field !== s.field) }));
+    toast.success(`${s.label} set to ${s.suggested}% for ${s.contractName}`, { action: { label: 'Undo', onClick: () => setPayer(before) } });
   };
 
-  const dismissSuggestionFor = async (s: Suggestion) => {
-    const employerRecord = data.employers.find(e => e.id === s.employerId);
-    if (!employerRecord) return;
-    await updateEmployer(s.employerId, { dismissedSuggestions: dismissSuggestion(employerRecord, s.field) });
-    toast('Skipped — I\'ll ask again after the next stub');
+  const dismissSuggestionFor = (s: Suggestion) => {
+    setPayer(withContractRule(prefs.payer, s.contractName, dismissSuggestion(ruleOf(s.contractName), s)));
+    toast("Skipped. I'll ask again after the next stub");
   };
 
   // A meal added but never given a length isn't a meal yet.
@@ -1656,9 +1658,9 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
         Learned from your stubs
       </p>
       {stubSuggestions.map(s => (
-        <div key={s.field} className="space-y-1.5">
+        <div key={s.contractName + s.field} className="space-y-1.5">
           <p className="text-[11px]">
-            <span className="font-semibold">{s.label}</span> looks like{' '}
+            <span className="font-semibold">{s.label}</span> for {s.contractName} looks like{' '}
             <span className="text-mono text-success font-bold">{s.suggested}%</span>
             {s.current != null && <> , not <span className="text-mono line-through text-destructive">{s.current}%</span></>}
           </p>

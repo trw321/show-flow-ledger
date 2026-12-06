@@ -51,35 +51,37 @@ describe('which source owns which number', () => {
 
   it("withholds what the employer's W-4 says, per employer", () => {
     const r = ratesForShift(job({ local: 'ia16' }), employer({ estimatedTaxPercent: 10 }), profile);
-    expect(r.estimatedTaxPercent).toBe(10);
+    // Its 10% federal, and Social Security and Medicare.
+    expect(r.estimatedTaxPercent).toBe(17.65);
   });
 
   it('uses your federal rate for an employer with none of its own', () => {
-    expect(ratesForShift(job({ local: 'ia16' }), employer(), profile).estimatedTaxPercent).toBe(22);
+    expect(ratesForShift(job({ local: 'ia16' }), employer(), profile).estimatedTaxPercent).toBe(29.65);
   });
 
   it('can be exempt with one employer and withheld at another', () => {
-    expect(ratesForShift(job(), employer({ w4Exempt: true, estimatedTaxPercent: 10 }), profile).estimatedTaxPercent).toBe(0);
-    expect(ratesForShift(job(), employer({ w4Exempt: false }), { ...profile, tax: { ...profile.tax, federalExempt: true } }).estimatedTaxPercent).toBe(22);
+    // Exempt stops federal income tax, not Social Security and Medicare.
+    expect(ratesForShift(job(), employer({ w4Exempt: true, estimatedTaxPercent: 10 }), profile).estimatedTaxPercent).toBe(7.65);
+    expect(ratesForShift(job(), employer({ w4Exempt: false }), { ...profile, tax: { ...profile.tax, federalExempt: true } }).estimatedTaxPercent).toBe(29.65);
   });
 
   it('withholds nothing when the W2 was filed exempt', () => {
     const exempt = { ...profile, tax: { ...profile.tax, federalExempt: true } };
-    expect(ratesForShift(job({ local: 'ia16' }), employer(), exempt).estimatedTaxPercent).toBe(0);
+    expect(ratesForShift(job({ local: 'ia16' }), employer(), exempt).estimatedTaxPercent).toBe(7.65);
   });
 
   it('uses the employer tax profile for that year and falls back outside it', () => {
     const employerWithHistory = employer({
       taxProfiles: [{ taxYear: 2026, state: 'CA', w4Exempt: true, federalWithholdingPercent: 0, stateTaxPercent: 6 }],
     });
-    expect(ratesForShift(job({ date: '2026-09-21' }), employerWithHistory, profile).estimatedTaxPercent).toBe(0);
-    expect(ratesForShift(job({ date: '2025-09-21' }), employerWithHistory, profile).estimatedTaxPercent).toBe(22);
+    expect(ratesForShift(job({ date: '2026-09-21' }), employerWithHistory, profile).estimatedTaxPercent).toBe(7.65);
+    expect(ratesForShift(job({ date: '2025-09-21' }), employerWithHistory, profile).estimatedTaxPercent).toBe(29.65);
   });
 
   it('can override a global exempt setting for one employer and tax year', () => {
     const globalExempt = { ...profile, tax: { ...profile.tax, federalExempt: true } };
     const employerWithholding = employer({ taxProfiles: [{ taxYear: 2026, w4Exempt: false, federalWithholdingPercent: 11 }] });
-    expect(ratesForShift(job(), employerWithholding, globalExempt).estimatedTaxPercent).toBe(11);
+    expect(ratesForShift(job(), employerWithholding, globalExempt).estimatedTaxPercent).toBe(18.65);
   });
 
   it('falls back to the employer for a ledger built before locals existed', () => {
@@ -114,14 +116,16 @@ describe('the engine reads the right owner', () => {
     const { jobPayBreakdown } = await import('./payCalc');
     const b = jobPayBreakdown(shift, [shift], [blackpoint], profile);
     expect(b.gross).toBe(400);
-    expect(b.dues).toBeCloseTo(400 * 0.035, 2);   // the local's 3.5%, not 99%
+    // The local's 3.5% of the whole gross, its 8% vacation in it; not 99%.
+    expect(b.dues).toBeCloseTo(432 * 0.035, 2);
     expect(b.vacation).toBeCloseTo(400 * 0.08, 2); // the local's 8%, not 99%
   });
 
   it('withholds nothing for an exempt W2, however the employer is set up', async () => {
     const { jobPayBreakdown } = await import('./payCalc');
     const b = jobPayBreakdown(shift, [shift], [blackpoint], { ...profile, tax: { ...profile.tax, federalExempt: true } });
-    expect(b.tax).toBe(0);
+    // No federal income tax: only Social Security and Medicare, on the whole gross.
+    expect(b.tax).toBeCloseTo(432 * 0.0765, 2);
   });
 
   it('reports an employer 401k match beside the pay, never inside it', async () => {
@@ -139,7 +143,10 @@ describe('the engine reads the right owner', () => {
     const legacy = { ...shift, local: undefined } as Job;
     const old = { ...blackpoint, unionDuesPercent: 3.5, estimatedTaxPercent: 20, vacationPercent: 8 } as Employer;
     const b = jobPayBreakdown(legacy, [legacy], [old], EMPTY_PROFILE);
-    expect(b.dues).toBeCloseTo(400 * 0.035, 2);
+    // Its dues now come off its vacation too.
+    expect(b.dues).toBeCloseTo(432 * 0.035, 2);
+    // No tax settings at all: only the employer's own 20%, as before, on the whole gross.
+    expect(b.tax).toBeCloseTo(432 * 0.2, 2);
     expect(b.vacation).toBeCloseTo(400 * 0.08, 2);
   });
 });

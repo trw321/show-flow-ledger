@@ -51,7 +51,8 @@ describe('a 1099 employer', () => {
   it('withholds nothing from the pay', () => {
     const day = shift('a', '2026-10-05', { hoursWorked: 8 });
     expect(jobPayBreakdown(day, [day], [odeum({ workerStatus: '1099' })], taxed).tax).toBe(0);
-    expect(jobPayBreakdown(day, [day], [odeum()], taxed).tax).toBeCloseTo(80, 2);
+    // A W2 one: 20% federal, and Social Security and Medicare.
+    expect(jobPayBreakdown(day, [day], [odeum()], taxed).tax).toBeCloseTo(400 * 0.2765, 2);
   });
 
   it('withholds nothing on the Money page either', () => {

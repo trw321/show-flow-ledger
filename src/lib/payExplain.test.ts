@@ -9,17 +9,17 @@ const shift = (extra: Partial<Job> = {}): Job => ({
   has6th7thDayRule: false, notes: '', createdAt: 'x', ...extra,
 } as Job);
 const odeum = (terms: Partial<Employer> = {}): Employer => ({ id: 'e', name: 'Odeum', overtimeRule: 'daily', createdAt: 'x', ...terms });
-// $400 gross. 5% dues is $20, 10% tax on the rest is $38, 8% vacation is $32: $374 take-home.
+// $400 gross and 8% vacation, $32: $432 in all. 5% dues of that is $21.60, 10% tax of it $43.20: $367.20 take-home.
 const terms = odeum({ unionDuesPercent: 5, estimatedTaxPercent: 10, vacationPercent: 8 });
 const explain = (stub: Parameters<typeof explainPay>[0]['stub'], employer = terms, job = shift()) =>
   explainPay({ stub, jobs: [job], allJobs: [job], employers: [employer] });
-const exact = { totalHours: 8, hourlyRate: 50, grossPay: 400, duesAmount: 20, taxAmount: 38, vacationAmount: 32, netPay: 374 };
+const exact = { totalHours: 8, hourlyRate: 50, grossPay: 400, duesAmount: 21.6, taxAmount: 43.2, vacationAmount: 32, netPay: 367.2 };
 
 describe('the estimate beside what came in', () => {
   it('shows gross and net side by side', () => {
-    const e = explain({ ...exact, netPay: 350 });
+    const e = explain({ ...exact, netPay: 343.2 });
     expect(e.lines[0]).toMatchObject({ label: 'Gross', estimated: 400, actual: 400 });
-    expect(e.lines[1]).toMatchObject({ label: 'Net', estimated: 374, actual: 350, delta: -24 });
+    expect(e.lines[1]).toMatchObject({ label: 'Net', estimated: 367.2, actual: 343.2, delta: -24 });
   });
 
   it('says so when it is right', () => {
@@ -30,7 +30,7 @@ describe('the estimate beside what came in', () => {
   });
 
   it('calls a small gap close', () => {
-    const e = explain({ ...exact, duesAmount: 23, netPay: 371 });
+    const e = explain({ ...exact, duesAmount: 24.6, netPay: 364.2 });
     expect(e.verdict).toBe('close');
     expect(e.headline).toMatch(/^Close: \$3\.00 under/);
   });
@@ -38,10 +38,10 @@ describe('the estimate beside what came in', () => {
 
 describe('why it was off', () => {
   it('blames tax when tax took more', () => {
-    const e = explain({ ...exact, taxAmount: 68, netPay: 344 });
+    const e = explain({ ...exact, taxAmount: 73.2, netPay: 337.2 });
     expect(e.verdict).toBe('off');
-    expect(e.headline).toMatch(/\$30\.00 under the estimate \(8\.02%\)\. Mostly tax\./);
-    expect(e.reasons[0].text).toMatch(/Tax took \$68\.00 \(17\.89%\)\. The estimate had \$38\.00\./);
+    expect(e.headline).toMatch(/\$30\.00 under the estimate \(8\.17%\)\. Mostly tax\./);
+    expect(e.reasons[0].text).toMatch(/Tax took \$73\.20 \(16\.94% of gross\)\. The estimate had \$43\.20\./);
     expect(e.reasons[0].effect).toBe(-30);
   });
 
@@ -92,7 +92,7 @@ describe('why it was off', () => {
   });
 
   it('owns up to what it cannot explain', () => {
-    const e = explain({ ...exact, netPay: 340 });
+    const e = explain({ ...exact, netPay: 333.2 });
     expect(e.reasons[0]).toMatchObject({ short: 'something not on the stub', effect: -34 });
   });
 });
@@ -102,7 +102,7 @@ describe('with less to go on', () => {
     const job = shift();
     const e = explainPay({ received: 300, jobs: [job], allJobs: [job], employers: [terms] });
     expect(e.lines[0].actual).toBeUndefined();
-    expect(e.lines[1]).toMatchObject({ estimated: 374, actual: 300 });
+    expect(e.lines[1]).toMatchObject({ estimated: 367.2, actual: 300 });
     expect(e.reasons[0].text).toMatch(/A check only shows what arrived/);
   });
 

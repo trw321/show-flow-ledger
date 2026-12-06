@@ -357,10 +357,12 @@ export function calculateDayPay(
     breakdown.push(`Union dues (${duesPercent}%): −$${duesAmount.toFixed(2)}`);
   }
 
+  // Tax is charged on the wages, not on what is left after dues: dues aren't
+  // taken out before tax (a Local 8 stub's FICA is 7.65% of its whole gross).
   const taxPercent = overtimeOptions?.estimatedTaxPercent ?? 0;
   let taxAmount = 0;
   if (taxPercent > 0 && pay > 0) {
-    taxAmount = pay * (taxPercent / 100);
+    taxAmount = (pay + duesAmount) * (taxPercent / 100);
     pay -= taxAmount;
     breakdown.push(`Est. taxes (${taxPercent}%): −$${taxAmount.toFixed(2)}`);
   }
@@ -536,7 +538,11 @@ export function jobPayBreakdown(
   // much had already been deducted, which for 3.5% dues plus any tax is not a
   // rounding difference.
   const vacation = vacationPercent > 0 ? gross * (vacationPercent / 100) : 0;
-  const net = netBeforeVacation + vacation;
+  // Vacation is wages too: dues, PAC and tax come off it as off the rest
+  // (owner, 2026-12-06: 3.5% dues and 1% PAC of $453.65, its 4% vacation in it).
+  const vacationDues = vacation * ((rates.unionDuesPercent ?? 0) / 100);
+  const vacationTax = vacation * ((rates.estimatedTaxPercent ?? 0) / 100);
+  const net = netBeforeVacation + vacation - vacationDues - vacationTax;
   // A retirement match is owed to the plan, not to you, so it is reported
   // beside the pay rather than inside it — a missing one should be visible
   // without ever being counted as take-home.
@@ -545,7 +551,7 @@ export function jobPayBreakdown(
     : 0;
   // Deductions come back out individually so a pay stub can be reconciled
   // line by line, not just on the totals.
-  return { gross, net, dues: duesAmount, tax: taxAmount, vacation, retirementMatch };
+  return { gross, net, dues: duesAmount + vacationDues, tax: taxAmount + vacationTax, vacation, retirementMatch };
 }
 
 /**

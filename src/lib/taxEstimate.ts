@@ -70,6 +70,16 @@ export interface TaxProfile {
   federalEffectivePercent?: number;
   /** W-4 filed exempt: no federal income tax withheld. FICA still is. */
   federalExempt?: boolean;
+  /**
+   * What each check is taken to lose to tax (payerProfile.checkTaxPercent):
+   * standard (unset) works it out from the rates here, custom is one percent
+   * you set, exempt takes no federal income tax, 1099 takes nothing.
+   */
+  checkTax?: 'standard' | 'custom' | 'exempt' | '1099';
+  /** Under custom: every tax off a check together, as a percent of its gross. */
+  customCheckTaxPercent?: number;
+  /** A city or local wage tax (Philadelphia's), as a percent of the gross. */
+  localTaxPercent?: number;
   /** Social Security stops at this much wage. Blank uses the SSA's figure for the year. */
   socialSecurityWageBase?: number;
   /** Credit per child under 17, and per other dependent. Yearly figures. */

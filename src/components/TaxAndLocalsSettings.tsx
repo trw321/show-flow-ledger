@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { estimateYearFromEarnings, FILING_STATUS_LABELS, SOCIAL_SECURITY_WAGE_BASE, type FilingStatus } from '@/lib/taxEstimate';
-import type { LocalRates } from '@/lib/payerProfile';
+import { checkTaxPercent, FICA_PERCENT, type ContractRule, type LocalRates } from '@/lib/payerProfile';
+import { withContractRule } from '@/lib/premiums';
+import { cn } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 import { useMemo } from 'react';
 import { taxSoFar } from '@/lib/taxSoFar';
@@ -64,11 +66,87 @@ export default function TaxAndLocalsSettings() {
     tax.expectedAnnualFederalWithholding,
   );
 
+  // What comes off each check for tax (owner, 2026-12-06): the default,
+  // your own percent, W-4 exempt, or 1099. Unset is the default.
+  const mode = tax.checkTax === 'custom' || tax.checkTax === 'exempt' || tax.checkTax === '1099' ? tax.checkTax : 'standard';
+  const MODES: { key: NonNullable<typeof tax.checkTax>; label: string }[] = [
+    { key: 'standard', label: 'Standard' }, { key: 'custom', label: 'My own %' }, { key: 'exempt', label: 'Exempt' }, { key: '1099', label: '1099' },
+  ];
+  const pctText = (n: number) => `${Math.round(n * 100) / 100}%`;
+  const perCheck = checkTaxPercent(undefined, { ...payer, tax: { ...tax, checkTax: mode } });
+  const ownSettings = data.employers.filter(e => e.workerStatus === '1099' || e.w4Exempt !== undefined || e.estimatedTaxPercent !== undefined || e.taxProfiles?.length);
+  // A contract's own deductions, learned off its stubs or typed here.
+  const contractDeductions = (payer.contractRules ?? []).filter(r => r && typeof r.name === 'string' && r.name.trim()).filter(r => r.unionDuesPercent != null || r.pacPercent != null || r.vacationPercent != null);
+  const setContract = (r: ContractRule, change: Partial<ContractRule>) => setPayer(withContractRule(payer, r.name, change));
+
   const setLocal = (index: number, patch: Partial<LocalRates>) =>
     setPayer({ ...payer, locals: payer.locals.map((l, i) => (i === index ? { ...l, ...patch } : l)) });
 
   return (
     <div className="space-y-6">
+      {/* ── Tax off each check ────────────────────────────────────────── */}
+      <section className="neon-well space-y-2.5 px-3 py-2.5" data-testid="check-tax">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="neon-heading text-[hsl(var(--sc-head))]">Tax off each check</p>
+          <span className="text-mono text-sm font-bold" data-testid="check-tax-total">{pctText(perCheck)}</span>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Tax off each check">
+          {MODES.map(m => (
+            <button key={m.key} type="button" role="radio" aria-checked={mode === m.key} data-testid={`check-tax-${m.key}`}
+              onClick={() => setTax({ checkTax: m.key === 'standard' ? undefined : m.key })}
+              className={cn('pixel-button py-1.5 text-[11px] font-bold', mode === m.key ? 'pick-on' : 'pick-off')}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+        {mode === 'standard' || mode === 'exempt' ? (
+          <div className="space-y-2">
+            <p className="text-[11px] text-muted-foreground">
+              Social Security and Medicare ({FICA_PERCENT}%, by law){mode === 'exempt' ? ', no federal income tax (W-4 exempt)' : ', your federal rate'}, and your state and local rates. A blank rate takes nothing.
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {mode === 'standard' && (
+                <label className="flex flex-col gap-1">
+                  <span className={LABEL}>Federal %</span>
+                  <Input type="number" step="0.1" min="0" className={FIELD} placeholder="0" data-testid="check-tax-federal"
+                    value={tax.federalEffectivePercent ?? ''} onChange={e => setTax({ federalEffectivePercent: num(e.target.value) })} />
+                </label>
+              )}
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>State %</span>
+                <Input type="number" step="0.01" min="0" className={FIELD} placeholder="0" data-testid="check-tax-state"
+                  value={tax.stateTaxPercent ?? ''} onChange={e => setTax({ stateTaxPercent: num(e.target.value) })} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className={LABEL}>City / local %</span>
+                <Input type="number" step="0.01" min="0" className={FIELD} placeholder="0" data-testid="check-tax-local"
+                  value={tax.localTaxPercent ?? ''} onChange={e => setTax({ localTaxPercent: num(e.target.value) })} />
+              </label>
+            </div>
+          </div>
+        ) : mode === 'custom' ? (
+          <label className="flex flex-col gap-1">
+            <span className={LABEL}>Every tax together, % of the gross</span>
+            <Input type="number" step="0.1" min="0" className={FIELD} placeholder="17.4" data-testid="check-tax-custom"
+              value={tax.customCheckTaxPercent ?? ''} onChange={e => setTax({ customCheckTaxPercent: num(e.target.value) })} />
+          </label>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-[11px] text-muted-foreground">Nothing comes off your checks. What you owe on it, self-employment tax included, shows in the year-end estimate below.</p>
+            <label className="flex flex-col gap-1">
+              <span className={LABEL}>Federal % (for the year-end estimate)</span>
+              <Input type="number" step="0.1" min="0" className={FIELD} placeholder="0"
+                value={tax.federalEffectivePercent ?? ''} onChange={e => setTax({ federalEffectivePercent: num(e.target.value) })} />
+            </label>
+          </div>
+        )}
+        <p className="text-[10px] text-muted-foreground" data-testid="check-tax-employers">
+          {ownSettings.length > 0
+            ? <>Set on the employer, and used there instead: {ownSettings.map(e => e.name).join(', ')}.</>
+            : <>An employer can have its own (1099, exempt, its own %): set it on the employer.</>}
+        </p>
+      </section>
+
       {/* ── Your tax ──────────────────────────────────────────────────── */}
       <details className="group neon-well px-3 py-2.5">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 neon-heading text-[hsl(var(--sc-head))]">
@@ -143,23 +221,9 @@ export default function TaxAndLocalsSettings() {
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Federal rate %</span>
-              <Input type="number" step="0.1" className={FIELD} placeholder="12"
-                value={tax.federalEffectivePercent ?? ''}
-                onChange={e => setTax({ federalEffectivePercent: num(e.target.value) })} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>State rate %</span>
-              <Input type="number" step="0.1" className={FIELD} placeholder="6"
-                value={tax.stateTaxPercent ?? ''}
-                onChange={e => setTax({ stateTaxPercent: num(e.target.value) })} />
-            </label>
-          </div>
           <p className="text-[10px] text-muted-foreground">
-            Your <em>effective</em> rate across the year, not your top bracket — what the tax
-            estimate uses. What each employer withholds, or W-4 exempt, is set on the employer.
+            Your federal, state and local rates are under Tax off each check, above. Federal is your
+            <em> effective</em> rate across the year, not your top bracket: the year-end estimate uses it too.
           </p>
 
           <div className="grid grid-cols-2 gap-2">
@@ -287,8 +351,8 @@ export default function TaxAndLocalsSettings() {
         </div>
 
         <p className="text-[10px] text-muted-foreground mb-2">
-          Dues and vacation are the local's, not the employer's — IA16 takes 3.5% and pays 8%
-          vacation whoever you worked for that week.
+          Dues, PAC and vacation are the local's, not the employer's: IA16 takes 3.5% and pays 8%
+          vacation whoever you worked for that week. All are of the whole gross, vacation in it.
         </p>
 
         {payer.locals.length === 0 ? (
@@ -298,7 +362,7 @@ export default function TaxAndLocalsSettings() {
         ) : (
           <div className="space-y-2">
             {payer.locals.map((l, i) => (
-              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
+              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-1.5 items-end">
                 <label className="flex flex-col gap-1">
                   <span className={LABEL}>Local</span>
                   <Input className={FIELD} placeholder="ia16" value={l.local}
@@ -311,7 +375,13 @@ export default function TaxAndLocalsSettings() {
                     onChange={e => setLocal(i, { unionDuesPercent: num(e.target.value) })} />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className={LABEL}>Vacation %</span>
+                  <span className={LABEL}>PAC %</span>
+                  <Input type="number" step="0.1" className={FIELD} placeholder="1"
+                    value={l.pacPercent ?? ''}
+                    onChange={e => setLocal(i, { pacPercent: num(e.target.value) })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={LABEL}>Vac. %</span>
                   <Input type="number" step="0.1" className={FIELD} placeholder="8"
                     value={l.vacationPercent ?? ''}
                     onChange={e => setLocal(i, { vacationPercent: num(e.target.value) })} />
@@ -324,6 +394,32 @@ export default function TaxAndLocalsSettings() {
                 >
                   <Trash2 size={14} />
                 </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {contractDeductions.length > 0 && (
+          <div className="mt-4 space-y-2" data-testid="contract-deductions">
+            <p className="text-xs font-semibold">Contracts' own</p>
+            <p className="text-[10px] text-muted-foreground">Learned off their stubs. Used ahead of the local's for that contract's work.</p>
+            {contractDeductions.map(r => (
+              <div key={r.name} className="space-y-1">
+                <p className="truncate text-[11px] font-bold text-mono">{r.name}</p>
+                <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1.5 items-end">
+                  {(['unionDuesPercent', 'pacPercent', 'vacationPercent'] as const).map(f => (
+                    <label key={f} className="flex flex-col gap-1">
+                      <span className={LABEL}>{f === 'unionDuesPercent' ? 'Dues %' : f === 'pacPercent' ? 'PAC %' : 'Vacation %'}</span>
+                      <Input type="number" step="0.1" className={FIELD} value={r[f] ?? ''}
+                        onChange={e => setContract(r, { [f]: num(e.target.value) })} />
+                    </label>
+                  ))}
+                  <Button size="sm" variant="ghost" aria-label={`Stop using ${r.name}'s own deductions`}
+                    onClick={() => setContract(r, { unionDuesPercent: undefined, pacPercent: undefined, vacationPercent: undefined })}
+                    className="h-9 w-9 p-0 text-destructive">
+                    <Trash2 size={14} />
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
