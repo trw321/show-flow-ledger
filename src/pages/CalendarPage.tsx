@@ -81,6 +81,7 @@ import IncomeStatementUpload from '@/components/IncomeStatementUpload';
 import EventIntake from '@/components/EventIntake';
 import CatchAllBox from '@/components/CatchAllBox';
 import { calendarStubsByDate, claimStubsByShift } from '@/lib/stubMarks';
+import { markedPaidPayment } from '@/lib/markPaid';
 import { isSavingsPlanPayout, LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
@@ -3494,10 +3495,8 @@ export default function CalendarPage() {
   };
   /** Mark paid's answer: the payment, on the day picked. */
   const recordMarkedPaid = async (worked: Job[], amount: number, day: string) => {
-    const created = await addIncome({
-      jobId: worked[0].id, client: worked[0].client, description: 'Marked paid', amount, matchProof: { ...proofFromMatch('marked'), covers: worked.map(j => j.id) },
-      date: day, status: 'paid', enteredByHand: true,
-    });
+    // The same payment a pay stub picked for these shifts makes (markPaid.ts).
+    const created = await addIncome(markedPaidPayment(worked, amount, day));
     rain();
     const on = day === localToday() ? '' : ` on ${showDay(day, 'MMM d')}`;
     undoToast(`Marked paid${on} — ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, () => void deleteIncome(created.id));

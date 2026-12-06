@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Employer, Income, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
+import { stubPaidPayment } from './markPaid';
 import { claimSummary, claimPayGroups, payDatesText, shiftPayDates, sortPayGroups, claimWithoutEmployer, renameClaimEmployer, stubsOverlap, probablySameEmployer, probablySameAs, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
@@ -207,6 +208,17 @@ describe('pay stubs on a claim', () => {
     const typed = claimSummary([job('a', '2026-03-03', 'Odeum')], [], EMPTY_PROFILE, '2026-03-01', '2026-03-14', 6,
       [{ ...stub('s1', 'Odeum', '2026-03-01', '2026-03-07', 8, 450), shiftIds: ['a'] }]);
     expect(typed.gross).toBe(450);
+  });
+
+  it('counts shifts a picked stub marked paid once, paid on its pay date (2026-12-06)', () => {
+    const jobs = [job('a', '2026-03-03', 'Odeum', { name: 'TEST Gala' }), job('b', '2026-03-04', 'Odeum', { name: 'TEST Gala' })];
+    const st = { ...stub('s1', 'Odeum', '2026-03-03', '2026-03-04', 16, 0), shiftIds: ['a', 'b'], paidOn: '2026-03-12' };
+    const paid = stubPaidPayment(jobs, st, jobs, [], EMPTY_PROFILE, '2026-12-06')!;
+    const income: Income[] = [{ ...paid, id: 'p1', createdAt: 'x' }];
+    const s = claimSummary(jobs, [], EMPTY_PROFILE, '2026-03-01', '2026-03-14', 6, [st], {}, false, income);
+    expect(s.gross).toBe(800);
+    expect(s.hours).toBe(16);
+    expect([...shiftPayDates(jobs, income, [], EMPTY_PROFILE).values()]).toEqual(['2026-03-12', '2026-03-12']);
   });
 
   it('shows what a stub says week by week, by its shifts, under their employer', () => {

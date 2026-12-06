@@ -24,6 +24,7 @@ import {
 import { openShiftAndReturn } from '@/lib/returnSpot';
 import { paidShiftIds } from '@/lib/payPeriods';
 import { stubOfferWindow, stubShiftOffers, type OfferWindow, type StubShiftOffer } from '@/lib/stubShiftOffers';
+import { stubPaidPayment } from '@/lib/markPaid';
 import { cn } from '@/lib/utils';
 
 const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
@@ -157,10 +158,12 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
 }) {
   const { prefs, setClaimStubs, setClaimShiftSkipped } = useUserPrefs();
 
-  const { data, addJob, updateJob } = useData();
+  const { data, addJob, updateJob, addIncome, deleteIncome } = useData();
   const { user } = useAuth();
   const navigate = useNavigate();
   const stubs = prefs.claimStubs;
+  /** Shifts a payment has reached: never offered to a stub, never marked paid again. */
+  const paidIds = useMemo(() => paidShiftIds(data.jobs, data.income, data.employers, prefs.payer), [data.jobs, data.income, data.employers, prefs.payer]);
   // The stubs as they are now, for saving after the photos have gone up.
   const stubsNow = useRef(stubs);
   stubsNow.current = stubs;
@@ -482,6 +485,28 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         added.push(list[list.length - 1]);
       }
       setClaimStubs(list);
+      // The shifts a stub was picked as paying are paid, on its pay date
+      // (owner, 2026-12-06: "Yes, mark them paid"), unless a payment has
+      // reached them since. The same payment Mark paid makes, or the stub's
+      // own take-home when it was read.
+      const madeIds: string[] = [];
+      let marked = 0;
+      let undated = 0;
+      for (const st of added) {
+        if (!st.shiftIds?.length) continue;
+        const worked = data.jobs.filter(j => st.shiftIds!.includes(j.id) && !paidIds.has(j.id));
+        const payment = stubPaidPayment(worked, st, data.jobs, data.employers, prefs.payer);
+        if (!payment) { if (worked.length > 0) undated++; continue; }
+        madeIds.push((await addIncome(payment)).id);
+        marked += worked.length;
+      }
+      if (madeIds.length > 0) {
+        const days = [...new Set(added.filter(a => a.shiftIds?.length && a.paidOn).map(a => claimDay(a.paidOn!, false)))].join(', ');
+        toast.success(`Marked ${marked} shift${marked === 1 ? '' : 's'} paid on ${days}`, {
+          duration: 8000, action: { label: 'Undo', onClick: () => { for (const id of madeIds) void deleteIncome(id); } },
+        });
+      }
+      if (undated > 0) toast.info("No pay date on it, so its shifts aren't marked paid. Mark paid on the calendar asks the day.");
       setFound(null);
       setFoundImages([]);
       if (added.length) setJustAdded(added);
@@ -513,7 +538,6 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   // have paid, from its pay period or the month before its date, matched the
   // way a payment is (owner, 2026-12-06). Not shifts a payment or another
   // stub already stands for, nor ones picked for another paycheck here.
-  const paidIds = useMemo(() => paidShiftIds(data.jobs, data.income, data.employers, prefs.payer), [data.jobs, data.income, data.employers, prefs.payer]);
   const offersFor = useMemo(() => {
     const out = new Map<string, { window: OfferWindow | null; offers: StubShiftOffer[] }>();
     if (!found) return out;
@@ -689,8 +713,15 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                         Missing {[!f.employer && 'employer', !(f.start && f.end) && 'pay period', !(f.hours || f.gross) && 'hours or gross'].filter(Boolean).join(', ')}: fill in
                       </button>
                     )}
+                    {f.offerKey && (
+                      <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="stub-found-paid">
+                        {f.paidOn && f.paidOn <= localToday()
+                          ? <>Adding it marks {f.shiftIds?.length === 1 ? 'that shift' : `those ${f.shiftIds?.length ?? 0} shifts`} paid on {claimDay(f.paidOn, false)}{f.net ? `, at its take-home ${claimMoney(f.net)}` : ': their estimate until the real check comes in'}.</>
+                          : <>No pay date read: add it (pencil) to mark those shifts paid too.</>}
+                      </p>
+                    )}
                     {f.offerKey && !(f.gross > 0) && (
-                      <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="stub-found-estimate">No gross read: the shifts' estimate counts until you type it in (pencil).</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="stub-found-estimate">No gross read: the shifts' estimate counts on the claim until you type it in (pencil).</p>
                     )}
                     {(() => {
                       const o = offersFor.get(f.key);
