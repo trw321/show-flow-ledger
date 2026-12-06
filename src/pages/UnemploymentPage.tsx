@@ -259,6 +259,7 @@ export default function UnemploymentPage() {
           ...(l.stubSays != null ? { stubSays: Math.round(((cur.stubSays ?? 0) + l.stubSays) * 100) / 100 } : {}),
           ...(l.stubs?.length ? { stubIds: [...new Set([...(cur.stubIds ?? []), ...l.stubs.map(s => s.id)])] } : {}),
           byPayDate: mergePayDates(cur.byPayDate, l.byPayDate ?? { '': { gross: l.gross, estimated: l.estimated ?? 0 } }),
+          ...(l.shiftIds?.length ? { shiftIds: [...new Set([...(cur.shiftIds ?? []), ...l.shiftIds])] } : {}),
           ...(lineParts(l).length > 0 || cur.parts ? { parts: [...(cur.parts ?? []), ...(lineParts(l).length > 0 ? lineParts(l) : [{ label: 'other', gross: l.gross }])] } : {}),
         });
         by.set(l.employer, weeksFor);
@@ -759,7 +760,7 @@ export default function UnemploymentPage() {
               <ul className="space-y-2" data-testid="claim-employers">
                 {employers.map(e => (
                   <ClaimEmployerCard key={e.name} employer={e} colour={colourOf(e.name)} onCopy={copyAmount} knownEmployers={knownEmployers} weeks={weeksOf(e.name)} weekEnd={range.weekEnd}
-                    payBy={payBy} payRows={payBy ? payRowsOf(e.name) : undefined}
+                    payBy={payBy} payRows={payBy ? payRowsOf(e.name) : undefined} onLeaveOff={leaveOff}
                     onStub={weekEnding => {
                       // The week's line for this employer with stubs behind it: its proof, photos and all.
                       const week = summary.weeks.find(w => w.weekEnding === weekEnding);

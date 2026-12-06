@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import DateWheels from '@/components/DateWheels';
 import ClaimStubForm, { stubDraftOf } from '@/components/ClaimStubForm';
+import ShiftGrossEditor from '@/components/ShiftGrossEditor';
 import { periodText } from '@/lib/stubPeriod';
 import type { Job } from '@/lib/store';
 import { useData } from '@/lib/DataContext';
@@ -41,6 +42,8 @@ export interface EmployerWeek {
   byPayDate?: ClaimLine['byPayDate'];
   /** Two checks or stubs in the week: each one's amount, to see what was added (see lineParts). */
   parts?: { label: string; gross: number }[];
+  /** The calendar shifts counted in it: each one's gross to type, or to take off the claim. */
+  shiftIds?: string[];
 }
 
 /** One employer's money in a pay week or on a pay date: the group's key ('' for none yet), and the line. */
@@ -66,7 +69,7 @@ export type EmployerPayRow = PayLine & { key: string };
  * period, and the details the claim form asks for. The arrow folds all of it
  * away, a form included, and opens it again.
  */
-export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, sameName = [], probablySame = [], claimShiftIds = [], payBy = null, payRows = [] }: {
+export default function ClaimEmployerCard({ employer: e, colour, longest, shifts, weeks, knownEmployers, onCopy, unsplit = [], stubs = [], onPhotos, linkChoices = [], weekEnd = 6, focus = 0, startOpen = false, stubFits = [], onStub, onLeaveOff, sameName = [], probablySame = [], claimShiftIds = [], payBy = null, payRows = [] }: {
   /**
    * Its rows by when the money was paid, by pay week or by pay date, in
    * place of its work weeks (owner, 2026-12-05). Null: by work week.
@@ -97,6 +100,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   probablySame?: string[];
   /** A week's Stub tag, tapped: the pay stubs behind it, with their photos. */
   onStub?: (weekEnding: string) => void;
+  /** A shift's estimate taken off the claim from its week (owner, 2026-12-06: "deleteable individually from the unemployment summary cards"). */
+  onLeaveOff?: (job: Job) => void;
   /** Its pay stubs standing in for more days than their hours cover, with the days each fits. */
   stubFits?: { stub: ClaimStub; fits: string[]; days: number }[];
   /** Open from the start: coming back from one of its shifts. */
@@ -144,6 +149,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   const [addingStub, setAddingStub] = useState(false);
   /** One of its pay stubs being changed, right where it's listed. */
   const [editingStub, setEditingStub] = useState<string | null>(null);
+  // The week whose shifts are open to change: their gross, or an estimate taken off.
+  const [grossWeek, setGrossWeek] = useState<string | null>(null);
   /** Asking before it's deleted from the claim. */
   const [deleting, setDeleting] = useState(false);
   // The question opens under the button, at the foot of the box: into view, above the tab bar.
@@ -512,6 +519,23 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
                         {/* Its stubs, each changed right here (Reliant, Dec 2026: no way to its gross from its week). */}
                         {(w.stubIds ?? []).map(stubOf).filter((s): s is ClaimStub => !!s).map(s => <Fragment key={s.id}>{pencil(s)}</Fragment>)}
                       </span>
+                      {/* Its shifts: each one's gross to type, or its estimate to take off. */}
+                      {(w.shiftIds?.length ?? 0) > 0 && (() => {
+                        const est = Object.values(w.byPayDate ?? {}).reduce((t, p) => t + (p?.estimated ?? 0), 0);
+                        return (
+                          <button type="button" onClick={() => setGrossWeek(g => (g === w.weekEnding ? null : w.weekEnding))} aria-expanded={grossWeek === w.weekEnding}
+                            data-testid="employer-week-shifts" aria-label={`The shifts in the week ending ${claimDay(w.weekEnding, false)}: type their gross or take an estimate off`}
+                            className={cn('basis-full text-right text-[11px] underline-offset-2 active:underline', est > 0.005 ? 'text-warning' : 'text-[hsl(var(--sc-label))]')}>
+                            {est > 0.005 ? `${claimMoney(est)} estimate: change or take off ›` : 'Shifts: change the gross ›'}
+                          </button>
+                        );
+                      })()}
+                      {grossWeek === w.weekEnding && (
+                        <div className="basis-full py-1">
+                          <ShiftGrossEditor shifts={(w.shiftIds ?? []).map(id => ledger.jobs.find(j => j.id === id)).filter((j): j is Job => !!j)}
+                            onDone={() => setGrossWeek(null)} onLeaveOff={onLeaveOff} />
+                        </div>
+                      )}
                       {/* When it was paid: another thing from the week it was worked. */}
                       <span className="basis-full text-right text-[11px] text-muted-foreground" data-testid="employer-week-paid">{payDatesText(w.byPayDate, w.gross)}</span>
                       {/* Two checks in the week (owner, 2026-12-06): each one's amount, added up. */}

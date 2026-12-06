@@ -1413,8 +1413,27 @@ export function claimSummary(
     // By the name the shift counts under, so a linked name's shifts are found
     // (OAR, "LIVE NATION / MASONIC" linked into "LIVE NATION": its stub was
     // counted on top of the shifts it paid).
-    const inDates = jobs.filter(j => j.status !== 'cancelled' && isClaimDay(j.date) && j.date >= stub.start && j.date <= stub.end
-      && linkedName(employerOf(j, employers).name).toLowerCase() === id);
+    // Shifts you said it paid count as its shifts even when its pay period was
+    // read wrong (owner, 2026-12-06: a Creative Technology stub linked to a
+    // May 7 shift, read as May 8 - 14, was counted on top of that shift).
+    const linked = new Set(Array.isArray(stub.shiftIds) ? stub.shiftIds : []);
+    const live = (j: Job) => j.status !== 'cancelled' && isClaimDay(j.date);
+    const ofName = (j: Job) => linkedName(employerOf(j, employers).name).toLowerCase() === id;
+    let inDates = jobs.filter(j => live(j) && ((j.date >= stub.start && j.date <= stub.end && ofName(j)) || linked.has(j.id)));
+    // Nothing in its dates and none picked: the shift whose own stub reads the
+    // same gross, to the cent, is this paycheck, with its show's other days
+    // that week (Broadway, Feb 2026: read as Feb 8 alone, it was counted on
+    // top of the Feb 2 - 3 shifts it paid).
+    if (inDates.length === 0 && linked.size === 0 && stub.gross > 0) {
+      const twins = jobs.filter(j => live(j) && ofName(j) && j.date <= (isClaimDay(stub.paidOn) && stub.paidOn > stub.end ? stub.paidOn : stub.end)
+        && differenceInCalendarDays(parseISO(stub.end), parseISO(j.date)) <= 60
+        && Math.abs(Number(j.stubParsed?.grossPay) - stub.gross) < 0.01);
+      if (twins.length > 0) {
+        const keys = projectKeysFor(jobs, employers);
+        const same = new Set(twins.map(t => `${keys.get(t.id) ?? t.id}|${weekEndingFor(t.date, weekEnd)}`));
+        inDates = jobs.filter(j => live(j) && ofName(j) && same.has(`${keys.get(j.id) ?? j.id}|${weekEndingFor(j.date, weekEnd)}`));
+      }
+    }
     const paidShift = (j: Job) => !stub.shiftIds || stub.shiftIds.includes(j.id);
     const shifts = inDates.filter(paidShift);
     const asCovered = (j: Job): CoveredShift => ({
