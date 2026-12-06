@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
@@ -22,6 +22,8 @@ import {
   type ClaimStub, type StubUse, type StubWeek, type WeekEnd,
 } from '@/lib/unemployment';
 import { openShiftAndReturn } from '@/lib/returnSpot';
+import { paidShiftIds } from '@/lib/payPeriods';
+import { stubOfferWindow, stubShiftOffers, type OfferWindow, type StubShiftOffer } from '@/lib/stubShiftOffers';
 import { cn } from '@/lib/utils';
 
 const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
@@ -68,7 +70,18 @@ interface Found {
   /** Typed in while checking it. */
   note?: string;
   noWeeks?: boolean;
+  /** The calendar shifts you picked as what it paid: linked on their cards. */
+  shiftIds?: string[];
+  /** The suggested project picked, and what was read before it filled anything in. */
+  offerKey?: string;
+  read?: Pick<Found, 'employer' | 'start' | 'end' | 'hours' | 'note'>;
 }
+
+/** Enough to add: an employer, a pay period, and its hours or gross. */
+const isComplete = (f: Found) => !!f.employer && !!f.start && !!f.end && (f.hours > 0 || f.gross > 0);
+
+/** Which kinds of evidence agreed, in a word or two each. */
+const OFFER_TAGS: Record<string, string> = { Payer: 'same employer', Amount: 'pay fits', 'Pay period': 'in its pay period', 'Hours on the stub': 'days on the stub' };
 
 /** A read paycheck as the stub form shows it, to be changed before it's added. */
 const foundDraft = (f: Found): StubDraft => ({
@@ -90,7 +103,9 @@ function StubStatus({ use }: { use?: StubUse }) {
         <span className="text-muted-foreground">
           {use.usesPay
             ? <>its {claimMoney(use.stub.gross)} counts, placed by the {use.shifts} shift{use.shifts === 1 ? '' : 's'} on the calendar (their estimate {claimMoney(use.estimate)})</>
-            : <>the calendar's estimate, {claimMoney(use.estimate)}, counts; the stub says {claimMoney(use.stub.gross)}</>}
+            : use.stub.gross > 0
+              ? <>the calendar's estimate, {claimMoney(use.estimate)}, counts; the stub says {claimMoney(use.stub.gross)}</>
+              : <>no gross on the stub yet: the calendar's estimate, {claimMoney(use.estimate)}, counts</>}
         </span>
       </>
     );
@@ -462,6 +477,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
           ...(photo ? { photo } : {}),
           ...(f.net ? { net: f.net } : {}), ...(f.fromPayment ? { fromPayment: f.fromPayment } : {}),
           ...(f.note ? { note: f.note } : {}), ...(f.noWeeks ? { noWeeks: true } : {}),
+          ...(f.shiftIds?.length ? { shiftIds: f.shiftIds } : {}),
         }];
         added.push(list[list.length - 1]);
       }
@@ -492,6 +508,59 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       ...(samePeriod && weeks ? { weeks } : {}),
     })));
   };
+
+  // A read paycheck missing its numbers: the calendar's unpaid shifts it may
+  // have paid, from its pay period or the month before its date, matched the
+  // way a payment is (owner, 2026-12-06). Not shifts a payment or another
+  // stub already stands for, nor ones picked for another paycheck here.
+  const paidIds = useMemo(() => paidShiftIds(data.jobs, data.income, data.employers, prefs.payer), [data.jobs, data.income, data.employers, prefs.payer]);
+  const offersFor = useMemo(() => {
+    const out = new Map<string, { window: OfferWindow | null; offers: StubShiftOffer[] }>();
+    if (!found) return out;
+    const tied = new Set([...stubs.flatMap(s => s.shiftIds ?? []), ...uses.flatMap(u => (u.covered ?? []).map(c => c.jobId))]);
+    for (const f of found) {
+      if (f.already || (isComplete(f) && !f.offerKey)) continue;
+      const taken = new Set([...tied, ...found.filter(o => o.key !== f.key).flatMap(o => o.shiftIds ?? [])]);
+      // From what was read, not from what a pick filled in.
+      const was = f.read ?? f;
+      const stub = { employer: was.employer, start: was.start, end: was.end, paidOn: f.paidOn, gross: f.gross, days: f.days?.map(d => d.date) };
+      out.set(f.key, {
+        window: stubOfferWindow(stub),
+        offers: stubShiftOffers(stub, { allJobs: data.jobs, employers: data.employers, payer: prefs.payer, paidJobIds: paidIds, taken }),
+      });
+    }
+    return out;
+  }, [found, stubs, uses, data.jobs, data.employers, prefs.payer, paidIds]);
+
+  /**
+   * The project it paid, picked: it goes under that project's employer, its
+   * missing dates and hours come from those shifts, and it's linked to them,
+   * on the claim and on their cards. A gross not read stays empty: the
+   * shifts' estimate counts until it's typed in.
+   */
+  const pickOffer = (f: Found, o: StubShiftOffer) => setFound(cur => cur && cur.map(x => {
+    if (x.key !== f.key) return x;
+    const read = x.read ?? { employer: x.employer, start: x.start, end: x.end, hours: x.hours, note: x.note };
+    const period = !!(read.start && read.end);
+    const start = period ? read.start! : o.shifts[0].date;
+    const end = period ? read.end! : o.shifts[o.shifts.length - 1].date;
+    const readName = read.employer.trim();
+    const renamed = !!readName && readName.toLowerCase() !== o.employer.toLowerCase();
+    const already = sameStub(stubsNow.current, { employer: o.employer, start, end, paidOn: x.paidOn });
+    const { already: _a, ...rest } = x;
+    return {
+      ...rest, read, employer: o.employer, start, end, hours: read.hours > 0 ? read.hours : o.hours,
+      shiftIds: o.shifts.map(j => j.id), offerKey: o.key,
+      note: renamed && !read.note ? `Read as ${readName}` : read.note,
+      keep: !already && !x.doubt, ...(already ? { already } : {}),
+    };
+  }));
+  /** Picked again: back to what was read. */
+  const unpick = (f: Found) => setFound(cur => cur && cur.map(x => {
+    if (x.key !== f.key || !x.read) return x;
+    const { read, shiftIds: _s, offerKey: _o, already: _a, ...rest } = x;
+    return { ...rest, ...read, keep: false };
+  }));
 
   /**
    * A counted stub onto the calendar: a past shift on each day it lists, so
@@ -567,18 +636,20 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       {found && (
         <div className="space-y-2 border-t border-[hsl(var(--sc-head)/0.3)] pt-2.5" data-testid="stub-found">
           <p className={LABEL}>Read from {readFrom} · {found.length} paycheck{found.length === 1 ? '' : 's'}</p>
-          <p className="text-[11px] text-mono text-muted-foreground">Check each against {readFrom === 'the photo' || readFrom === 'the PDF' ? readFrom : 'the stubs'}. Ticked ones are added.</p>
+          <p className="text-[11px] text-mono text-muted-foreground">Check each against {readFrom === 'the photo' || readFrom === 'the PDF' ? readFrom : 'the stubs'}. Ticked ones are added.{found.some(f => !isComplete(f) && !f.already) ? ' One missing its numbers: tap the shifts it paid, or its box to fill it in.' : ''}</p>
           <ul className="space-y-1.5">
             {found.map(f => {
-              const complete = !!f.employer && !!f.start && !!f.end && (f.hours > 0 || f.gross > 0);
+              const complete = isComplete(f);
               return (
                 <li key={f.key} className={cn('flex items-start gap-2.5 border px-2.5 py-2 text-[12px] text-mono', f.keep ? 'border-[hsl(140_100%_52%/0.6)]' : 'border-border/60 opacity-80')}
                   data-testid="stub-found-row" data-found-key={f.key}>
-                  <button type="button" disabled={!complete || !!f.already} aria-pressed={f.keep}
-                    aria-label={`${f.keep ? 'Keeping' : 'Not keeping'} ${f.employer || 'this paycheck'}`}
-                    onClick={() => setFound(cur => cur && cur.map(x => (x.key === f.key ? { ...x, keep: !x.keep } : x)))}
+                  {/* Always tappable (owner, 2026-12-06: "i'm not able to highlight/check mark the entry"):
+                      one still missing its numbers opens them to fill in. */}
+                  <button type="button" disabled={!!f.already} aria-pressed={f.keep} data-testid="stub-found-keep"
+                    aria-label={complete ? `${f.keep ? 'Keeping' : 'Not keeping'} ${f.employer || 'this paycheck'}` : `Fill in ${f.employer || 'this paycheck'} to keep it`}
+                    onClick={() => (complete ? setFound(cur => cur && cur.map(x => (x.key === f.key ? { ...x, keep: !x.keep } : x))) : fixFound(f))}
                     className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border', f.keep
-                      ? 'border-dot-paid bg-dot-paid/20 text-dot-paid' : 'border-[hsl(var(--sc-label)/0.6)] text-transparent', (!complete || f.already) && 'opacity-40')}>
+                      ? 'border-dot-paid bg-dot-paid/20 text-dot-paid' : complete ? 'border-[hsl(var(--sc-label)/0.6)] text-transparent' : 'border-dashed border-[hsl(46_100%_58%)] text-transparent', f.already && 'opacity-40')}>
                     <Check size={15} strokeWidth={3} aria-hidden />
                   </button>
                   <div className="min-w-0 flex-1">
@@ -618,6 +689,41 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                         Missing {[!f.employer && 'employer', !(f.start && f.end) && 'pay period', !(f.hours || f.gross) && 'hours or gross'].filter(Boolean).join(', ')}: fill in
                       </button>
                     )}
+                    {f.offerKey && !(f.gross > 0) && (
+                      <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="stub-found-estimate">No gross read: the shifts' estimate counts until you type it in (pencil).</p>
+                    )}
+                    {(() => {
+                      const o = offersFor.get(f.key);
+                      if (!o?.window || fixing === f.key) return null;
+                      const where = o.window.by === 'period' ? 'in its pay period' : `in the month before ${claimDay(o.window.date, false)}`;
+                      return (
+                        <div className="mt-1.5 space-y-1" data-testid="stub-offers">
+                          <p className="text-[11px] text-muted-foreground">{o.offers.length > 0 ? `Unpaid shifts ${where}. Tap the one it paid:` : `No unpaid shifts on the calendar ${where}.`}</p>
+                          {o.offers.map(offer => {
+                            const on = f.offerKey === offer.key;
+                            const first = offer.shifts[0].date;
+                            const last = offer.shifts[offer.shifts.length - 1].date;
+                            const agreed = offer.match.parts.filter(p => p.points > 0 && OFFER_TAGS[p.label]).map(p => OFFER_TAGS[p.label]);
+                            return (
+                              <button key={offer.key} type="button" aria-pressed={on} data-testid="stub-offer"
+                                onClick={() => (on ? unpick(f) : pickOffer(f, offer))}
+                                className={cn('block w-full border px-2 py-1.5 text-left text-[11px] text-mono active:opacity-70',
+                                  on ? 'border-dot-paid bg-dot-paid/10' : 'border-[hsl(var(--sc-label)/0.5)]')}>
+                                <span className="flex items-baseline gap-1.5">
+                                  {on && <Check size={12} strokeWidth={3} className="shrink-0 self-center text-dot-paid" aria-hidden />}
+                                  <span className="min-w-0 truncate font-bold">{offer.name}</span>
+                                  <span className="ml-auto shrink-0 font-bold">est. {claimMoney(offer.estimate)}</span>
+                                </span>
+                                <span className="block text-muted-foreground">
+                                  {offer.employer} · {first === last ? claimDay(first, false) : `${claimDay(first, false)} to ${claimDay(last, false)}`} · {offer.shifts.length} shift{offer.shifts.length === 1 ? '' : 's'} · {offer.hours} h
+                                </span>
+                                {agreed.length > 0 && <span className="block text-dot-paid">{agreed.join(' · ')}</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </li>
               );

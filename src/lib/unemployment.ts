@@ -686,6 +686,9 @@ function employerOf(job: Job, employers: Employer[]): { name: string; paidBy?: s
   return { name, paidBy: paidBy && paidBy.toLowerCase() !== name.toLowerCase() ? paidBy : undefined };
 }
 
+/** The name the claim lists a shift's work under: a stub that paid it goes under the same one. */
+export const claimEmployerOfShift = (job: Job, employers: Employer[]): string => employerOf(job, employers).name;
+
 /** A pay stub read on a calendar shift that the claim doesn't have yet. */
 export interface ShiftStubOffClaim {
   /** The shift it was added to. */
@@ -1394,7 +1397,7 @@ export function claimSummary(
     const worked = workedAll.filter(x => !paidByStub.has(x.job.id));
     if (workedAll.length > 0 && worked.length === 0) {
       const first = paidByStub.get(workedAll[0].job.id)!;
-      if (!otherCheck(first, stub) || stub.useEstimate) {
+      if (!otherCheck(first, stub) || stub.useEstimate || !(stub.gross > 0)) {
         stubUses.push({ stub, employer: name, status: 'overlap', matchedWith: first, used: false, shifts: 0, estimate: 0 });
         continue;
       }
@@ -1417,7 +1420,9 @@ export function claimSummary(
       // Believed, unless you've said the calendar's estimate is right instead,
       // or its gross may be the take-home: then the estimate counts, beside it.
       const doubt = stubGrossDoubt(stub, income);
-      const usesPay = !doubt && (useStubPay || !stub.useEstimate);
+      // A stub with no gross read yet can't stand in for its shifts' pay: it
+      // would count them as $0. Their estimate counts until the gross is in.
+      const usesPay = !doubt && stub.gross > 0 && (useStubPay || !stub.useEstimate);
       // Each shift's part of the stub: as their estimates are, else their hours, else evenly.
       const byEstimate = sharesByEstimate(worked);
       const part = (x: { gross: number; hours: number }) =>

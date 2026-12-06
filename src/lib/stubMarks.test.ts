@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calendarStubsByDate } from './stubMarks';
+import { calendarStubsByDate, claimStubsByShift } from './stubMarks';
 import type { ClaimStub } from './unemployment';
 import type { Job } from './store';
 
@@ -58,5 +58,37 @@ describe('past pay stubs on the calendar', () => {
       stub('blank', 'TEST Other', '', '', 100),
     ], [job]);
     expect(m.size).toBe(0);
+  });
+});
+
+describe('a claim pay stub on the shift cards it paid (2026-12-06)', () => {
+  const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job =>
+    ({ id, name: 'TEST ' + id, client, date, status: 'completed', hoursWorked: 8, createdAt: 'x', ...extra }) as Job;
+  const jobs = [job('a', '2026-07-14', 'Odeum Hall'), job('b', '2026-07-15', 'Odeum Hall'), job('c', '2026-07-15', 'Rialto'), job('x', '2026-07-16', 'Odeum Hall', { status: 'cancelled' })];
+
+  it('links the shifts picked for it, and only those', () => {
+    const m = claimStubsByShift([stub('s', 'Odeum Hall', '2026-07-14', '2026-07-15', 0, { shiftIds: ['a', 'gone', 'x'] })], jobs);
+    expect([...m.keys()]).toEqual(['a']);
+  });
+
+  it("with none picked, its employer's shifts in its pay period, as the claim counts them", () => {
+    const m = claimStubsByShift([stub('s', 'ODEUM HALL', '2026-07-14', '2026-07-16', 800)], jobs);
+    expect([...m.keys()].sort()).toEqual(['a', 'b']);
+    // Under its payroll company's name too.
+    const paid = claimStubsByShift([stub('p', 'Entertainment Partners', '2026-07-14', '2026-07-16', 800)],
+      [job('e', '2026-07-14', 'Rialto', { payrollCompany: 'Entertainment Partners' })]);
+    expect([...paid.keys()]).toEqual(['e']);
+  });
+
+  it('marks nothing for a bulk stub, or one with bad dates', () => {
+    expect(claimStubsByShift([stub('year', 'Odeum Hall', '2026-01-01', '2026-12-31', 40000)], jobs).size).toBe(0);
+    expect(claimStubsByShift([stub('bad', 'Odeum Hall', 'Nov 5', '', 100)], jobs).size).toBe(0);
+  });
+
+  it('a picked stub comes first, and is no longer drawn as its own span', () => {
+    const picked = stub('picked', 'Payroll Co', '2026-07-14', '2026-07-14', 400, { shiftIds: ['a'] });
+    const wide = stub('wide', 'Odeum Hall', '2026-07-01', '2026-07-31', 900);
+    expect(claimStubsByShift([wide, picked], jobs).get('a')?.id).toBe('picked');
+    expect(calendarStubsByDate([picked], jobs).size).toBe(0);
   });
 });

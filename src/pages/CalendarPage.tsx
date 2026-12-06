@@ -80,7 +80,7 @@ import LedgerExport from '@/components/LedgerExport';
 import IncomeStatementUpload from '@/components/IncomeStatementUpload';
 import EventIntake from '@/components/EventIntake';
 import CatchAllBox from '@/components/CatchAllBox';
-import { calendarStubsByDate } from '@/lib/stubMarks';
+import { calendarStubsByDate, claimStubsByShift } from '@/lib/stubMarks';
 import { isSavingsPlanPayout, LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
@@ -575,7 +575,11 @@ function PayIconButton({ income, className }: { income: Income; className?: stri
   );
 }
 
-function StubMark({ job, paidByHand, openProof = false, label }: { job: Job; paidByHand?: boolean; openProof?: boolean; label?: string }) {
+function StubMark({ job, paidByHand, openProof = false, label, claimStub, onClaimStub }: {
+  job: Job; paidByHand?: boolean; openProof?: boolean; label?: string;
+  /** A pay stub on the unemployment claim that paid this shift, and what opens it. */
+  claimStub?: ClaimStub; onClaimStub?: () => void;
+}) {
   const { data } = useData();
   const [open, setOpen] = useState<'photo' | 'proof' | null>(null);
   // The payment this photo proves: its proof shows the photo, with the payment.
@@ -588,6 +592,17 @@ function StubMark({ job, paidByHand, openProof = false, label }: { job: Job; pai
   // the shift: the shift had no mark, and the photo was only found through
   // the shift's payment list. It gets the same mark, opening that payment.
   const paymentPhoto = !job.payStub && shiftPayment?.proofRef ? shiftPayment : undefined;
+  // No photo on the shift or its payment, but a pay stub on the claim paid
+  // it: the mark is that stub, and opens it.
+  if (!job.payStub && !paymentPhoto && claimStub && onClaimStub) {
+    return (
+      <button type="button" onClick={e => { e.stopPropagation(); onClaimStub(); }}
+        aria-label={`Pay stub on the claim, ${claimStub.employer}: see it`} data-testid="claim-stub-mark"
+        className={cn('-m-1 flex shrink-0 items-center gap-1 p-1 active:opacity-70', !label && 'text-muted-foreground')}>
+        <Receipt size={12} aria-hidden />{label && <span>{label}</span>}
+      </button>
+    );
+  }
   const mark = job.payStub
     ? job.payStubKind === 'check'
       ? { Icon: Banknote, label: 'Cheque photographed' }
@@ -3162,6 +3177,8 @@ export default function CalendarPage() {
    */
   const stubsByDate = useMemo(() => calendarStubsByDate(prefs.claimStubs, data.jobs), [prefs.claimStubs, data.jobs]);
   const [stubShown, setStubShown] = useState<string | null>(null);
+  /** The claim pay stub on each shift it paid: shown on the shift's card. */
+  const claimStubOf = useMemo(() => claimStubsByShift(prefs.claimStubs, data.jobs, data.employers), [prefs.claimStubs, data.jobs, data.employers]);
 
   const conferences = prefs.conferences;
   const conferenceOn = useMemo(() => conferenceDays(conferences), [conferences]);
@@ -4408,7 +4425,12 @@ export default function CalendarPage() {
                   const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                   // A photo on the shift, or on the payment for it (uploaded as a payment).
                   const payPhoto = (c: Job) => (c.payStub ? undefined : data.income.find(i => i.jobId === c.id && i.status === 'paid' && !!i.proofRef));
-                  const stubButton = (c: Job) => (c.payStub || payPhoto(c) ? (
+                  const stubButton = (c: Job) => (!c.payStub && !payPhoto(c) && claimStubOf.get(c.id) ? (
+                    // A pay stub on the claim paid it: its mark opens that stub.
+                    <span className="ml-auto flex items-center text-[10px] text-mono uppercase tracking-wider opacity-80 hover:opacity-100" data-testid="card-stub">
+                      <StubMark job={c} label="stub" claimStub={claimStubOf.get(c.id)} onClaimStub={() => setStubShown(claimStubOf.get(c.id)!.id)} />
+                    </span>
+                  ) : c.payStub || payPhoto(c) ? (
                     // A photo is there: its icon shows it. Replacing it is on the shift itself.
                     <span className="ml-auto flex items-center text-[10px] text-mono uppercase tracking-wider opacity-80 hover:opacity-100" data-testid="card-stub">
                       <StubMark job={c} paidByHand={paidByHandJobIds.has(c.id)}
@@ -4671,17 +4693,21 @@ export default function CalendarPage() {
       {/* A project's bar tapped on the month: its days, each a tap from its shift. */}
       {(() => {
         const stub = stubShown ? prefs.claimStubs.find(x => x.id === stubShown) : undefined;
+        // The shifts it paid, linked on their cards.
+        const linked = stub ? data.jobs.filter(j => claimStubOf.get(j.id)?.id === stub.id).sort((a, b) => a.date.localeCompare(b.date)) : [];
         return (
           <StubPhotoDialog open={!!stub} onClose={() => setStubShown(null)} photoRef={stub?.photo}
             title={`Pay stub · ${stub?.employer ?? ''}`}
-            subtitle={stub ? `From your unemployment claim. Not a shift: it adds nothing to the calendar's pay.` : undefined}>
+            subtitle={!stub ? undefined : linked.length > 0
+              ? `From your unemployment claim. It paid ${linked.length === 1 ? 'this shift' : `these ${linked.length} shifts`}: ${linked.map(j => `${j.name} ${showDay(j.date)}`).join(' · ')}.`
+              : `From your unemployment claim. Not a shift: it adds nothing to the calendar's pay.`}>
             {stub && (
               <div className="space-y-2" data-testid="stub-span-detail">
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px] text-mono">
                   <dt className="text-muted-foreground">Worked</dt><dd className="text-right">{claimDay(stub.start, false)} to {claimDay(stub.end, false)}</dd>
                   {stub.paidOn && <><dt className="text-muted-foreground">Paid on</dt><dd className="text-right">{claimDay(stub.paidOn, false)}</dd></>}
                   <dt className="text-muted-foreground">Hours</dt><dd className="text-right">{stub.hours || 'not on it'}</dd>
-                  <dt className="text-muted-foreground">Gross</dt><dd className="text-right font-bold">{claimMoney(stub.gross)}</dd>
+                  <dt className="text-muted-foreground">Gross</dt><dd className="text-right font-bold">{stub.gross > 0 ? claimMoney(stub.gross) : 'not on it yet'}</dd>
                   {stub.days?.length ? <><dt className="text-muted-foreground">Days</dt><dd className="text-right">{stub.days.map(d => `${showDay(d.date)} ${d.hours}h`).join(' · ')}</dd></> : null}
                 </dl>
                 {stub.note && <p className="text-[11px] text-muted-foreground">{stub.note}</p>}
@@ -5141,7 +5167,8 @@ export default function CalendarPage() {
                               {calls.some(c => c.startTime && !c.endTime) && <span className="text-warning"> · no end time</span>}
                               {calls.some(c => !c.hoursWorked && sameClockTime(c.startTime, c.endTime)) && <span className="text-warning" data-testid="row-same-start-end"> · end is the start</span>}
                               {calls.filter(c => effectiveHoursWorked(c) > 0).map(c => (
-                                <StubMark key={c.id} job={c} paidByHand={paidByHandJobIds.has(c.id)} openProof />
+                                <StubMark key={c.id} job={c} paidByHand={paidByHandJobIds.has(c.id)} openProof
+                                  claimStub={claimStubOf.get(c.id)} onClaimStub={() => setStubShown(claimStubOf.get(c.id)!.id)} />
                               ))}
                             </span>
                           </div>

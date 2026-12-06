@@ -170,6 +170,13 @@ describe('a gross typed by hand', () => {
     expect(netFromGross(Infinity, 800, 600)).toBeUndefined();
   });
 
+  it("doesn't count an amount not read for or against a project (2026-12-06)", () => {
+    const m = matchPaymentToProject({ amount: 0, date: '2026-10-16', payer: 'Odeum' }, gala, ctx(gala));
+    expect(m.parts.some(p => p.label === 'Amount')).toBe(false);
+    expect(m.reasons.every(r => r.good)).toBe(true);
+    expect(m.expected).toBeGreaterThan(0);
+  });
+
   it('is checked against the gross the days were expected to pay', () => {
     const m = matchPaymentToProject({ amount: 0, date: '2026-10-16' }, gala, ctx(gala));
     expect(m.expectedGross).toBe(800);

@@ -161,7 +161,10 @@ export function matchPaymentToProject(payment: FoundPayment, project: Job[], ctx
 
   // 2. The amount, against what the days were expected to pay.
   begin();
-  if (expected > 0) {
+  if (!(payment.amount > 0)) {
+    // No amount read (a stub whose pay the reader missed): nothing to check,
+    // so it counts neither way.
+  } else if (expected > 0) {
     possible += 30;
     const off = Math.abs(payment.amount - expected) / expected;
     if (off <= 0.02) {

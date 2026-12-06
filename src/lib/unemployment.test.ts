@@ -195,6 +195,20 @@ describe('pay stubs on a claim', () => {
     expect(s.stubs[0]).toMatchObject({ status: 'calendar', used: false, shifts: 1, estimate: 400 });
   });
 
+  it("counts the shifts' estimate for a stub with no gross yet, not $0 (2026-12-06)", () => {
+    // Hours read (or filled in from the shifts it paid), the gross not: it
+    // once took the shifts' pay out and put $0 in.
+    const s = claimSummary([job('a', '2026-03-03', 'Odeum')], [], EMPTY_PROFILE, '2026-03-01', '2026-03-14', 6,
+      [{ ...stub('s1', 'Odeum', '2026-03-01', '2026-03-07', 8, 0), shiftIds: ['a'] }]);
+    expect(s.gross).toBe(400);
+    expect(s.stubs[0]).toMatchObject({ status: 'calendar', estimate: 400 });
+    expect(s.stubs[0].usesPay).toBeFalsy();
+    // The gross typed in later counts, as any stub's does.
+    const typed = claimSummary([job('a', '2026-03-03', 'Odeum')], [], EMPTY_PROFILE, '2026-03-01', '2026-03-14', 6,
+      [{ ...stub('s1', 'Odeum', '2026-03-01', '2026-03-07', 8, 450), shiftIds: ['a'] }]);
+    expect(typed.gross).toBe(450);
+  });
+
   it('shows what a stub says week by week, by its shifts, under their employer', () => {
     const s = claimSummary([job('a', '2026-03-03', 'BLACKPOINT PRODUCTION INC.'), job('b', '2026-03-10', 'BLACKPOINT PRODUCTION INC.', { hoursWorked: 24 })], [], EMPTY_PROFILE, '2026-03-01', '2026-03-14', 6,
       [{ ...stub('s1', 'Blackpoint', '2026-03-01', '2026-03-14', 30, 1200), useEstimate: true }]);
