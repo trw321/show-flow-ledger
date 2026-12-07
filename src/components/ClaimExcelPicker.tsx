@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import { CLAIM_SHEETS, EMPLOYER_COLUMNS, PAID_COLUMNS, WEEK_COLUMNS, readExcelPicks, savedExcelPicks, type ClaimExcelPicks, type ClaimSheet } from '@/lib/claimExcel';
 import { cn } from '@/lib/utils';
 
@@ -13,11 +13,13 @@ const chip = (on: boolean) => cn('pixel-button px-2 py-1 text-[11px] font-bold t
  * which employers.
  * The picks are remembered on this phone.
  */
-export default function ClaimExcelPicker({ employers, hasStubs, onDownload }: {
+export default function ClaimExcelPicker({ employers, hasStubs, onDownload, onCopy }: {
   /** Every employer in the claim: [name as listed, name as shown]. */
   employers: { name: string; shown: string }[];
   hasStubs: boolean;
   onDownload: (picks: ClaimExcelPicks) => void;
+  /** The same, as text that pastes into Google Sheets as cells. */
+  onCopy?: (picks: ClaimExcelPicks) => void;
 }) {
   const [picks, setPicks] = useState<ClaimExcelPicks>(() => {
     try { return readExcelPicks(localStorage.getItem(PICKS_KEY)); } catch { return readExcelPicks(null); }
@@ -95,10 +97,19 @@ export default function ClaimExcelPicker({ employers, hasStubs, onDownload }: {
           ))}
         </div>
       </div>
-      <button type="button" disabled={!ready} onClick={() => onDownload(picks)} data-testid="excel-download"
-        className="pixel-button pick-on flex w-full items-center justify-center gap-1.5 py-2 text-xs font-bold text-mono disabled:opacity-40">
-        <Download size={14} aria-hidden /> Download Excel
-      </button>
+      <div className="flex gap-2">
+        {onCopy && (
+          <button type="button" disabled={!ready} onClick={() => onCopy(picks)} data-testid="excel-copy"
+            className="pixel-button pick-on flex flex-1 items-center justify-center gap-1.5 py-2 text-xs font-bold text-mono disabled:opacity-40">
+            <Copy size={14} aria-hidden /> Copy for Google Sheets
+          </button>
+        )}
+        <button type="button" disabled={!ready} onClick={() => onDownload(picks)} data-testid="excel-download"
+          className="pixel-button pick-off flex flex-1 items-center justify-center gap-1.5 py-2 text-xs font-bold text-mono disabled:opacity-40">
+          <Download size={14} aria-hidden /> Download Excel
+        </button>
+      </div>
+      {onCopy && <p className="text-[11px] text-mono text-muted-foreground">Copy, then in Google Sheets tap cell A1 and paste: it fills the cells. The Excel file opens in Google Sheets too (upload it to Drive); Notepad can't read it.</p>}
     </div>
   );
 }

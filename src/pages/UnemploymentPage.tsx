@@ -4,7 +4,7 @@ import { stubFilesFor, stubTextFor } from '@/lib/stubHandoff';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import ClaimExcelPicker from '@/components/ClaimExcelPicker';
-import { EMPLOYER_COLUMNS, PAID_COLUMNS, STUB_COLUMNS, WEEK_COLUMNS, payDateRows, payDaysCell, shapeSheet, type ClaimExcelPicks, type ClaimRow } from '@/lib/claimExcel';
+import { EMPLOYER_COLUMNS, PAID_COLUMNS, STUB_COLUMNS, WEEK_COLUMNS, payDateRows, payDaysCell, shapeSheet, sheetsAsText, type ClaimExcelPicks, type ClaimRow } from '@/lib/claimExcel';
 import { ArrowLeft, Check, ChevronDown, Copy, Download, Pencil, Plus } from 'lucide-react';
 import ShiftGrossEditor from '@/components/ShiftGrossEditor';
 import { format, parseISO, subMonths } from 'date-fns';
@@ -311,7 +311,7 @@ export default function UnemploymentPage() {
 
   // The Excel download, cut to the sheets, columns and employers picked (see ClaimExcelPicker).
   const [excelOpen, setExcelOpen] = useState(false);
-  const download = (picks: ClaimExcelPicks) => {
+  const claimSheets = (picks: ClaimExcelPicks) => {
     const weekRows: ClaimRow[] = weeks.flatMap((w): ClaimRow[] => {
       const base = { 'Work week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
       return w.lines.length === 0
@@ -344,17 +344,26 @@ export default function UnemploymentPage() {
         Counted: !use ? 'No: outside your dates' : use.used ? 'Yes: nothing on the calendar for it' : use.usesPay ? `Yes: believed, placed by the calendar's ${use.shifts} shift(s)${use.check?.farOff ? ' (far from the calendar: check it)' : ''}` : use.status === 'calendar' ? `No: the calendar's ${use.shifts} shift(s) count instead` : 'No: another stub covers the same days',
       };
     });
+    const sheets: { name: string; rows: Record<string, string | number>[] }[] = [];
+    if (picks.sheets.includes('weeks')) sheets.push({ name: 'Work weeks', rows: shapeSheet(weekRows, WEEK_COLUMNS, picks.weekColumns, picks.leaveOut) });
+    if (picks.sheets.includes('paid')) sheets.push({ name: 'Pay dates', rows: shapeSheet(paidRows, PAID_COLUMNS, picks.paidColumns, picks.leaveOut) });
+    if (picks.sheets.includes('employers')) sheets.push({ name: 'Employers', rows: shapeSheet(employerRows, EMPLOYER_COLUMNS, picks.employerColumns, picks.leaveOut) });
+    if (picks.sheets.includes('stubs')) sheets.push({ name: 'Pay stubs', rows: shapeSheet(stubRows, STUB_COLUMNS, [...STUB_COLUMNS], picks.leaveOut) });
+    return sheets.filter(x => x.rows.length > 0);
+  };
+  const download = (picks: ClaimExcelPicks) => {
+    const sheets = claimSheets(picks);
+    if (sheets.length === 0) { toast.error('Nothing to put in it: pick a sheet, a column and an employer.'); return; }
     const book = XLSX.utils.book_new();
-    const add = (rows: Record<string, string | number>[], name: string) => {
-      if (rows.length > 0) XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), name);
-    };
-    if (picks.sheets.includes('weeks')) add(shapeSheet(weekRows, WEEK_COLUMNS, picks.weekColumns, picks.leaveOut), 'Work weeks');
-    if (picks.sheets.includes('paid')) add(shapeSheet(paidRows, PAID_COLUMNS, picks.paidColumns, picks.leaveOut), 'Pay dates');
-    if (picks.sheets.includes('employers')) add(shapeSheet(employerRows, EMPLOYER_COLUMNS, picks.employerColumns, picks.leaveOut), 'Employers');
-    if (picks.sheets.includes('stubs')) add(shapeSheet(stubRows, STUB_COLUMNS, [...STUB_COLUMNS], picks.leaveOut), 'Pay stubs');
-    if (book.SheetNames.length === 0) { toast.error('Nothing to put in it: pick a sheet, a column and an employer.'); return; }
+    for (const x of sheets) XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(x.rows), x.name);
     XLSX.writeFile(book, `unemployment-claim-${range.from}-to-${range.through}.xlsx`);
-    toast.success(`Saved the Excel: ${book.SheetNames.join(', ')}`);
+    toast.success(`Saved the Excel: ${book.SheetNames.join(', ')}. Without Excel, upload it to Google Drive and open it with Google Sheets.`, { duration: 10000 });
+  };
+  // The same picks as text for Google Sheets: tap a cell there and paste.
+  const copyForSheets = (picks: ClaimExcelPicks) => {
+    const sheets = claimSheets(picks);
+    if (sheets.length === 0) { toast.error('Nothing to copy: pick a sheet, a column and an employer.'); return; }
+    void copyText(sheetsAsText(sheets), `Copied ${sheets.map(x => x.name).join(', ')}. In Google Sheets, tap cell A1 and paste.`);
   };
 
   return (
@@ -555,7 +564,7 @@ export default function UnemploymentPage() {
               <ClaimExcelPicker
                 employers={summary.employers.map(e => ({ name: e.name, shown: claimNameOf(e) }))}
                 hasStubs={prefs.claimStubs.length > 0}
-                onDownload={download} />
+                onDownload={download} onCopy={copyForSheets} />
             )}
 
             {/* Straight to one employer: its box opens and comes into view. */}

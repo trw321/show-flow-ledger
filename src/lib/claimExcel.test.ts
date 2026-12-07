@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_EXCEL_PICKS, EMPLOYER_COLUMNS, PAID_COLUMNS, WEEK_COLUMNS, payDateRows, payDaysCell, readExcelPicks, savedExcelPicks, shapeSheet, type ClaimRow } from './claimExcel';
+import { DEFAULT_EXCEL_PICKS, EMPLOYER_COLUMNS, PAID_COLUMNS, WEEK_COLUMNS, payDateRows, payDaysCell, readExcelPicks, savedExcelPicks, shapeSheet, sheetsAsText, type ClaimRow } from './claimExcel';
 import type { PayGroup } from './unemployment';
 
 const weeks: ClaimRow[] = [
@@ -114,5 +114,20 @@ describe('leaving an employer out', () => {
   it('ignores capitals and spaces, so a stub typed another way goes too', () => {
     const rows = shapeSheet([{ Employer: 'Odeum ', __employer: 'Odeum ' }, { Employer: 'GSW', __employer: 'GSW' }], ['Employer'], ['Employer'], ['odeum']);
     expect(rows).toEqual([{ Employer: 'GSW' }]);
+  });
+});
+
+describe('copied for Google Sheets', () => {
+  it('one sheet: a header line, then tab-split rows, money as plain numbers', () => {
+    const text = sheetsAsText([{ name: 'Employers', rows: [{ Employer: 'X CO', Gross: 1086.3 }, { Employer: 'Y\tCO\nINC', Gross: 0 }] }]);
+    expect(text).toBe('Employer\tGross\nX CO\t1086.3\nY CO INC\t0');
+  });
+  it('several sheets: each under its name, a blank line between; empty ones left out', () => {
+    const text = sheetsAsText([
+      { name: 'Work weeks', rows: [{ Gross: 1 }] },
+      { name: 'Pay dates', rows: [] },
+      { name: 'Employers', rows: [{ Employer: 'X', Note: undefined as unknown as string }] },
+    ]);
+    expect(text).toBe('Work weeks\nGross\n1\n\nEmployers\nEmployer\tNote\nX\t');
   });
 });

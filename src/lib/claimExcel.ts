@@ -145,3 +145,20 @@ export function shapeSheet(rows: ClaimRow[], order: readonly string[], picked: s
     .filter(r => (r.__employer === undefined ? out.size === 0 : !out.has(key(r.__employer))))
     .map(r => Object.fromEntries(columns.map(c => [c, r[c] ?? ''])));
 }
+
+/**
+ * The same sheets as the Excel, as text that pastes into Google Sheets as
+ * cells (owner, 2026-12-07: the .xlsx opened as gibberish in Notepad on the
+ * PC). Columns split by tabs, rows by lines; with more than one sheet, each
+ * comes under its name with a blank line between. Money stays a plain number
+ * so the sheet can add it up.
+ */
+export function sheetsAsText(sheets: { name: string; rows: Record<string, string | number>[] }[]): string {
+  const cell = (v: string | number | undefined) => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+  const withRows = sheets.filter(s => s.rows.length > 0);
+  return withRows.map(s => {
+    const columns = Object.keys(s.rows[0]);
+    const lines = [columns.map(cell).join('\t'), ...s.rows.map(r => columns.map(c => cell(r[c])).join('\t'))];
+    return (withRows.length > 1 ? [s.name, ...lines] : lines).join('\n');
+  }).join('\n\n');
+}
