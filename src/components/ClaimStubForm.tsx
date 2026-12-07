@@ -113,8 +113,9 @@ export default function ClaimStubForm({ initial, id, employerNames, onDone, clas
       ...(d.note?.trim() ? { note: d.note.trim() } : {}),
       // Its take-home: kept with it, never counted (the claim is gross).
       ...(net > 0 ? { net: Math.round(net * 100) / 100 } : {}),
-      // Which shifts it paid, while its employer and dates are the same.
-      ...(shiftIds && before!.employer === employer && samePeriod ? { shiftIds } : {}),
+      // Which shifts it's tied to, while its employer is the same: a misread
+      // period put right keeps them (owner, 2026-12-06).
+      ...(shiftIds && before!.employer === employer ? { shiftIds } : {}),
       ...(samePeriod && weeks ? { weeks } : {}),
       ...(samePeriod && days ? { days } : {}),
       ...(samePeriod && week ? { week } : {}),

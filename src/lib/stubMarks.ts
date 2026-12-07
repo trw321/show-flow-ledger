@@ -77,7 +77,7 @@ export function claimStubsByShift(stubs: ClaimStub[], jobs: Job[], employers: Em
     || sameEmployer(resolveEmployer(j.client, employers)?.name, name)
     || sameEmployer(j.payrollCompany ?? resolveEmployer(j.client, employers)?.payrollCompany, name);
   for (const stub of stubs) {
-    if (stub.shiftIds?.length) continue;
+    if (stub.shiftIds?.length || stub.noShifts) continue;
     const days = stubDays(stub);
     if (days.length === 0 || days.length > 31) continue;
     for (const j of jobs) {

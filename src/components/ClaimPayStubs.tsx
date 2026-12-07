@@ -5,6 +5,7 @@ import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { CalendarPlus, Camera, Check, ChevronDown, ChevronRight, FolderOpen, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import StubEditor from '@/components/StubEditor';
 import StubPhoto from '@/components/StubPhoto';
+import StubSort from '@/components/StubSort';
 import ClaimStubForm, { stubDraftOf, type StubDraft, type StubValues } from '@/components/ClaimStubForm';
 import { multiWeek, outsideClaim, periodText, type ClaimRange } from '@/lib/stubPeriod';
 import { aiFetch } from '@/lib/aiSwitch';
@@ -24,7 +25,6 @@ import {
 import { openShiftAndReturn } from '@/lib/returnSpot';
 import { paidShiftIds } from '@/lib/payPeriods';
 import { nearestOutsidePeriod, outsideText, stubOfferWindow, stubShiftOffers, type OfferWindow, type StubShiftOffer } from '@/lib/stubShiftOffers';
-import { stubPaidPayment } from '@/lib/markPaid';
 import { settleStubRead, type SettledStub } from '@/lib/stubRead';
 import { cn } from '@/lib/utils';
 
@@ -194,7 +194,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
 }) {
   const { prefs, setClaimStubs, setClaimShiftSkipped } = useUserPrefs();
 
-  const { data, addJob, updateJob, addIncome, deleteIncome } = useData();
+  const { data, addJob, updateJob } = useData();
   const { user } = useAuth();
   const navigate = useNavigate();
   const stubs = prefs.claimStubs;
@@ -245,6 +245,8 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
   const [dropping, setDropping] = useState(false);
   // Stubs just added: said once the claim has placed them, naming the employer each went under.
   const [justAdded, setJustAdded] = useState<ClaimStub[] | null>(null);
+  /** Stubs just added with no shifts picked: tied next, right here. */
+  const [toTie, setToTie] = useState<string[] | null>(null);
   useEffect(() => {
     if (!justAdded) return;
     if (!justAdded.every(a => stubs.some(s => s.id === a.id))) return;
@@ -554,28 +556,11 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
         added.push(list[list.length - 1]);
       }
       setClaimStubs(list);
-      // The shifts a stub was picked as paying are paid, on its pay date
-      // (owner, 2026-12-06: "Yes, mark them paid"), unless a payment has
-      // reached them since. The same payment Mark paid makes, or the stub's
-      // own take-home when it was read.
-      const madeIds: string[] = [];
-      let marked = 0;
-      let undated = 0;
-      for (const st of added) {
-        if (!st.shiftIds?.length) continue;
-        const worked = data.jobs.filter(j => st.shiftIds!.includes(j.id) && !paidIds.has(j.id));
-        const payment = stubPaidPayment(worked, st, data.jobs, data.employers, prefs.payer);
-        if (!payment) { if (worked.length > 0) undated++; continue; }
-        madeIds.push((await addIncome(payment)).id);
-        marked += worked.length;
-      }
-      if (madeIds.length > 0) {
-        const days = [...new Set(added.filter(a => a.shiftIds?.length && a.paidOn).map(a => claimDay(a.paidOn!, false)))].join(', ');
-        toast.success(`Marked ${marked} shift${marked === 1 ? '' : 's'} paid on ${days}`, {
-          duration: 8000, action: { label: 'Undo', onClick: () => { for (const id of madeIds) void deleteIncome(id); } },
-        });
-      }
-      if (undated > 0) toast.info("No pay date on it, so its shifts aren't marked paid. Mark paid on the calendar asks the day.");
+      // Tying a stub to shifts doesn't mark them paid: only money coming in
+      // does ("the check could have gotten lost", owner, 2026-12-06). Each
+      // stub added ends with picking its shifts.
+      const untied = added.filter(a => !a.shiftIds?.length && !a.noWeeks).map(a => a.id);
+      if (untied.length) setToTie(untied);
       setFound(null);
       setFoundImages([]);
       if (added.length) setJustAdded(added);
@@ -685,6 +670,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
       onDragOver={e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false); }}
       onDrop={e => void onDrop(e)}>
+      {toTie && <StubSort only={toTie} heading="Now tie them to their shifts" onDone={() => setToTie(null)} />}
       <div className="flex items-center justify-between gap-2">
         {/* The list folds away under its heading; the count shows either way. */}
         <button type="button" onClick={() => setListOpen(o => !o)} disabled={listed.length === 0} aria-expanded={listOpen}
@@ -799,9 +785,7 @@ export default function ClaimPayStubs({ uses, employerNames, weekEnd, colourOf, 
                     )}
                     {f.offerKey && (
                       <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="stub-found-paid">
-                        {f.paidOn && f.paidOn <= localToday()
-                          ? <>Adding it marks {f.shiftIds?.length === 1 ? 'that shift' : `those ${f.shiftIds?.length ?? 0} shifts`} paid on {claimDay(f.paidOn, false)}{f.net ? `, at its take-home ${claimMoney(f.net)}` : ': their estimate until the real check comes in'}.</>
-                          : <>No pay date read: add it (pencil) to mark those shifts paid too.</>}
+                        Adding it ties it to {f.shiftIds?.length === 1 ? 'that shift' : `those ${f.shiftIds?.length ?? 0} shifts`}. They show as paid only once the money is in.
                       </p>
                     )}
                     {f.offerKey && !(f.gross > 0) && (

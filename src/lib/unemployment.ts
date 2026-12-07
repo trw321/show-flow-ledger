@@ -282,6 +282,8 @@ export interface ClaimStub {
    * own pay. Unset: every one of them, as before.
    */
   shiftIds?: string[];
+  /** Looked at and tied to no shift: it paid work that isn't on the calendar (owner, 2026-12-06: "none of these"). */
+  noShifts?: boolean;
   /** The pay date (check or deposit date), beside the pay period's dates worked. */
   paidOn?: string;
   /** The stub's own weeks, when it breaks its hours or pay down by week: where it counts. */
@@ -637,6 +639,7 @@ export function cleanStubs(raw: unknown): ClaimStub[] {
       ...(r.noWeeks === true ? { noWeeks: true } : {}),
       ...(r.usePay === true ? { usePay: true } : {}),
       ...(r.useEstimate === true ? { useEstimate: true } : {}),
+      ...(r.noShifts === true ? { noShifts: true } : {}),
       ...(Array.isArray(r.shiftIds) ? { shiftIds: (r.shiftIds as unknown[]).filter((x): x is string => typeof x === 'string') } : {}),
       ...(isClaimDay(r.paidOn) ? { paidOn: r.paidOn } : {}),
       ...(stubWeeks(r.weeks, start, end) ? { weeks: stubWeeks(r.weeks, start, end) } : {}),
@@ -763,10 +766,12 @@ export function claimWithoutEmployer(
 export function shiftStubsOffClaim(jobs: Job[], employers: Employer[], claimStubs: ClaimStub[], from: string, through: string): ShiftStubOffClaim[] {
   const key = (start: string, end: string, gross: number) => `${start}|${end}|${Math.round(gross * 100)}`;
   const seen = new Set(claimStubs.map(s => key(s.start, s.end, Number(s.gross) || 0)));
+  // Its claim copy, whatever period it has now: a period put right later isn't a new stub.
+  const fromShifts = new Set(claimStubs.map(s => s.fromShift).filter(Boolean));
   const out: ShiftStubOffClaim[] = [];
   for (const job of jobs) {
     const p = job.stubParsed;
-    if (!p || job.status === 'cancelled') continue;
+    if (!p || job.status === 'cancelled' || fromShifts.has(job.id)) continue;
     const start = p.payPeriodStart;
     const end = p.payPeriodEnd;
     const gross = Number(p.grossPay);

@@ -9,6 +9,9 @@ import DeleteCallButton, { callLabel } from '@/components/DeleteCallButton';
 import { MONEY_EMOJIS, FIRE_EMOJIS, HOLIDAY_EMOJIS } from '@/lib/burstEmojis';
 import PickList from '@/components/PickList';
 import { claimDay, claimMoney, isUnclearEmployer, settleGrossNet, type ClaimStub } from '@/lib/unemployment';
+import { tieStub, untieShift } from '@/lib/stubLinks';
+import { periodText } from '@/lib/stubPeriod';
+import StubPeriodFix from '@/components/StubPeriodFix';
 import { knownEmployers, knownPayrolls, payrollFor } from '@/lib/whoSuggest';
 import LiveWorkPay from '@/components/LiveWorkPay';
 import PreampSheet, { PreampGroup } from '@/components/PreampSheet';
@@ -706,7 +709,7 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
   onStubOpened?: () => void;
 }) {
   const { data, addJob, updateJob: updateJobDirect, deleteJob: deleteJobDirect, restoreJob, updateIncome, updateEmployer, addIncome, deleteIncome, restoreIncome } = useData();
-  const { prefs, setPayer } = useUserPrefs();
+  const { prefs, setPayer, setClaimStubs: setClaimStubsHere } = useUserPrefs();
   const { user } = useAuth();
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -2092,6 +2095,23 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                         {payFound.payment.hoursOn?.length ? <> · hours on {[...new Set(payFound.payment.hoursOn)].sort().map(d => format(new Date(d + 'T12:00:00'), 'MMM d')).join(', ')}</> : null}
                       </p>
                     )}
+                    {payFound?.kind === 'stub' && stubParsed && (
+                      // Its pay period, put right here when misread: on the shift, and on the claim's copy of it.
+                      <StubPeriodFix start={stubParsed.payPeriodStart} end={stubParsed.payPeriodEnd} workDate={job.date}
+                        onSave={(start, end) => {
+                          const next = { ...stubParsed, payPeriodStart: start, payPeriodEnd: end };
+                          setStubParsed(next);
+                          void updateJobDirect(job.id, { stubParsed: next });
+                          if (prefs.claimStubs.some(s => s.fromShift === job.id)) {
+                            setClaimStubsHere(prefs.claimStubs.map(s => {
+                              if (s.fromShift !== job.id) return s;
+                              const { days: _d, weeks: _w, week: _k, ...rest } = s;
+                              return { ...rest, start, end };
+                            }));
+                          }
+                          toast.success(`Pay period now ${periodText(start, end)}`);
+                        }} />
+                    )}
                     {payMode === 'manual' && (
                       <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="The amount is" data-testid="pay-basis">
                         {([['net', 'Net', 'what landed'], ['gross', 'Gross', 'before deductions']] as const).map(([value, label, sub]) => (
@@ -3086,7 +3106,7 @@ function EventForm({ initial, onSave, onCancel }: {
 
 export default function CalendarPage() {
   const { data, authReady, updateJob, deleteJob, restoreJob, addEvent, updateEvent, deleteEvent, addJob, addIncome, updateIncome, deleteIncome } = useData();
-  const { prefs, setCalendarPay, setClaimLeftOut } = useUserPrefs();
+  const { prefs, setCalendarPay, setClaimLeftOut, setClaimStubs } = useUserPrefs();
   const navigate = useNavigate();
   // Which estimate the calendar and the project boxes lead with.
   const payView = prefs.calendarPay ?? 'net';
@@ -3207,6 +3227,22 @@ export default function CalendarPage() {
   const [stubShown, setStubShown] = useState<string | null>(null);
   /** The claim pay stub on each shift it paid: shown on the shift's card. */
   const claimStubOf = useMemo(() => claimStubsByShift(prefs.claimStubs, data.jobs, data.employers), [prefs.claimStubs, data.jobs, data.employers]);
+  /** You tied this stub to this shift; otherwise its period and name only make it look likely. */
+  const stubTied = (stub: ClaimStub | undefined, jobId: string) => !!stub?.shiftIds?.includes(jobId);
+  /** The shifts a stub looks to have paid, as the cards show them. */
+  const shiftsOfStub = (stubId: string) => data.jobs.filter(j => claimStubOf.get(j.id)?.id === stubId).sort((a, b) => a.date.localeCompare(b.date));
+  // A stub tied to shifts, or one shift off it: neither marks anything paid.
+  const tieStubHere = (stub: ClaimStub) => {
+    const before = prefs.claimStubs;
+    const ids = shiftsOfStub(stub.id).map(j => j.id);
+    setClaimStubs(tieStub(before, stub.id, ids));
+    toast.success(`Tied the ${stub.employer} stub to ${[...new Set(shiftsOfStub(stub.id).map(j => showDay(j.date)))].join(', ')}`, { duration: 8000, action: { label: 'Undo', onClick: () => setClaimStubs(before) } });
+  };
+  const untieHere = (stub: ClaimStub, job: Job) => {
+    const before = prefs.claimStubs;
+    setClaimStubs(untieShift(before, stub.id, job.id));
+    toast.success(`Untied ${showDay(job.date)} from the ${stub.employer} stub`, { duration: 8000, action: { label: 'Undo', onClick: () => setClaimStubs(before) } });
+  };
 
   const conferences = prefs.conferences;
   const conferenceOn = useMemo(() => conferenceDays(conferences), [conferences]);
@@ -4526,6 +4562,22 @@ export default function CalendarPage() {
                           {stubButton(job)}
                         </div>
                       )}
+                      {/* The official pay stub, apart from the money (owner, 2026-12-06:
+                          the offer, the pay and the stub are three records). Tied
+                          by you, or only likely from its pay period and name. */}
+                      {(() => {
+                        const shown = [...new Map(calls.flatMap(c => { const s = claimStubOf.get(c.id); return s ? [[s.id, { stub: s, tied: calls.some(x => stubTied(s, x.id)) }] as const] : []; })).values()];
+                        return shown.map(({ stub, tied }) => (
+                          <p key={stub.id} className="flex flex-wrap items-center gap-x-2 border-t border-current/20 pt-1 text-[11px] text-mono" data-testid="card-stub-line" data-tied={tied ? 'yes' : 'no'}>
+                            <button type="button" onClick={e => { e.stopPropagation(); setStubShown(stub.id); }} className="min-w-0 truncate text-left underline underline-offset-2">
+                              {tied ? 'Stub' : 'Stub?'} {stub.employer} · {periodText(stub.start, stub.end)}{stub.gross > 0 ? ` · gross ${claimMoney(stub.gross)}` : ''}
+                            </button>
+                            {tied ? <span className="opacity-70">tied</span> : (
+                              <button type="button" onClick={e => { e.stopPropagation(); tieStubHere(stub); }} className="font-bold underline underline-offset-2" data-testid="card-stub-tie">Tie it</button>
+                            )}
+                          </p>
+                        ));
+                      })()}
                       {/* What actually came in for the project, beside what it was
                           expected to pay, and what each payment was: a check, a
                           stub, a deposit, or only marked paid. */}
@@ -4720,12 +4772,15 @@ export default function CalendarPage() {
       {(() => {
         const stub = stubShown ? prefs.claimStubs.find(x => x.id === stubShown) : undefined;
         // The shifts it paid, linked on their cards.
-        const linked = stub ? data.jobs.filter(j => claimStubOf.get(j.id)?.id === stub.id).sort((a, b) => a.date.localeCompare(b.date)) : [];
+        const linked = stub ? shiftsOfStub(stub.id) : [];
+        const tiedHere = !!stub?.shiftIds?.length;
         return (
           <StubPhotoDialog open={!!stub} onClose={() => setStubShown(null)} photoRef={stub?.photo}
             title={`Pay stub · ${stub?.employer ?? ''}`}
             subtitle={!stub ? undefined : linked.length > 0
-              ? `From your unemployment claim. It paid ${linked.length === 1 ? 'this shift' : `these ${linked.length} shifts`}: ${linked.map(j => `${j.name} ${showDay(j.date)}`).join(' · ')}.`
+              ? (tiedHere
+                ? `Tied to ${linked.length === 1 ? 'this shift' : `these ${linked.length} shifts`}: ${linked.map(j => `${j.name} ${showDay(j.date)}`).join(' · ')}. Tied isn't paid: only money coming in marks a shift paid.`
+                : `Not tied yet. Its pay period and name fit ${linked.map(j => `${j.name} ${showDay(j.date)}`).join(' · ')}.`)
               : `From your unemployment claim. Not a shift: it adds nothing to the calendar's pay.`}>
             {stub && (
               <div className="space-y-2" data-testid="stub-span-detail">
@@ -4737,6 +4792,17 @@ export default function CalendarPage() {
                   {stub.days?.length ? <><dt className="text-muted-foreground">Days</dt><dd className="text-right">{stub.days.map(d => `${showDay(d.date)} ${d.hours}h`).join(' · ')}</dd></> : null}
                 </dl>
                 {stub.note && <p className="text-[11px] text-muted-foreground">{stub.note}</p>}
+                {tiedHere ? linked.map(j => (
+                  <button key={j.id} type="button" onClick={() => untieHere(stub, j)} data-testid="stub-untie-shift"
+                    className="pixel-button pick-off w-full py-1.5 text-[11px] font-bold text-mono">
+                    Untie {showDay(j.date)} {j.name}
+                  </button>
+                )) : linked.length > 0 && (
+                  <button type="button" onClick={() => tieStubHere(stub)} data-testid="stub-tie-shifts"
+                    className="pixel-button w-full py-1.5 text-[11px] font-bold text-mono">
+                    Tie it to {linked.length === 1 ? 'that shift' : `those ${linked.length} shifts`}
+                  </button>
+                )}
                 <button type="button" onClick={() => { setStubShown(null); navigate('/benefits/unemployment'); }}
                   className="pixel-button pick-off w-full py-1.5 text-[11px] font-bold text-mono" data-testid="stub-span-claim">
                   See it on the claim

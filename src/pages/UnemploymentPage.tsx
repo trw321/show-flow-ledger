@@ -13,6 +13,7 @@ import DateWheels, { Wheel } from '@/components/DateWheels';
 import CertifyPanel from '@/components/CertifyPanel';
 import ClaimPayStubs from '@/components/ClaimPayStubs';
 import ClaimShiftStubs from '@/components/ClaimShiftStubs';
+import StubSort from '@/components/StubSort';
 import ClaimPaymentStubs from '@/components/ClaimPaymentStubs';
 import ClaimPastePay from '@/components/ClaimPastePay';
 import ClaimStubProof from '@/components/ClaimStubProof';
@@ -433,6 +434,8 @@ export default function UnemploymentPage() {
         {/* Stubs on calendar shifts the claim doesn't have: a tap adds one. */}
         {!backwards && <ClaimShiftStubs jobs={claimJobs} from={range.from} through={range.through} />}
         {!backwards && <ClaimPaymentStubs jobs={claimJobs} from={range.from} through={range.through} onRead={setStubRead} />}
+        {/* Pay stubs tied to no shift yet: each with the shifts its pay period holds. */}
+        <StubSort />
 
         {/* Pay stubs, for work that isn't on the calendar. */}
         <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} filesRequest={pickedFiles ?? stubFiles} textRequest={stubText} />
