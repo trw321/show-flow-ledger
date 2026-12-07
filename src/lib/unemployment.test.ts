@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Employer, Income, Job } from './store';
 import { EMPTY_PROFILE } from './payerProfile';
 import { stubPaidPayment } from './markPaid';
-import { claimSummary, claimPayGroups, payDatesText, shiftPayDates, sortPayGroups, claimWithoutEmployer, renameClaimEmployer, stubsOverlap, probablySameEmployer, probablySameAs, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
+import { claimSummary, claimPayGroups, payDatesText, shiftPayDates, sortPayGroups, claimWithoutEmployer, renameClaimEmployer, stubsOverlap, probablySameEmployer, probablySameAs, grossDoubt, stubGrossDoubt, knownGross, settleGrossNet, cleanClaimEmployers, cleanLeftOut, cleanStubs, employersAsText, howLongText, isUnclearEmployer, readAmount, sameStub, shiftStubsOffClaim, sortEmployers, sortWeeks, stubDays, stubShifts, stubsAddedText, stubsSavedTwice, cleanPayrollNames, suggestEmployer, weekEndingFor, weekRun, weeksAsText, weeklyHours, yearsMonths, type ClaimStub, type StubUse } from './unemployment';
 
 const job = (id: string, date: string, client: string, extra: Partial<Job> = {}): Job => ({
   id, name: 'TEST ' + id, client, date, startTime: '8:00 AM', endTime: '4:00 PM', hoursWorked: 8,
@@ -1339,5 +1339,21 @@ describe('work week, pay week and pay date kept apart (owner, 2026-12-05)', () =
     expect(Math.round(groups.reduce((t, g) => t + g.gross, 0) * 100) / 100).toBe(s.gross);
     expect(payDatesText(undefined, 50, 50)).toBe('not paid yet');
     expect(payDatesText({ '2025-12-30': { gross: 1, estimated: 0 }, '2026-01-02': { gross: 1, estimated: 0 } })).toBe('paid Dec 30, 2025, Jan 2, 2026');
+  });
+});
+
+describe('average hours a week (owner, 2026-12-07)', () => {
+  it('over the weeks worked, and over every week first to last', () => {
+    const r = weeklyHours([
+      { weekEnding: '2026-03-21', hours: 30 },
+      { weekEnding: '2026-03-07', hours: 10 },
+      { weekEnding: '2026-03-14', hours: 0 }, // no work that week
+    ]);
+    expect(r).toEqual({ worked: 20, weeksWorked: 2, overall: 13.3, spanWeeks: 3 });
+  });
+  it('skips bad stored values, and has nothing to say with no hours', () => {
+    expect(weeklyHours([{ weekEnding: 'Nov 5', hours: 8 }, { weekEnding: '2026-03-07', hours: NaN }])).toBeNull();
+    expect(weeklyHours([])).toBeNull();
+    expect(weeklyHours([{ weekEnding: '2026-03-07', hours: 8.25 }, { weekEnding: null as unknown as string, hours: 5 }])).toEqual({ worked: 8.3, weeksWorked: 1, overall: 8.3, spanWeeks: 1 });
   });
 });

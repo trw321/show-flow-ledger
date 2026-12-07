@@ -827,6 +827,23 @@ export function howLongText(firstDay: string, lastDay: string): string {
   const ym = `${years} year${years === 1 ? '' : 's'}, ${months} month${months === 1 ? '' : 's'}`;
   return years === 0 && months === 0 ? `${ym} (${days} day${days === 1 ? '' : 's'})` : ym;
 }
+/**
+ * An employer's average hours a week (owner, 2026-12-07). Two ways, since a
+ * claim form's "hours per week" can mean either: over the weeks you worked
+ * for them, and over every week from their first work week to their last
+ * (weeks with none count as 0). Weeks with no hours or a bad date are skipped.
+ */
+export function weeklyHours(weeks: { weekEnding: string; hours: number }[]): { worked: number; weeksWorked: number; overall: number; spanWeeks: number } | null {
+  const real = weeks.filter(w => isClaimDay(w.weekEnding) && Number.isFinite(w.hours) && w.hours > 0);
+  if (real.length === 0) return null;
+  const total = real.reduce((n, w) => n + w.hours, 0);
+  const ends = real.map(w => w.weekEnding).sort();
+  const spanWeeks = Math.round(differenceInCalendarDays(parseISO(ends[ends.length - 1]), parseISO(ends[0])) / 7) + 1;
+  const weeksWorked = new Set(ends).size;
+  const one = (n: number) => Math.round(n * 10) / 10;
+  return { worked: one(total / weeksWorked), weeksWorked, overall: one(total / spanWeeks), spanWeeks };
+}
+
 /** Past this many weeks the range is a typo, not a claim. */
 const MAX_WEEKS = 600;
 

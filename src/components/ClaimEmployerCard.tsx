@@ -18,7 +18,7 @@ import { roundHours } from '@/lib/hoursFormat';
 import { compareCalls, netHoursWorked } from '@/lib/payCalc';
 import { splitShifts } from '@/lib/projectGrouping';
 import {
-  claimDay, claimEmployerKey, claimMoney, claimNameOf, claimWithoutEmployer, cleanPayrollNames, howLongText, isClaimDay, isUnclearEmployer, payDatesText, payGroupLabel,
+  claimDay, claimEmployerKey, claimMoney, claimNameOf, claimWithoutEmployer, cleanPayrollNames, howLongText, weeklyHours, isClaimDay, isUnclearEmployer, payDatesText, payGroupLabel,
   renameClaimEmployer, shortDays, suggestEmployer, weekEndingFor, workWeeksText,
   type ClaimEmployer, type ClaimEmployerInfo, type ClaimLine, type ClaimStub, type ClaimUnsplit, type PayLine, type WeekEnd,
 } from '@/lib/unemployment';
@@ -126,6 +126,8 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
   weekEnd?: WeekEnd;
 }) {
   const [open, setOpen] = useState(startOpen);
+  // Average hours a week, from its work weeks (pay weeks don't say when it was worked).
+  const perWeek = weeklyHours(weeks);
   const { updateJob } = useData();
   const { prefs, setClaimEmployers, setClaimStubs, setClaimPrefs } = useUserPrefs();
   const { data: ledger } = useData();
@@ -372,6 +374,7 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
         <button type="button" onClick={() => setOpen(true)} data-testid="employer-folded"
           className="mt-0.5 block w-full text-left text-[11px] text-mono text-muted-foreground active:opacity-70">
           {e.firstDay === e.lastDay ? claimDay(e.firstDay, false) : `${claimDay(e.firstDay, false)} – ${claimDay(e.lastDay, false)}`} · {e.days} day{e.days === 1 ? '' : 's'}{e.fromStub ? ' + stubs' : ''} · {e.hours} h
+          {perWeek && <span data-testid="employer-avg-folded"> · avg {perWeek.worked} h/wk</span>}
           <ProofNote e={e} />
         </button>
       )}
@@ -442,6 +445,17 @@ export default function ClaimEmployerCard({ employer: e, colour, longest, shifts
             <dt className={LABEL}>How long</dt><dd className="text-right" data-testid="how-long">{howLongText(e.firstDay, e.lastDay)}</dd>
             <dt className={LABEL}>Days worked</dt><dd className="text-right">{e.days}{e.fromStub ? ' + pay stubs' : ''}</dd>
             <dt className={LABEL}>Hours</dt><dd className="text-right">{e.hours}</dd>
+            {perWeek && (
+              <>
+                <dt className={LABEL}>Avg hours / week</dt>
+                <dd className="text-right" data-testid="employer-avg">
+                  {perWeek.worked} h <span className="text-muted-foreground">over {perWeek.weeksWorked} week{perWeek.weeksWorked === 1 ? '' : 's'} worked</span>
+                  {perWeek.spanWeeks > perWeek.weeksWorked && (
+                    <span className="block text-[11px] text-muted-foreground">{perWeek.overall} h over all {perWeek.spanWeeks} weeks, first to last</span>
+                  )}
+                </dd>
+              </>
+            )}
             <dt className={LABEL}>Gross from</dt>
             <dd className="text-right" data-testid="employer-proof-open">
               {!(e.gross > 0.005)
