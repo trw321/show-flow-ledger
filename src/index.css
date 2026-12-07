@@ -693,10 +693,13 @@
 /* An upcoming convention: a soft light-blue cloud across its days, like a pay
    stub's, so it reads as something on the horizon, not a shift. */
 .conference-aura {
-  background: hsl(var(--conf-aura) / 0.68);
-  box-shadow: 0 0 14px 5px hsl(var(--conf-aura) / 0.75);
-  color: hsl(var(--foreground));
-  text-shadow: 0 0 3px hsl(var(--sc-page) / 0.9), 0 1px 1px hsl(var(--sc-page) / 0.7);
+  /* See-through and wide, so it sits further back than a shift: "more
+     translucent, more abstract, distant" (owner, 2026-12-06). The bluer
+     --conf-aura keeps it from going grey the way the old pale one did. */
+  background: hsl(var(--conf-aura) / 0.3);
+  box-shadow: 0 0 18px 7px hsl(var(--conf-aura) / 0.32);
+  color: hsl(var(--foreground) / 0.8);
+  text-shadow: 0 0 4px hsl(var(--sc-page) / 0.8);
 }
 /* Light blue with colour in it: the paler 195 100% 86% at a third read as
    grey on the dark page (owner, 2026-12-04). */
