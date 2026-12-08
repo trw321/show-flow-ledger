@@ -9,3 +9,6 @@ export const MONEY_EMOJIS = ['💰', '💵', '🤑', '💸', '✨', '💰', '�
 
 /** Holiday pay's: a feast. Turkeys, dinner plates, champagne and wine. */
 export const HOLIDAY_EMOJIS = ['🦃', '🍽️', '🥂', '🍷', '🍾', '🦃', '🍽️', '🥂', '🍷', '✨', '🦃', '🍾'];
+
+/** An early call's: sunrise and sunset, the moon still up, yawns, coffee and money. */
+export const EARLY_EMOJIS = ['🌅', '🥱', '💰', '🌄', '☕', '💵', '🌙', '🥱', '🌇', '💸', '🐓', '✨', '🌅', '😴', '🤑', '☀️'];

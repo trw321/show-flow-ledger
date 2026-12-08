@@ -377,9 +377,11 @@ export default function UnemploymentPage() {
       }
       description="Your weeks and employers for the dates the claim asks about"
     >
-      <div className="mx-auto max-w-lg space-y-4" data-testid="claim-page">
+      <div className="claim-calm mx-auto max-w-lg space-y-4" data-testid="claim-page">
         {/* Certifying every two weeks: when it's due, and the weeks it covers. */}
         <CertifyPanel weekEnd={range.weekEnd} />
+        {/* Pay stubs tied to no shift yet, near the top so they're found: each with the shifts its pay period holds. */}
+        <StubSort />
 
         {/* The dates: one line once saved, the wheels when tapped (or when they run backwards). */}
         {!(datesOpen || backwards) ? (
@@ -443,8 +445,6 @@ export default function UnemploymentPage() {
         {/* Stubs on calendar shifts the claim doesn't have: a tap adds one. */}
         {!backwards && <ClaimShiftStubs jobs={claimJobs} from={range.from} through={range.through} />}
         {!backwards && <ClaimPaymentStubs jobs={claimJobs} from={range.from} through={range.through} onRead={setStubRead} />}
-        {/* Pay stubs tied to no shift yet: each with the shifts its pay period holds. */}
-        <StubSort />
 
         {/* Pay stubs, for work that isn't on the calendar. */}
         <ClaimPayStubs uses={summary.stubs} weekEnd={range.weekEnd} colourOf={colourOf} employerNames={[...knownEmployers, ...summary.employers.map(e => e.name)]} request={stubRequest} readRequest={stubRead} filesRequest={pickedFiles ?? stubFiles} textRequest={stubText} />

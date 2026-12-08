@@ -95,11 +95,24 @@ export default function NetworkPage() {
       }
       description={`${contacts.length} ${contacts.length === 1 ? 'person' : 'people'} · ${companies.length} ${companies.length === 1 ? 'company' : 'companies'}`}
       action={(
-        // The one way to add someone: a little antlered critter with a +.
-        <button type="button" onClick={() => setEditing({ draft: { ...EMPTY } })} aria-label="Add a person" title="Add a person"
-          className="critter-button -ml-1 rounded-full p-1 transition-transform active:scale-90" data-testid="add-person">
-          <NetworkCritter />
-        </button>
+        <div className="flex items-center gap-3">
+          {/* The one way to add someone: a little antlered critter with a +. */}
+          <button type="button" onClick={() => setEditing({ draft: { ...EMPTY } })} aria-label="Add a person" title="Add a person"
+            className="critter-button -ml-1 rounded-full p-1 transition-transform active:scale-90" data-testid="add-person">
+            <NetworkCritter />
+          </button>
+          {/* Map or company web, in the room beside the critter (owner, 2026-12-07). */}
+          {contacts.length > 0 && (
+            <div className="flex gap-1.5" role="tablist" data-testid="network-views">
+              {(['map', 'network'] as const).map(v => (
+                <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
+                  className={cn('pixel-button px-2.5 py-1.5 text-[11px] font-bold', view === v ? 'pick-on' : 'pick-off')}>
+                  {v === 'map' ? 'Map' : 'By company'}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     >
       <div className="max-w-lg mx-auto space-y-4">
@@ -112,20 +125,11 @@ export default function NetworkPage() {
               <p className="text-xs text-[hsl(140_35%_88%)] [text-shadow:0_1px_4px_rgb(0_0_0/0.9)]">Tap the critter up top to add the people you work with. Each one shows up around their company, with you in the middle. Tap anyone to call or email them.</p>
             </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2" role="tablist">
-            {(['map', 'network'] as const).map(v => (
-              <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
-                className={cn('pixel-button py-2 text-xs font-bold', view === v ? 'pick-on' : 'pick-off')}>
-                {v === 'map' ? 'Map · by market' : 'Network · by company'}
-              </button>
-            ))}
-          </div>
-        )}
+        ) : null}
 
         {contacts.length > 0 && view === 'map' && (
           <div className="pixel-panel p-1 space-y-1">
-            <Suspense fallback={<div className="flex h-[60vh] items-center justify-center text-xs text-muted-foreground"><Loader2 size={16} className="mr-2 animate-spin" /> Loading the map…</div>}>
+            <Suspense fallback={<div className="flex h-[30vh] md:h-[60vh] items-center justify-center text-xs text-muted-foreground"><Loader2 size={16} className="mr-2 animate-spin" /> Loading the map…</div>}>
               <NetworkGeoMap contacts={contacts} onSelect={setShowing} />
             </Suspense>
             {unpinned > 0 && (
@@ -142,7 +146,7 @@ export default function NetworkPage() {
               <button type="button" onClick={pan.fit} aria-label="Fit everyone" className="pixel-button pick-off h-9 w-9 text-[10px] font-bold">Fit</button>
             </div>
             <svg ref={pan.svgRef} viewBox={pan.viewBox} {...pan.handlers}
-              className="block h-[60vh] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label="Your network map">
+              className="block h-[30vh] md:h-[60vh] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label="Your network map">
               {layout.companies.map(co => (
                 <line key={'l-' + co.name} x1={0} y1={0} x2={co.x} y2={co.y} className="stroke-border" strokeWidth={2} />
               ))}
@@ -178,14 +182,14 @@ export default function NetworkPage() {
         )}
 
         {contacts.length > 0 && (
-          <div className="space-y-1">
+          <div className="space-y-3">
             {markets.map(({ market, people }) => (
-              <div key={market} className="space-y-1 pt-1">
+              <div key={market}>
                 <p className="flex items-center gap-1 neon-label text-[hsl(var(--sc-label))]">
                   <MapPin size={11} aria-hidden /> {market} · {people.length}
                 </p>
                 {people.map(c => (
-                  <button key={c.id} type="button" onClick={() => setShowing(c)} className="flex w-full items-center gap-3 rounded-md border border-border px-3 py-2 text-left hover:bg-secondary/40">
+                  <button key={c.id} type="button" onClick={() => setShowing(c)} className="flex w-full items-center gap-3 px-1 py-1.5 text-left active:opacity-70" data-testid="network-person">
                     <span className="text-2xl leading-none">{c.emoji || '🙂'}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{c.name}</span>

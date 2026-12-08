@@ -6,7 +6,7 @@ import StubEditor from '@/components/StubEditor';
 import MoneyRain from '@/components/MoneyRain';
 import NightBurst from '@/components/NightBurst';
 import DeleteCallButton, { callLabel } from '@/components/DeleteCallButton';
-import { MONEY_EMOJIS, FIRE_EMOJIS, HOLIDAY_EMOJIS } from '@/lib/burstEmojis';
+import { MONEY_EMOJIS, FIRE_EMOJIS, HOLIDAY_EMOJIS, EARLY_EMOJIS } from '@/lib/burstEmojis';
 import PickList from '@/components/PickList';
 import { claimDay, claimMoney, isUnclearEmployer, settleGrossNet, type ClaimStub } from '@/lib/unemployment';
 import { tieStub, untieShift } from '@/lib/stubLinks';
@@ -354,6 +354,40 @@ function PremiumDayChip({ day, pays, who, onSetUp }: PremiumDay & { onSetUp?: ()
   );
 }
 
+/**
+ * The day card's banner for a 6th or 7th day in a row (owner, 2026-12-07:
+ * "the sixth day doesn't have pretty banner on the day card anymore ... a bit
+ * more whimsy"). The highlighter sheen, faces that bob, and money bursting
+ * out when the day opens and on every tap. Not set to pay extra: it says so,
+ * and a tap is the way to set it on the employer.
+ */
+function PremiumDayBanner({ day, pays, who, onSetUp }: PremiumDay & { onSetUp?: () => void }) {
+  const paying = pays > 1;
+  const face = pays >= 2 ? '🤑' : paying ? '💰' : '🔥';
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [burst, setBurst] = useState(0);
+  useEffect(() => { if (paying && el) setBurst(b => b + 1); }, [paying, el]);
+  return (
+    <>
+      <button type="button" ref={setEl} data-testid="premium-day-banner"
+        onClick={() => (paying ? setBurst(b => b + 1) : onSetUp?.())}
+        className={cn('block w-full rounded-xl px-3 py-2.5 text-center active:scale-[0.98] transition-transform', premiumClass({ day }))}>
+        <span className="flex items-center justify-center gap-2 text-lg font-black leading-tight tracking-tight">
+          <span className="banner-bob" aria-hidden>{face}</span>
+          {ordinal(day).toUpperCase()} DAY IN A ROW
+          <span className="banner-bob [animation-delay:-0.6s]" aria-hidden>{face}</span>
+        </span>
+        <span className="mt-0.5 block text-sm font-bold leading-snug" data-testid="premium-day-pays">
+          {pays >= 2 ? '🎉 DOUBLE TIME · 2× all day 💸'
+            : paying ? `🎉 TIME AND A HALF · ${pays}× all day 💵`
+            : `${who} isn't set to pay extra.${onSetUp ? ' Tap to set it 👀' : ''}`}
+        </span>
+      </button>
+      {paying && <NightBurst from={el} burst={burst} emojis={MONEY_EMOJIS} testId="premium-day-burst" />}
+    </>
+  );
+}
+
 /** The neon Save: the same pink pill as the one that floats on a long shift. */
 function NeonSaveButton({ onClick, disabled, label = 'Save' }: { onClick: () => void; disabled?: boolean; label?: string }) {
   return (
@@ -410,8 +444,10 @@ function PremiumHoursBanner({ job, allJobs, employer, payer, onTap, onTapLabel, 
   const night = !early && window.endHour !== null && (employer?.nightPremiumEnabled ?? true) && job.startTime && job.endTime
     ? resolveConfirmedNightHours(calculateNightHours(job.startTime, job.endTime, employer?.nightPremiumStartHour ?? 0, window.endHour), job.nightPremiumConfirmed, job.nightPremiumActualHours)
     : 0;
-  // Night hours arrive with a pop of moons, z's and money, and again on a tap.
-  const isNight = !early && night > 0;
+  // Night hours arrive with a pop of moons, z's and money, and again on a tap;
+  // an early call the same, with sunrises and yawns (owner, 2026-12-07).
+  const isNight = (!early && night > 0) || (early && window.endHour !== null);
+  const burstEmojis = early ? EARLY_EMOJIS : undefined;
   const [bannerEl, setBannerEl] = useState<HTMLElement | null>(null);
   const [burst, setBurst] = useState(0);
   useEffect(() => { if (isNight) setBurst(b => b + 1); }, [isNight]);
@@ -447,7 +483,7 @@ function PremiumHoursBanner({ job, allJobs, employer, payer, onTap, onTapLabel, 
             </button>
           )}
         </SymbolChip>
-        {isNight && <NightBurst from={bannerEl} burst={burst} />}
+        {isNight && <NightBurst from={bannerEl} burst={burst} emojis={burstEmojis} />}
       </>
     );
   }
@@ -456,7 +492,7 @@ function PremiumHoursBanner({ job, allJobs, employer, payer, onTap, onTapLabel, 
       {onTap
         ? <button ref={setBannerEl} type="button" onClick={() => { if (isNight) setBurst(b => b + 1); onTap(); }} className={cls} data-testid="premium-hours">{body}</button>
         : <div ref={setBannerEl} className={cls} data-testid="premium-hours" onClick={isNight ? () => setBurst(b => b + 1) : undefined}>{body}</div>}
-      {isNight && <NightBurst from={bannerEl} burst={burst} />}
+      {isNight && <NightBurst from={bannerEl} burst={burst} emojis={burstEmojis} />}
     </>
   );
 }
@@ -3463,7 +3499,8 @@ export default function CalendarPage() {
   const showHoursCard = reminderOn(prefs.reminders, 'hours') && jobsNeedingHours.length > 0;
   const showFlaggedCard = reminderOn(prefs.reminders, 'flagged') && flaggedJobs.length > 0;
   const showPayCard = reminderOn(prefs.reminders, 'latePay') && payTier !== 'none' && !!oldestWaiting;
-  const showConferencesCard = reminderOn(prefs.reminders, 'conferences') && conferenceAlertsNow.length > 0;
+  // Conferences stay on the calendar and their own list, not in the to-dos that light the lamp (owner, 2026-12-07).
+  const showConferencesCard = false as boolean;
   const certifyNow = prefs.certify ? certifyStatus(prefs.certify, localToday()) : null;
   const showCertifyCard = reminderOn(prefs.reminders, 'certify') && !!certifyNow?.remind;
   /** The claim page's week, so the certification's weeks match it. */
@@ -4457,11 +4494,12 @@ export default function CalendarPage() {
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-2">
-                {/* The day's 6th or 7th day, premium hours and holidays, as symbols: tap one for the details. */}
+                {/* A 6th or 7th day: the banner, on top. */}
+                {selectedDate && sixthSeventhDayDates[selectedDate] && (
+                  <PremiumDayBanner {...sixthSeventhDayDates[selectedDate]} onSetUp={() => setEmployerForCard({ client: sixthSeventhDayDates[selectedDate].who })} />
+                )}
+                {/* The day's premium hours and holidays, as symbols: tap one for the details. */}
                 <div className="flex flex-wrap items-center gap-1.5 empty:hidden" data-testid="day-symbols">
-                  {selectedDate && sixthSeventhDayDates[selectedDate] && (
-                    <PremiumDayChip {...sixthSeventhDayDates[selectedDate]} onSetUp={() => setEmployerForCard({ client: sixthSeventhDayDates[selectedDate].who })} />
-                  )}
                   {selectedJobs.map(job => (
                     <PremiumHoursBanner compact key={'premium-' + job.id} job={job} allJobs={data.jobs} employer={resolveEmployer(job.client, data.employers)} payer={prefs.payer} onTap={() => setSelectedJobId(job.id)} onTapLabel={`Open ${job.name} →`} />
                   ))}

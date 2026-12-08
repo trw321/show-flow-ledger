@@ -1,4 +1,4 @@
-import { forwardRef, useMemo } from 'react';
+import { forwardRef, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { BellRing, Check, Copy } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
@@ -6,7 +6,7 @@ import DateWheels from '@/components/DateWheels';
 import { useData } from '@/lib/DataContext';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { localToday } from '@/lib/today';
-import { afterCertifying, certifyCalendar, certifyPeriod, certifyStatus, dueText, reminderOn, startCertify } from '@/lib/reminders';
+import { afterCertifying, certifiedAlready, undoCertifying, certifyCalendar, certifyPeriod, certifyStatus, dueText, reminderOn, startCertify } from '@/lib/reminders';
 import { claimDay, claimMoney, claimSummary, weeksAsText, type WeekEnd } from '@/lib/unemployment';
 import { cn } from '@/lib/utils';
 
@@ -61,12 +61,17 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
     toast.success('Open it to add the alert to your calendar');
   };
 
+  const [changing, setChanging] = useState(false);
   const certified = () => {
     if (!schedule) return;
+    const before = schedule;
     const next = afterCertifying(schedule, today);
     setCertify(next);
-    toast.success(`Next one due ${claimDay(next.next)}`);
+    toast.success(`Saved: certified for ${claimDay(schedule.next, false)}. Next one due ${claimDay(next.next, false)}`,
+      { duration: 8000, action: { label: 'Undo', onClick: () => setCertify(before) } });
   };
+  const done = schedule?.done ?? [];
+  const already = !!schedule && certifiedAlready(schedule, today);
 
   return (
     <section ref={ref} className="space-y-3 border border-[hsl(var(--sc-label)/0.5)] bg-[#0b0614]/70 p-3" data-testid="certify">
@@ -88,7 +93,12 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
         <>
           <p className={cn('text-sm font-bold text-mono', status.days < 0 ? 'text-dot-late' : status.days <= 1 ? 'text-primary' : 'text-foreground')} data-testid="certify-status">
             Next one {dueText(status.days)} · {claimDay(schedule.next)}
+            {' '}
+            <button type="button" onClick={() => setChanging(c => !c)} aria-expanded={changing} data-testid="certify-change"
+              className="text-[11px] font-normal text-[hsl(var(--sc-label))] underline underline-offset-2">{changing ? 'done' : 'change'}</button>
           </p>
+          {/* The date, how often and the phone alert: folded until asked for (owner, 2026-12-07: too much info). */}
+          {changing && (<>
           <DateWheels label="Next one due" value={schedule.next} firstYear={thisYear - 1} lastYear={thisYear + 1}
             onChange={next => setCertify({ ...schedule, next })} testId="certify-next" />
           <div className="flex gap-2">
@@ -99,6 +109,14 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
               </button>
             ))}
           </div>
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={phoneAlert} data-testid="certify-phone-alert"
+              className="pixel-button pick-off flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold">
+              <BellRing size={13} aria-hidden /> Phone alert
+            </button>
+            <p className="text-[10px] text-mono text-muted-foreground">A 9 AM alert on each due date, in your phone's calendar.</p>
+          </div>
+          </>)}
 
           <div>
             <p className="mb-1 text-[11px] text-muted-foreground">
@@ -120,21 +138,21 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
             <button type="button" onClick={() => void copy()} className="pixel-button pick-off flex flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold">
               <Copy size={13} aria-hidden /> Copy these weeks
             </button>
-            <button type="button" onClick={certified} data-testid="certify-done"
-              className="pixel-button pick-on flex flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold">
-              <Check size={13} aria-hidden /> I certified
+            <button type="button" onClick={certified} disabled={already} data-testid="certify-done"
+              className="pixel-button pick-on flex flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold disabled:opacity-50">
+              <Check size={13} aria-hidden /> {already ? 'Done for now' : 'I certified'}
             </button>
           </div>
-
-          <div className="flex items-center gap-3 border-t border-border/60 pt-3">
-            <button type="button" onClick={phoneAlert} data-testid="certify-phone-alert"
-              className="pixel-button pick-off flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold">
-              <BellRing size={13} aria-hidden /> Phone alert
-            </button>
-            <p className="text-[10px] text-mono text-muted-foreground">
-              One quiet alert at 9 AM each due date, in your phone's calendar. Add it again if you change the date.
+          {/* Where the taps go: each due date you certified, the last one undoable. */}
+          {done.length > 0 && (
+            <p className="text-[11px] text-mono text-muted-foreground" data-testid="certify-history">
+              Certified: {done.slice(-3).map(d => claimDay(d, false)).join(', ')}
+              {' · '}
+              <button type="button" onClick={() => setCertify(undoCertifying(schedule))} data-testid="certify-undo"
+                className="text-[hsl(var(--sc-label))] underline underline-offset-2">undo {claimDay(done[done.length - 1], false)}</button>
             </p>
-          </div>
+          )}
+
         </>
       )}
     </section>

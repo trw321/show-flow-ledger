@@ -40,6 +40,8 @@ export interface CertifySchedule {
   every: 7 | 14;
   /** When the next one is due, YYYY-MM-DD. */
   next: string;
+  /** The due dates you've said you certified, oldest first (owner, 2026-12-07: "idk where the data is going"). */
+  done?: string[];
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,9 +50,10 @@ const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 
 export function cleanCertify(raw: unknown): CertifySchedule | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const { every, next } = raw as Record<string, unknown>;
+  const { every, next, done } = raw as Record<string, unknown>;
   if (!isDay(next)) return undefined;
-  return { every: every === 7 ? 7 : 14, next };
+  const days = Array.isArray(done) ? [...new Set(done.filter(isDay))].sort().slice(-52) : [];
+  return { every: every === 7 ? 7 : 14, next, ...(days.length ? { done: days } : {}) };
 }
 
 /** A first schedule: due the day after this week ends, every two weeks. */
@@ -72,9 +75,30 @@ export function certifyStatus(schedule: CertifySchedule, today: string): { due: 
  * cycle still to come, so a missed fortnight doesn't leave it in the past.
  */
 export function afterCertifying(schedule: CertifySchedule, today: string): CertifySchedule {
+  // Already done for this one: a second tap changes nothing (it used to push
+  // the due date two more weeks out every time).
+  if (certifiedAlready(schedule, today)) return schedule;
   let next = addDays(parseISO(schedule.next), schedule.every);
   while (iso(next) <= today) next = addDays(next, schedule.every);
-  return { ...schedule, next: iso(next) };
+  const done = [...new Set([...(schedule.done ?? []), schedule.next])].sort().slice(-52);
+  return { ...schedule, next: iso(next), done };
+}
+
+/** The one due now is done: the next is more than a cycle away. */
+export function certifiedAlready(schedule: CertifySchedule, today: string): boolean {
+  if (differenceInCalendarDays(parseISO(schedule.next), parseISO(today)) > schedule.every) return true;
+  // The one before the next is the one just certified.
+  const last = schedule.done?.[schedule.done.length - 1];
+  return !!last && last >= iso(addDays(parseISO(schedule.next), -schedule.every));
+}
+
+/** Undo the last "I certified": that due date is the next one again. */
+export function undoCertifying(schedule: CertifySchedule): CertifySchedule {
+  const done = schedule.done ?? [];
+  const last = done[done.length - 1];
+  if (!last) return schedule;
+  const rest = done.slice(0, -1);
+  return { every: schedule.every, next: last, ...(rest.length ? { done: rest } : {}) };
 }
 
 /**

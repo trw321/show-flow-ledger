@@ -85,5 +85,5 @@ export default function NetworkGeoMap({ contacts, onSelect }: { contacts: Networ
     }
   }, [contacts]);
 
-  return <div ref={el} className="relative z-0 h-[60vh] w-full overflow-hidden rounded-md" data-testid="network-geo-map" />;
+  return <div ref={el} className="relative z-0 h-[30vh] md:h-[60vh] w-full overflow-hidden rounded-md" data-testid="network-geo-map" />;
 }

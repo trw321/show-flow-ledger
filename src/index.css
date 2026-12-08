@@ -466,6 +466,10 @@
   .premium-6 *,
   .premium-7 * { color: #14061f !important; }
   @keyframes premium-shine { to { background-position: -220% 0; } }
+  /* The 6th/7th day banner's faces, bobbing. */
+  .banner-bob { display: inline-block; animation: banner-bob 1.4s ease-in-out infinite; }
+  @keyframes banner-bob { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-3px) rotate(8deg); } }
+  @media (prefers-reduced-motion: reduce) { .banner-bob { animation: none; } }
 
   /* A 6th or 7th day in a row on the month grid: a lit edge and a sheen that
      passes over the square now and then, not a fill, so the date, the name
@@ -704,3 +708,33 @@
 /* Light blue with colour in it: the paler 195 100% 86% at a third read as
    grey on the dark page (owner, 2026-12-04). */
 :root { --conf-aura: 199 100% 76%; }
+
+/* The unemployment claim, calmer (owner, 2026-12-07: "unreadable, hate the
+   font, hate the layout, hate all the boxes"). The page's own sans instead
+   of the mono, no glow, sentence-case headings, small print a size up, and
+   sections split by a hairline instead of each in a glowing box. Scoped to
+   the claim page, so it can be judged there before going further. */
+.claim-calm { font-variant-numeric: tabular-nums; }
+.claim-calm .text-mono,
+.claim-calm .neon-label,
+.claim-calm .neon-heading,
+.claim-calm [class*="font-mono"] { font-family: var(--font-body); letter-spacing: normal; }
+.claim-calm .neon-label { text-transform: none; font-size: 12px; font-weight: 600; text-shadow: none; }
+.claim-calm .neon-heading { text-transform: none; font-size: 15px; font-weight: 700; letter-spacing: 0; text-shadow: none; color: hsl(var(--foreground)) !important; }
+.claim-calm .neon-soft,
+.claim-calm .neon-title { text-shadow: none; }
+.claim-calm .text-\[10px\] { font-size: 11.5px; }
+.claim-calm .text-\[11px\] { font-size: 12.5px; }
+.claim-calm .text-\[12px\] { font-size: 13.5px; }
+.claim-calm .neon-well,
+.claim-calm [data-testid="certify"],
+.claim-calm [data-testid="claim-dates-summary"],
+.claim-calm [data-testid="claim-dates"] {
+  background: transparent;
+  box-shadow: none;
+  border-width: 0;
+  border-top: 1px solid hsl(var(--border) / 0.6);
+  border-radius: 0;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { afterCertifying, certifyCalendar, certifyPeriod, certifyStatus, cleanCertify, cleanReminders, dueText, reminderOn, startCertify } from './reminders';
+import { afterCertifying, certifiedAlready, undoCertifying, certifyCalendar, certifyPeriod, certifyStatus, cleanCertify, cleanReminders, dueText, reminderOn, startCertify } from './reminders';
 
 describe('turning reminders off', () => {
   it('has every reminder on until it is turned off', () => {
@@ -30,11 +30,11 @@ describe('certifying', () => {
   });
 
   it('moves on a cycle once done, and past today when done late', () => {
-    expect(afterCertifying({ every: 14, next: '2026-11-23' }, today)).toEqual({ every: 14, next: '2026-12-07' });
-    expect(afterCertifying({ every: 14, next: '2026-11-24' }, today)).toEqual({ every: 14, next: '2026-12-08' });
+    expect(afterCertifying({ every: 14, next: '2026-11-23' }, today)).toMatchObject({ every: 14, next: '2026-12-07' });
+    expect(afterCertifying({ every: 14, next: '2026-11-24' }, today)).toMatchObject({ every: 14, next: '2026-12-08' });
     // Three weeks late: the next one still to come.
-    expect(afterCertifying({ every: 14, next: '2026-11-02' }, today)).toEqual({ every: 14, next: '2026-11-30' });
-    expect(afterCertifying({ every: 7, next: '2026-11-23' }, today)).toEqual({ every: 7, next: '2026-11-30' });
+    expect(afterCertifying({ every: 14, next: '2026-11-02' }, today)).toMatchObject({ every: 14, next: '2026-11-30' });
+    expect(afterCertifying({ every: 7, next: '2026-11-23' }, today)).toMatchObject({ every: 7, next: '2026-11-30' });
   });
 
   it('covers the weeks that ended before it is due', () => {
@@ -63,5 +63,23 @@ describe('certifying', () => {
     expect(cleanCertify({ every: 30, next: '2026-11-29' })).toEqual({ every: 14, next: '2026-11-29' });
     expect(cleanCertify({ next: 'Nov 29' })).toBeUndefined();
     expect(cleanCertify(undefined)).toBeUndefined();
+  });
+});
+
+describe('"I certified" keeps a record and can be undone (owner, 2026-12-07)', () => {
+  it('a second tap changes nothing; the record says which due date was done; undo puts it back', () => {
+    const today = '2026-12-07';
+    const once = afterCertifying({ every: 14, next: '2026-12-07' }, today);
+    expect(once).toEqual({ every: 14, next: '2026-12-21', done: ['2026-12-07'] });
+    expect(certifiedAlready(once, today)).toBe(true);
+    expect(afterCertifying(once, today)).toBe(once);
+    const pushed = { every: 14 as const, next: '2027-01-18', done: ['2026-12-07', '2026-12-21', '2027-01-04'] };
+    expect(certifiedAlready(pushed, today)).toBe(true);
+    expect(afterCertifying(pushed, today)).toBe(pushed);
+    expect(undoCertifying(pushed)).toEqual({ every: 14, next: '2027-01-04', done: ['2026-12-07', '2026-12-21'] });
+    expect(undoCertifying({ every: 14, next: '2026-12-21' })).toEqual({ every: 14, next: '2026-12-21' });
+  });
+  it('cleans a stored record', () => {
+    expect(cleanCertify({ every: 14, next: '2026-12-21', done: ['Nov 5', '2026-12-07', '2026-12-07', null] })).toEqual({ every: 14, next: '2026-12-21', done: ['2026-12-07'] });
   });
 });
