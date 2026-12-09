@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Creepster&family=Press+Start+2P&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Creepster&family=Press+Start+2P&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -186,6 +186,31 @@
     --emp-1: 284 63% 19%; --emp-2: 313 100% 65%; --emp-3: 84 100% 55%; --emp-4: 0 0% 100%; --emp-5: 206 100% 56%; --emp-6: 318 5% 48%;
     --emp-1-ink: 0 0% 98%; --emp-2-ink: 264 87% 6%; --emp-3-ink: 264 87% 6%; --emp-4-ink: 264 87% 6%; --emp-5-ink: 264 87% 6%; --emp-6-ink: 0 0% 98%;
     --dot-paid: 143 88% 52%; --dot-pending: 278 100% 72%; --dot-late: 0 100% 60%; --dot-overdue: 58 97% 36%; --dot-upcoming: 200 95% 74%;
+  }
+
+  /* Violet round, picked on the redesign canvas 2026-12-09: one violet in
+     shades, lime as the spice, everything round, no drawn boxes. Surfaces are
+     set outright rather than derived from the base, so the shades match the
+     mock-up exactly (#150b2a page, #22143f cards, #2f1d57 fields). */
+  [data-scheme="round"] {
+    --base-h: 263; --base-s: 58; --base-l: 21;
+    --background: 263 58% 10%; --foreground: 262 100% 97%;
+    --card: 262 52% 16%; --card-foreground: 262 100% 97%;
+    --popover: 262 52% 16%; --popover-foreground: 262 100% 97%;
+    --secondary: 261 50% 23%; --secondary-foreground: 262 100% 97%;
+    --muted: 261 50% 23%; --muted-foreground: 256 45% 76%;
+    --accent: 258 45% 36%; --accent-foreground: 262 100% 97%;
+    --primary: 74 100% 61%; --primary-foreground: 263 58% 10%;
+    --ring: 74 100% 61%;
+    --border: 262 52% 16%; --input: 261 50% 23%;
+    --radius: 1.25rem;
+    --sc-head: 258 80% 83%; --sc-label: 256 45% 76%; --sc-on-head: 263 58% 10%;
+    --sc-well: 262 52% 16%; --sc-page: 263 58% 10%;
+    --emp-1: 256 49% 59%; --emp-2: 258 80% 83%; --emp-3: 258 45% 36%; --emp-4: 255 68% 72%; --emp-5: 256 100% 92%; --emp-6: 256 42% 47%;
+    --emp-1-ink: 0 0% 100%; --emp-2-ink: 263 58% 10%; --emp-3-ink: 0 0% 100%; --emp-4-ink: 263 58% 10%; --emp-5-ink: 263 58% 10%; --emp-6-ink: 0 0% 100%;
+    --dot-paid: 74 100% 61%; --dot-pending: 258 80% 83%; --dot-late: 0 100% 66%; --dot-overdue: 42 100% 62%; --dot-upcoming: 200 95% 74%;
+    --font-display: 'Bricolage Grotesque', sans-serif;
+    --font-body: 'Bricolage Grotesque', sans-serif;
   }
 }
 
@@ -740,3 +765,39 @@
   padding-left: 0.25rem;
   padding-right: 0.25rem;
 }
+
+/* ───────────────────────────────────────────────────────────────────────
+   Violet round: the shapes. Outside any layer on purpose, so it beats the
+   pixel and neon classes and the pop-ups' own corner and edge classes; only
+   under [data-scheme="round"], so the other schemes keep their look.
+   Boxes are told apart by fill, not by a drawn line.
+   ─────────────────────────────────────────────────────────────────────── */
+[data-scheme="round"] h1, [data-scheme="round"] h2, [data-scheme="round"] h3,
+[data-scheme="round"] h4, [data-scheme="round"] h5, [data-scheme="round"] h6 { letter-spacing: -0.01em; text-transform: none; font-weight: 800; }
+[data-scheme="round"] .pixel-panel { background: hsl(var(--card)); box-shadow: none; border-color: transparent; border-radius: 1.5rem; }
+[data-scheme="round"] .pixel-well { background: hsl(var(--secondary)); box-shadow: none; border-color: transparent; border-radius: 1rem; }
+[data-scheme="round"] .pixel-button { border-color: transparent; box-shadow: none; border-radius: 9999px; transition: transform 0.12s ease; }
+[data-scheme="round"] .pixel-button:active { transform: scale(0.95); }
+[data-scheme="round"] .neon-well { background: hsl(var(--card)); box-shadow: none; border-radius: 1.25rem; }
+[data-scheme="round"] .neon-title, [data-scheme="round"] .neon-soft { text-shadow: none; }
+[data-scheme="round"] .neon-label { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; text-transform: none; text-shadow: none; }
+[data-scheme="round"] .neon-heading { font-family: var(--font-body); font-size: 15px; font-weight: 800; letter-spacing: 0; text-transform: none; text-shadow: none; }
+[data-scheme="round"] .neon-grid { --grid-line: hsl(var(--sc-head) / 0.14); --grid-glow: transparent; }
+/* Buttons are pills; an outlined one is a soft fill instead. */
+[data-scheme="round"] .btn-bounce { border-radius: 9999px; }
+[data-scheme="round"] .btn-bounce.border-input { border-color: transparent; background-color: hsl(var(--secondary)); }
+/* Fields: a lighter patch, no outline. */
+[data-scheme="round"] input.border-input, [data-scheme="round"] textarea.border-input,
+[data-scheme="round"] button.border-input[role="combobox"] { border-color: transparent; background-color: hsl(var(--secondary)); border-radius: 1rem; }
+/* Pop-ups: round, filled, no edge. A centred one is a card; a bottom sheet
+   rounds its top; menus and dropdowns round too. */
+[data-scheme="round"] [role="dialog"][class*="left-[50%]"],
+[data-scheme="round"] [role="alertdialog"] { border-color: transparent; border-radius: 1.75rem; background-color: hsl(var(--card)); }
+[data-scheme="round"] [role="dialog"].bottom-0.inset-x-0 { border-color: transparent; border-radius: 1.75rem 1.75rem 0 0; }
+[data-scheme="round"] [role="dialog"].inset-y-0 { border-color: transparent; }
+[data-scheme="round"] [data-radix-popper-content-wrapper] > * { border-color: transparent; border-radius: 1.25rem; }
+[data-scheme="round"] .rounded-lg.border.bg-card { border-color: transparent; border-radius: 1.5rem; }
+/* The haze drifts in the violet, not the lime. */
+[data-scheme="round"] .haze-fog { background: radial-gradient(ellipse 60% 40% at 20% 15%, hsl(258 80% 62% / 0.16), transparent 60%), radial-gradient(ellipse 55% 35% at 85% 80%, hsl(256 49% 59% / 0.14), transparent 60%); }
+/* One typeface: the mono and 8-bit writing take the body font too; digits stay even-width so money still lines up. */
+[data-scheme="round"] .font-mono, [data-scheme="round"] .text-mono, [data-scheme="round"] .font-8bit, [data-scheme="round"] .font-display { font-family: var(--font-body); letter-spacing: normal; font-variant-numeric: tabular-nums; }

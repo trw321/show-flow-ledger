@@ -11,14 +11,18 @@ import { cn } from '@/lib/utils';
  * the real colours come from index.css.
  */
 export const THEMES = [
+  { id: 'round', name: 'Violet round', note: 'Violet shades, lime spice', swatches: ['#d4ff3a', '#d4ff3a', '#c4b2f5', '#ff5252'] },
   { id: 'mine', name: 'Colourful', note: 'Your own palette', swatches: ['#81747d', '#19f06b', '#c170ff', '#ff3333'] },
   { id: 'status', name: 'Status only', note: 'Colour just for money', swatches: ['#9aa3ff', '#4be38c', '#c170ff', '#ff3333'] },
   { id: 'pink', name: 'Pink accent', note: 'One neon pink', swatches: ['#ff6fd2', '#4be38c', '#c170ff', '#ff3333'] },
   { id: 'ice', name: 'Ice blue', note: 'Blue to cyan', swatches: ['#7fdcff', '#4be38c', '#c170ff', '#ff3333'] },
 ] as const;
 
-const STORAGE_KEY = 'showflow-scheme';
-const DEFAULT = 'mine';
+// A new key with the redesign (2026-12-09), so every device opens in Violet
+// round once, whatever scheme it had saved before; any scheme can still be
+// picked again here.
+const STORAGE_KEY = 'showflow-look';
+const DEFAULT = 'round';
 
 /** The saved scheme, or the default when nothing has been chosen or storage is unreadable. */
 export function loadTheme(): string {

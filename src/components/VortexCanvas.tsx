@@ -123,8 +123,10 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
 
       // Background gradient
       const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.7);
-      bg.addColorStop(0, 'rgba(20, 14, 8, 0.95)');
-      bg.addColorStop(1, 'rgba(8, 6, 4, 0.98)');
+      // Violet round's page is violet, not the warm near-black.
+      const violet = document.documentElement.dataset.scheme === 'round';
+      bg.addColorStop(0, violet ? 'rgba(30, 17, 58, 0.95)' : 'rgba(20, 14, 8, 0.95)');
+      bg.addColorStop(1, violet ? 'rgba(18, 10, 36, 0.98)' : 'rgba(8, 6, 4, 0.98)');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
