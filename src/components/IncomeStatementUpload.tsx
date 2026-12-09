@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, useEffect } from 'react';
 import { useData } from '@/lib/DataContext';
 import { useAuth } from '@/lib/AuthContext';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
@@ -270,11 +270,15 @@ function ProjectOption({ link, amount, chosen, onChoose }: { link: PaymentLink; 
   );
 }
 
-export default function IncomeStatementUpload({ externalOpen, onExternalOpenChange, compact }: {
+export default function IncomeStatementUpload({ externalOpen, onExternalOpenChange, compact, seed, hideTrigger }: {
   externalOpen?: boolean;
   onExternalOpenChange?: (open: boolean) => void;
   /** A one-line button instead of the drop box. */
   compact?: boolean;
+  /** A file handed over from elsewhere (the calendar's one box): read as soon as it changes. */
+  seed?: { file: File; n: number } | null;
+  /** No button of its own: only the reader, for a handed-over file. */
+  hideTrigger?: boolean;
 } = {}) {
   const { addIncome, updateIncome, data } = useData();
   const { prefs } = useUserPrefs();
@@ -345,6 +349,16 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
     reader.onload = () => { setOpen(true); setEditing(reader.result as string); };
     reader.readAsDataURL(file);
   };
+
+  // A handed-over file: straight to the cover-up step, then the reader.
+  const seededN = useRef(0);
+  useEffect(() => {
+    if (!seed || seed.n === seededN.current) return;
+    seededN.current = seed.n;
+    void pickFile(seed.file);
+    // pickFile is rebuilt every render; the seed's number is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed]);
 
   /** A correction to what was read: the matches are worked out again from it. */
   const updateTxn = (i: number, patch: Partial<ParsedIncome>) => {
@@ -498,7 +512,7 @@ export default function IncomeStatementUpload({ externalOpen, onExternalOpenChan
       />
 
       {/* Upload trigger — click goes straight to file picker, drag works too */}
-      {compact ? (
+      {hideTrigger ? null : compact ? (
         <button
           type="button"
           data-testid="statement-upload"

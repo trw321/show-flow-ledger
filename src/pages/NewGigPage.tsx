@@ -243,8 +243,14 @@ const EMPTY_MANUAL: ManualEntry = {
  * dialog. onComplete is how the dialog host learns a save actually landed, so
  * it can close itself — the route has no host and simply leaves it undefined.
  */
-export default function NewGigPage({ onComplete, startAs, forDate, initialText, initialPhoto, startManual }: {
+export default function NewGigPage({ onComplete, startAs, forDate, initialText, initialPhoto, startManual, onStatement }: {
   onComplete?: () => void;
+  /**
+   * A picture of pay that's a bank statement, not a pay stub: handed to the
+   * statement reader, which matches each deposit to its shift (owner,
+   * 2026-12-08: "cant that one button do it all?").
+   */
+  onStatement?: (file: File) => void;
   /** Typed or pasted into the Calendar's catch-all box: read straight away. */
   initialText?: string;
   /** A photo or PDF given to the catch-all box: read straight away. */
@@ -260,6 +266,8 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
   const navigate = useNavigate();
   const { prefs } = useUserPrefs();
   const { fire: fireCelebration, Burst } = useCelebration();
+  /** A picture read as pay: which kind is asked, since the reader can't tell a stub from a statement. */
+  const [payPick, setPayPick] = useState<File | null>(null);
 
   const [text, setText] = useState(initialText ?? '');
   const [isParsing, setIsParsing] = useState(false);
@@ -854,8 +862,11 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
         // paycheck on it to confirm, saves it for the claim and shows it on
         // the calendar. The original file goes, so a PDF keeps all its pages.
         setVortexPhase('idle');
-        toast.info('That looks like pay: reading it as a pay stub');
-        navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles([picked]) } });
+        if (onStatement) setPayPick(picked);
+        else {
+          toast.info('That looks like pay: reading it as a pay stub');
+          navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles([picked]) } });
+        }
       } else finishJobsParse(result.jobs || []);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to parse image');
@@ -1008,6 +1019,25 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
 
   const hasContent = text.trim().length > 0 || step === 'review-jobs' || step === 'review-hours' || step === 'review-events';
   const manualHasContent = Object.values(manual).some(v => v.trim() !== '');
+
+  if (payPick) {
+    return (
+      <div className="space-y-3 py-2" data-testid="pay-pick">
+        <p className="text-sm font-semibold">That looks like pay. Which is it?</p>
+        <div className="flex flex-col gap-2">
+          <button type="button" data-testid="pay-pick-stub" className="pixel-button pick-on py-2.5 text-sm font-bold"
+            onClick={() => { const f = payPick; setPayPick(null); onComplete?.(); navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles([f]) } }); }}>
+            🧾 A pay stub or check
+          </button>
+          <button type="button" data-testid="pay-pick-statement" className="pixel-button pick-off py-2.5 text-sm font-bold"
+            onClick={() => { const f = payPick; setPayPick(null); onComplete?.(); onStatement?.(f); }}>
+            🏦 A bank statement (deposits)
+          </button>
+        </div>
+        <p className="text-[12px] text-muted-foreground">A stub is read for the claim and tied to its shifts. A statement's deposits are each matched to the shift they paid.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 pb-8">

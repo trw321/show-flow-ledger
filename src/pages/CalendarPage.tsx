@@ -3184,6 +3184,8 @@ export default function CalendarPage() {
   // What the catch-all box was given, read in the add dialog. n keeps two
   // pastes of the same text apart.
   const [intakeSeed, setIntakeSeed] = useState<{ text?: string; photo?: File; manual?: boolean; n: number } | null>(null);
+  // A bank statement given to the one box: the statement reader takes it from there.
+  const [statementSeed, setStatementSeed] = useState<{ file: File; n: number } | null>(null);
   const [addShiftDate, setAddShiftDate] = useState<string | null>(null);
   const [quickAddHoursOpen, setQuickAddHoursOpen] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -4467,7 +4469,8 @@ export default function CalendarPage() {
       {/* A bank statement, check or stub with several payments on it: each is
           read and linked to the project it paid. One payment for one shift is
           the shift's own Add pay. (This was on the Money page, which is gone.) */}
-      <div className="mt-2"><IncomeStatementUpload compact /></div>
+      {/* No button of its own any more: the one box at the top hands a statement over (owner, 2026-12-08). */}
+      <IncomeStatementUpload hideTrigger seed={statementSeed} />
 
       {/* ── Export ─────────────────────────────────────────────────────────── */}
       <LedgerExport jobs={data.jobs} expenses={data.expenses} income={data.income} employers={data.employers} payer={prefs.payer} />
@@ -4987,6 +4990,7 @@ export default function CalendarPage() {
               initialPhoto={intakeSeed.photo}
               startManual={intakeSeed.manual}
               onComplete={() => setIntakeSeed(null)}
+              onStatement={file => setStatementSeed({ file, n: Date.now() })}
             />
           )}
         </DialogContent>
