@@ -1027,14 +1027,14 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
         <div className="flex flex-col gap-2">
           <button type="button" data-testid="pay-pick-stub" className="pixel-button pick-on py-2.5 text-sm font-bold"
             onClick={() => { const f = payPick; setPayPick(null); onComplete?.(); navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles([f]) } }); }}>
-            🧾 A pay stub or check
+            🧾 A pay stub (pay statement)
           </button>
           <button type="button" data-testid="pay-pick-statement" className="pixel-button pick-off py-2.5 text-sm font-bold"
             onClick={() => { const f = payPick; setPayPick(null); onComplete?.(); onStatement?.(f); }}>
-            🏦 A bank statement (deposits)
+            🏦 Money in: a deposit or a check
           </button>
         </div>
-        <p className="text-[12px] text-muted-foreground">A stub is read for the claim and tied to its shifts. A statement's deposits are each matched to the shift they paid.</p>
+        <p className="text-[12px] text-muted-foreground">A pay stub says what you earned: it's read for the claim and tied to its shifts. A deposit or check is the money landing: each one is matched to the shift it paid.</p>
       </div>
     );
   }

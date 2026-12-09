@@ -79,8 +79,8 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
               if (file) { e.preventDefault(); onPhoto(file); }
             }}
             rows={text.includes('\n') ? 4 : 2}
-            placeholder="Write, paste, or upload a screenshot of your job, hours and pay, tap here"
-            aria-label="Write, paste, or upload a screenshot of your job, hours and pay"
+            placeholder="Write, paste, or upload a job offer, hours, and pay here"
+            aria-label="Write, paste, or upload a job offer, hours, and pay"
             className="block w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed md:text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
             data-testid="catch-all-text"
           />
