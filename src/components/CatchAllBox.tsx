@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Camera, Receipt, Sparkles } from 'lucide-react';
+import { Camera, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
 /**
@@ -23,7 +24,35 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
 }) {
   const [text, setText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
-  const stubRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  // Talking instead of typing (owner, 2026-12-08): the browser's own speech
+  // to text where it has one, else the keyboard's mic.
+  const [listening, setListening] = useState(false);
+  const talk = () => {
+    type Rec = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+    const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
+    const Speech = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Speech) {
+      textRef.current?.focus();
+      toast.info('Tap the 🎙️ on your keyboard to talk');
+      return;
+    }
+    if (listening) return;
+    const rec = new Speech();
+    rec.lang = navigator.language || 'en-US';
+    rec.interimResults = false;
+    rec.continuous = false;
+    const before = text;
+    rec.onresult = e => {
+      const said = Array.from(e.results).filter(r => r.isFinal).map(r => r[0].transcript).join(' ').trim();
+      if (said) setText(before ? `${before} ${said}` : said);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => { setListening(false); toast.error("Couldn't hear that. Try again, or use the keyboard's mic."); };
+    setListening(true);
+    try { rec.start(); } catch { setListening(false); textRef.current?.focus(); }
+  };
   const read = () => {
     const t = text.trim();
     if (!t) return;
@@ -41,6 +70,7 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
           )}
         >
           <textarea
+            ref={textRef}
             value={text}
             onChange={e => setText(e.target.value)}
             onPaste={e => {
@@ -49,8 +79,8 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
               if (file) { e.preventDefault(); onPhoto(file); }
             }}
             rows={text.includes('\n') ? 4 : 2}
-            placeholder="Paste anything: an offer, your hours, a plan… or upload a screenshot or a pay stub"
-            aria-label="Paste an offer, hours or a plan"
+            placeholder="Write, paste, or upload a screenshot of your job, hours and pay, tap here"
+            aria-label="Write, paste, or upload a screenshot of your job, hours and pay"
             className="block w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed md:text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
             data-testid="catch-all-text"
           />
@@ -59,22 +89,21 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
               type="button"
               onClick={() => fileRef.current?.click()}
               className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-              aria-label="Read a photo or PDF"
+              aria-label="Upload a screenshot, photo, PDF or pay stub"
               data-testid="catch-all-photo"
             >
-              <Camera size={14} aria-hidden /> Photo
+              <Camera size={14} aria-hidden /> Upload
             </button>
-            {onStub && (
-              <button
-                type="button"
-                onClick={() => stubRef.current?.click()}
-                className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-                aria-label="Add a pay stub"
-                data-testid="catch-all-stub"
-              >
-                <Receipt size={14} aria-hidden /> Pay stub
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={talk}
+              aria-pressed={listening}
+              aria-label={listening ? 'Listening' : 'Talk instead of typing'}
+              className={cn('rounded-full px-2 py-0.5 text-lg leading-none transition-transform active:scale-90', listening && 'animate-pulse')}
+              data-testid="catch-all-voice"
+            >
+              🎙️
+            </button>
             <button
               type="button"
               onClick={read}
@@ -89,23 +118,16 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
             ref={fileRef}
             type="file"
             accept="image/*,application/pdf"
-            className="hidden"
-            onChange={e => {
-              const file = e.target.files?.[0];
-              if (file) onPhoto(file);
-              e.target.value = '';
-            }}
-          />
-          <input
-            ref={stubRef}
-            type="file"
-            accept="image/*,application/pdf"
             multiple
             className="hidden"
-            data-testid="catch-all-stub-input"
+            data-testid="catch-all-file"
             onChange={e => {
+              // One: the reader works out what it is (a pay stub goes to the
+              // stub reader, to check and tie to its shift). Several at once
+              // are pay stubs.
               const files = [...(e.target.files ?? [])];
-              if (files.length > 0) onStub?.(files);
+              if (files.length === 1) onPhoto(files[0]);
+              else if (files.length > 1) (onStub ? onStub(files) : onPhoto(files[0]));
               e.target.value = '';
             }}
           />

@@ -700,14 +700,16 @@
   /* See-through and wide, so it sits further back than a shift: "more
      translucent, more abstract, distant" (owner, 2026-12-06). The bluer
      --conf-aura keeps it from going grey the way the old pale one did. */
-  background: hsl(var(--conf-aura) / 0.3);
-  box-shadow: 0 0 18px 7px hsl(var(--conf-aura) / 0.32);
-  color: hsl(var(--foreground) / 0.8);
+  background: hsl(var(--conf-aura) / 0.35);
+  box-shadow: 0 0 14px 5px hsl(var(--conf-aura) / 0.4);
+  color: hsl(32 60% 88% / 0.9);
   text-shadow: 0 0 4px hsl(var(--sc-page) / 0.8);
 }
 /* Light blue with colour in it: the paler 195 100% 86% at a third read as
    grey on the dark page (owner, 2026-12-04). */
-:root { --conf-aura: 199 100% 76%; }
+/* Burnt-orange sepia, like an old photo: the same soft cloud as a past pay
+   stub's, in a colour no employer uses (owner, 2026-12-08). */
+:root { --conf-aura: 22 68% 46%; }
 
 /* The unemployment claim, calmer (owner, 2026-12-07: "unreadable, hate the
    font, hate the layout, hate all the boxes"). The page's own sans instead
