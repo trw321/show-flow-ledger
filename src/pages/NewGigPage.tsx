@@ -842,7 +842,7 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
       // text path), but it hasn't reliably been reachable from the browser in
       // the past (CORS preflight failures) — parse-job-image is the fallback
       // that's always worked, at the cost of only ever producing jobs.
-      let result: { type?: string; jobs?: ParsedJob[]; hourUpdates?: SmartImportHourUpdate[]; events?: ParsedEvent[] };
+      let result: { type?: string; incomeKind?: 'stub' | 'deposit' | null; jobs?: ParsedJob[]; hourUpdates?: SmartImportHourUpdate[]; events?: ParsedEvent[] };
       try {
         const resp = await callAPI(`${supabaseUrl}/functions/v1/smart-import`, supabaseKey, {
           imageBase64: base64, imageMimeType: mimeType,
@@ -861,12 +861,15 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
         // A pay stub (or a check): read by the stub reader, which lists every
         // paycheck on it to confirm, saves it for the claim and shows it on
         // the calendar. The original file goes, so a PDF keeps all its pages.
+        // The reader says which when it can tell (a stub has a period,
+        // gross, net and deductions; money in is one amount on a date); only
+        // when it can't is the question asked.
         setVortexPhase('idle');
-        if (onStatement) setPayPick(picked);
-        else {
-          toast.info('That looks like pay: reading it as a pay stub');
+        if (result.incomeKind === 'deposit' && onStatement) { onComplete?.(); onStatement(picked); }
+        else if (result.incomeKind === 'stub' || !onStatement) {
+          toast.info('Reading it as a pay stub');
           navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles([picked]) } });
-        }
+        } else setPayPick(picked);
       } else finishJobsParse(result.jobs || [], true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to parse image');

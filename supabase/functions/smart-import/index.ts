@@ -178,6 +178,12 @@ Extract deposits/payments only (ignore withdrawals, fees):
 - amount: positive dollar amount
 - date: YYYY-MM-DD
 - status: "paid"
+Also set incomeKind:
+- "stub": a pay stub (also called a pay statement or earnings statement):
+  a pay period, gross and net pay, deductions (taxes, dues), often hours.
+- "deposit": money landing: a bank deposit, a bank statement's lines, or a
+  check: one amount, who paid, a date, no deductions.
+- null when unsure. For any type other than "income", incomeKind is null.
 
 ═══════════════════════════════
 IF "hours":
@@ -275,6 +281,7 @@ EXAMPLE — recurring gym schedule (month calendar, MUST expand every occurrence
         type: "object",
         properties: {
           type: { type: "string", enum: ["jobs", "income", "hours", "events"] },
+          incomeKind: { type: ["string", "null"], enum: ["stub", "deposit", null] },
           jobs: {
             type: "array",
             items: {
@@ -356,7 +363,7 @@ EXAMPLE — recurring gym schedule (month calendar, MUST expand every occurrence
             }
           }
         },
-        required: ["type", "jobs", "income", "hourUpdates", "events"],
+        required: ["type", "incomeKind", "jobs", "income", "hourUpdates", "events"],
         additionalProperties: false
       }
     }, { model: chosenModel, reasoningEffort: chosenEffort as ReasoningEffort | undefined });
