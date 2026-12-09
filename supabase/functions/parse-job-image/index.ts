@@ -48,7 +48,9 @@ CALLBACKS ⚠️ ONE RECORD WITH CB = MULTIPLE JOBS — never skip:
 - "CB 3/15 @10A FOR LOAD OUT" → CB on 3/15, startTime=10:00 AM, notes="FOR LOAD OUT"
 - "CB @ 10PM" / "SAME DAY CB, 10PM" (no date) → same-day CB at that time
 
-Be flexible — the image may be a screenshot of a dispatch email, a schedule, a table, or a photo of a printed document.`;
+Be flexible — the image may be a screenshot of a dispatch email, a schedule, a table, or a photo of a printed document.
+
+If the image is blank, unreadable, too small or blurry to read, or shows no work at all, return an empty jobs list. Never fill in anything that isn't in the image itself.`;
 
     const userContent: UserPart[] = [
       {

@@ -54,6 +54,12 @@ serve(async (req) => {
 
 Classify the input, then parse it accordingly.
 
+NOTHING TO READ: if the input is blank, unreadable, too small or blurry to
+read, or shows no work, pay or schedule at all, return type "jobs" with every
+list empty. Never fill in anything that isn't in the input itself. The worked
+examples below are made up to show the format: never return their numbers,
+names, places or dates.
+
 CLASSIFICATION:
 - "jobs": dispatch/work schedule with job numbers (YYYY-NNNN), employer names, dates
 - "income": bank statement, pay stub, or payment records (dollar amounts + dates)
@@ -145,23 +151,23 @@ CALLBACKS ⚠️ ONE RECORD WITH CB = MULTIPLE JOBS — never skip:
 Status: "upcoming" for future, "completed" for past.
 
 WORKED EXAMPLE A — comma CBs with trailing note (MUST produce 3 jobs):
-  Input: jobNumber=2026-0959, date=3/22/26 07:00 AM, Line Notes="CB 3/24, 3/25 FOR LOAD OUT"
-  Job 1: jobNumber=2026-0959, date=2026-03-22, startTime=07:00 AM
-  Job 2: jobNumber=2026-0959, date=2026-03-24, startTime=07:00 AM, notes="FOR LOAD OUT"
-  Job 3: jobNumber=2026-0959, date=2026-03-25, startTime=07:00 AM, notes="FOR LOAD OUT"
+  Input: jobNumber=2099-0002, date=3/22/99 07:00 AM, Line Notes="CB 3/24, 3/25 FOR LOAD OUT"
+  Job 1: jobNumber=2099-0002, date=2099-03-22, startTime=07:00 AM
+  Job 2: jobNumber=2099-0002, date=2099-03-24, startTime=07:00 AM, notes="FOR LOAD OUT"
+  Job 3: jobNumber=2099-0002, date=2099-03-25, startTime=07:00 AM, notes="FOR LOAD OUT"
 
 WORKED EXAMPLE B — mobile card layout with @time CB (MUST produce 2 jobs):
   Input (mobile screenshot text):
-    JOB: 2026-0864 / BGCA MANAGEMENT LLC
-    START DATE: 3/13/26  START TIME: 07:00 AM
-    SKILL: T ELEC X  RATE: 42.45  SITE: Civic Auditorium
-    STEWARD: MARK HETRICK
+    JOB: 2099-0001 / EXAMPLE HALL LLC
+    START DATE: 3/13/99  START TIME: 07:00 AM
+    SKILL: T ELEC X  RATE: 10.00  SITE: Example Theater
+    STEWARD: PAT EXAMPLE
     REPORT TO LOCATION: STAGE LEFT STEWARDS OFFICE
     LINE NOTES: CB 3/15 @10A FOR LOAD OUT
-  Job 1: jobNumber=2026-0864, date=2026-03-13, startTime=07:00 AM, client="BGCA MANAGEMENT LLC",
-          venue="Civic Auditorium", hourlyRate=42.45, steward="MARK HETRICK", notes="T ELEC X"
-  Job 2: jobNumber=2026-0864, date=2026-03-15, startTime=10:00 AM, client="BGCA MANAGEMENT LLC",
-          venue="Civic Auditorium", hourlyRate=42.45, steward="MARK HETRICK", notes="FOR LOAD OUT"
+  Job 1: jobNumber=2099-0001, date=2099-03-13, startTime=07:00 AM, client="EXAMPLE HALL LLC",
+          venue="Example Theater", hourlyRate=10.00, steward="PAT EXAMPLE", notes="T ELEC X"
+  Job 2: jobNumber=2099-0001, date=2099-03-15, startTime=10:00 AM, client="EXAMPLE HALL LLC",
+          venue="Example Theater", hourlyRate=10.00, steward="PAT EXAMPLE", notes="FOR LOAD OUT"
 
 ═══════════════════════════════
 IF "income":
@@ -356,6 +362,16 @@ EXAMPLE — recurring gym schedule (month calendar, MUST expand every occurrence
     }, { model: chosenModel, reasoningEffort: chosenEffort as ReasoningEffort | undefined });
 
     if (!parsed.type) throw new Error("Failed to classify and parse");
+
+    // A worked example copied back is not a shift: a blank picture once came
+    // back as the example's two jobs (2026-12-08). The examples' numbers are
+    // made up (year 2099), so a job carrying one that the input doesn't
+    // contain is dropped.
+    const EXAMPLE_JOBS = ["2099-0001", "2099-0002"];
+    if (Array.isArray(parsed.jobs)) {
+      parsed.jobs = parsed.jobs.filter((j: { jobNumber?: string | null }) =>
+        !(j.jobNumber && EXAMPLE_JOBS.includes(j.jobNumber.trim()) && !(text ?? "").includes(j.jobNumber.trim())));
+    }
 
     // The user said what this is, so the classification is not a question.
     // Guessing between a future offer and a note about hours already worked

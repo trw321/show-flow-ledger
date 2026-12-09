@@ -400,9 +400,9 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
 
   // Applies the jobs branch of a smart-import (or structured-format) result:
   // dedup-aware, THRU-expanding, shared by both the text and photo paths.
-  const finishJobsParse = (allJobs: ParsedJob[]) => {
+  const finishJobsParse = (allJobs: ParsedJob[], fromPicture = false) => {
     if (allJobs.length === 0) {
-      toast.error('No jobs found — check the pasted text');
+      toast.error(fromPicture ? "Couldn't find a shift in that picture. Try a clearer screenshot, or type it." : 'No jobs found — check the pasted text');
       setVortexPhase('pulling');
       return;
     }
@@ -867,7 +867,7 @@ export default function NewGigPage({ onComplete, startAs, forDate, initialText, 
           toast.info('That looks like pay: reading it as a pay stub');
           navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles([picked]) } });
         }
-      } else finishJobsParse(result.jobs || []);
+      } else finishJobsParse(result.jobs || [], true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to parse image');
       setVortexPhase('idle');
