@@ -127,7 +127,7 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
               // are pay stubs.
               const files = [...(e.target.files ?? [])];
               if (files.length === 1) onPhoto(files[0]);
-              else if (files.length > 1) (onStub ? onStub(files) : onPhoto(files[0]));
+              else if (files.length > 1) { if (onStub) onStub(files); else onPhoto(files[0]); }
               e.target.value = '';
             }}
           />
