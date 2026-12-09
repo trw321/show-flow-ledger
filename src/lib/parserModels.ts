@@ -15,7 +15,8 @@ export interface ParserModel {
 }
 
 export const PARSER_MODELS: ParserModel[] = [
-  { id: 'gpt-4o', label: 'GPT-4o', note: 'Default. Fastest, proven on current formats.', reasoning: false },
+  { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini', note: 'Default. Cheapest; read every test offer right (2026-12-09).', reasoning: false },
+  { id: 'gpt-4o', label: 'GPT-4o', note: 'Fast, proven on current formats. Several times the cost of mini.', reasoning: false },
   { id: 'gpt-4.1', label: 'GPT-4.1', note: 'Newer non-reasoning model.', reasoning: false },
   { id: 'gpt-5', label: 'GPT-5', note: 'First of the 5 series.', reasoning: true },
   { id: 'gpt-5.4', label: 'GPT-5.4', note: 'Stable 5.x.', reasoning: true },
@@ -34,7 +35,9 @@ export const REASONING_EFFORTS = [
 
 export type ReasoningEffort = typeof REASONING_EFFORTS[number]['id'];
 
-export const DEFAULT_MODEL = 'gpt-4o';
+// The cheap one by default (owner, 2026-12-09: credits ran out); Level up
+// steps to GPT-4o and then Sol when a read comes back wrong.
+export const DEFAULT_MODEL = 'gpt-4.1-mini';
 export const DEFAULT_EFFORT: ReasoningEffort = 'none';
 
 /**
@@ -50,6 +53,7 @@ export interface ParserLevel {
 }
 
 export const PARSER_LEVELS: ParserLevel[] = [
+  { model: 'gpt-4.1-mini', effort: 'none', label: 'GPT-4.1 mini' },
   { model: 'gpt-4o', effort: 'none', label: 'GPT-4o' },
   { model: 'gpt-5.6-sol', effort: 'none', label: 'Sol' },
   { model: 'gpt-5.6-sol', effort: 'low', label: 'Sol · thinking low' },
