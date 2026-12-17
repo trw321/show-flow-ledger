@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronRight, ExternalLink, HeartPulse } from 'lucide-react';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
 import HealthWelfareCard from '@/components/HealthWelfareCard';
+import DentalVisionCountdown from '@/components/DentalVisionCountdown';
 import YearOfServiceCard from '@/components/YearOfServiceCard';
 import { useData } from '@/lib/DataContext';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
@@ -88,6 +89,8 @@ export default function BenefitsPage() {
             )}
           </div>
         </div>
+
+        <DentalVisionCountdown />
 
         {/* A pause between the headline and the details: a few hearts down the
             middle, one to a line, so the boxes below sit a scroll away. */}

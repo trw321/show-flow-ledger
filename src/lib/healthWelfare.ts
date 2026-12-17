@@ -165,6 +165,28 @@ export function local16Earnings(from: string, to: string, jobs: Job[], employers
   return { gross: counted.reduce((sum, j) => sum + jobPayBreakdown(j, jobs, employers, payer).gross, 0), shifts: counted.length };
 }
 
+/**
+ * Dental and vision start in the 25th month of coverage. From the month the
+ * coverage started ('2026-04') and today: which month this is (0 before it
+ * starts), the full months behind you, the months left, and the month they start.
+ */
+export function dentalVisionCountdown(start: string, today: string): { month: number; done: number; left: number; starts: string } {
+  const index = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1;
+  const wait = LOCAL16_HW.dentalVisionMonth - 1;
+  const passed = index(today) - index(start);
+  const first = index(start) + wait;
+  return {
+    month: Math.max(0, passed + 1),
+    done: Math.min(wait, Math.max(0, passed)),
+    left: Math.max(0, wait - passed),
+    starts: `${Math.floor(first / 12)}-${pad((first % 12) + 1)}`,
+  };
+}
+
+/** A saved coverage month, or nothing when it isn't one. */
+export const cleanCoverageStart = (v: unknown): string | undefined =>
+  typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : undefined;
+
 /** Employer contributions on that much gross, and the self-pay that would make up the quarter. */
 export function quarterStanding(gross: number): { contributions: number; selfPay: number; covered: boolean } {
   const contributions = gross * LOCAL16_HW.contributionRate;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LOCAL16_HW, local16Earnings, previousPeriod, quarterStanding, workPeriodFor } from './healthWelfare';
+import { cleanCoverageStart, dentalVisionCountdown, LOCAL16_HW, local16Earnings, previousPeriod, quarterStanding, workPeriodFor } from './healthWelfare';
 import { EMPTY_PROFILE } from './payerProfile';
 import type { Job } from './store';
 
@@ -38,6 +38,22 @@ describe('Local 16 health and welfare quarters', () => {
     expect(LOCAL16_HW.dentalVisionMonth).toBe(25);
     const withVision = LOCAL16_HW.summary.filter(s => s.points.some(p => p.startsWith('Vision exam')));
     expect(withVision.map(s => s.title)).toEqual(['Dental and vision (from your 25th month)']);
+  });
+
+  it('counts down to the 25th month of coverage', () => {
+    // First month of coverage: 24 full months still to go.
+    expect(dentalVisionCountdown('2026-12', '2026-12-16')).toEqual({ month: 1, done: 0, left: 24, starts: '2028-12' });
+    expect(dentalVisionCountdown('2026-01', '2026-12-16')).toEqual({ month: 12, done: 11, left: 13, starts: '2028-01' });
+    // The last day of month 24, then the first of month 25.
+    expect(dentalVisionCountdown('2025-01', '2026-12-31')).toEqual({ month: 24, done: 23, left: 1, starts: '2027-01' });
+    expect(dentalVisionCountdown('2025-01', '2027-01-01')).toEqual({ month: 25, done: 24, left: 0, starts: '2027-01' });
+    // Not started yet.
+    expect(dentalVisionCountdown('2027-04', '2026-12-16')).toEqual({ month: 0, done: 0, left: 28, starts: '2029-04' });
+  });
+
+  it('ignores a saved coverage month that is not one', () => {
+    expect(cleanCoverageStart('2026-04')).toBe('2026-04');
+    for (const bad of ['2026-13', 'Apr 2026', '', null, undefined, 202604]) expect(cleanCoverageStart(bad)).toBeUndefined();
   });
 
   it('counts Local 16 shifts only, inside the dates', () => {

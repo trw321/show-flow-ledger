@@ -3,6 +3,7 @@ import { EMPTY_PROFILE, type PayerProfile } from '@/lib/payerProfile';
 import type { NetworkContact } from '@/lib/network';
 import { cleanConferences, type Conference } from '@/lib/conferences';
 import { cleanCertify, cleanReminders, type CertifySchedule, type ReminderKind, type Reminders } from '@/lib/reminders';
+import { cleanCoverageStart } from './healthWelfare';
 import { cleanChecked, cleanClaimEmployers, cleanClaimRange, cleanLeftOut, cleanStubs, type ClaimEmployerInfo, type ClaimStub } from '@/lib/unemployment';
 import { supabase } from '@/integrations/supabase/client';
 import { prefsKeyFor } from '@/lib/store';
@@ -62,6 +63,8 @@ export interface UserPrefs {
   claimRange?: { from: string; through: string; weekEnd: number };
   /** On the claim, a pay stub's own pay for shifts already on the calendar, instead of their estimates. Off unless chosen. */
   claimUseStubPay?: boolean;
+  /** The month Local 16 health coverage started ('2026-04'): the dental and vision countdown runs from it. */
+  hwCoverageStart?: string;
 }
 
 export const TAB_LABELS: Record<TabKey, { label: string; description: string }> = {
@@ -108,6 +111,7 @@ function loadPrefs(uid?: string | null): UserPrefs {
       claimShiftSkipped: cleanLeftOut(parsed.claimShiftSkipped),
       claimRange: cleanClaimRange(parsed.claimRange),
       claimUseStubPay: parsed.claimUseStubPay === true,
+      hwCoverageStart: cleanCoverageStart(parsed.hwCoverageStart),
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts.filter((c: unknown) => !!c && typeof (c as NetworkContact).id === 'string' && typeof (c as NetworkContact).name === 'string') : [],
     };
   } catch {
@@ -151,6 +155,7 @@ interface UserPrefsContextValue {
   setClaimLeftOut: (ids: string[]) => void;
   setClaimRange: (range: { from: string; through: string; weekEnd: number }) => void;
   setClaimUseStubPay: (on: boolean) => void;
+  setHwCoverageStart: (month: string) => void;
   setClaimShiftSkipped: (keys: string[]) => void;
   /**
    * Several claim settings in one save. Two setters called together each
@@ -219,6 +224,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   const setClaimPrefs: UserPrefsContextValue['setClaimPrefs'] = patch => update({ ...prefs, ...patch });
   const setClaimRange = (claimRange: { from: string; through: string; weekEnd: number }) => update({ ...prefs, claimRange });
   const setClaimUseStubPay = (claimUseStubPay: boolean) => update({ ...prefs, claimUseStubPay });
+  const setHwCoverageStart = (hwCoverageStart: string) => update({ ...prefs, hwCoverageStart });
   const setReminder = (kind: ReminderKind, on: boolean) => update({ ...prefs, reminders: { ...prefs.reminders, [kind]: on } });
   const setCertify = (certify: CertifySchedule | undefined, remind?: boolean) =>
     update({ ...prefs, certify, reminders: remind === undefined ? prefs.reminders : { ...prefs.reminders, certify: remind } });
@@ -231,7 +237,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <UserPrefsContext.Provider value={{ prefs, prefsLoaded, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimShiftSkipped, setClaimPrefs, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay }}>
+    <UserPrefsContext.Provider value={{ prefs, prefsLoaded, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimShiftSkipped, setClaimPrefs, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay, setHwCoverageStart }}>
       {children}
     </UserPrefsContext.Provider>
   );
