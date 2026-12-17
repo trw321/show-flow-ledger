@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils';
  * The Calendar's one way in: paste or type anything (an offer, hours worked,
  * a plan), or give it a photo or PDF, and the reader sorts out which it is.
  * The old catch-all, back in place of the Load-in / Timecode / Cue buttons.
- * Entering by hand stays a small line under it.
+ * Entering by hand is on the calendar's days; only with AI off, when there is
+ * no box, do its links show here (owner, 2026-12-16).
  */
 export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }: {
   /** AI is off in Settings: nothing can read a paste, so only by hand. */
@@ -79,8 +80,8 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
               if (file) { e.preventDefault(); onPhoto(file); }
             }}
             rows={text.includes('\n') ? 4 : 2}
-            placeholder="Write, paste, or upload a job offer, hours, and pay here"
-            aria-label="Write, paste, or upload a job offer, hours, and pay"
+            placeholder="Feed me job offers, hours, and pay here"
+            aria-label="Feed me job offers, hours, and pay here"
             className="block w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed md:text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
             data-testid="catch-all-text"
           />
@@ -133,14 +134,14 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
           />
         </div>
       )}
-      <p className="mt-1.5 px-1 text-[11px] text-muted-foreground" data-testid="catch-all-by-hand">
-        {aiOff ? 'Add by hand: ' : 'or by hand: '}
+      {aiOff && <p className="mt-1.5 px-1 text-[11px] text-muted-foreground" data-testid="catch-all-by-hand">
+        {'Add by hand: '}
         <button type="button" className="underline-offset-2 hover:underline" onClick={() => onByHand('shift')}>shift</button>
         {' · '}
         <button type="button" className="underline-offset-2 hover:underline" onClick={() => onByHand('hours')}>hours</button>
         {' · '}
         <button type="button" className="underline-offset-2 hover:underline" onClick={() => onByHand('plan')}>plan</button>
-      </p>
+      </p>}
     </div>
   );
 }
