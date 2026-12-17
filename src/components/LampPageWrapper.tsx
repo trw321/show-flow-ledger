@@ -15,7 +15,7 @@ interface Props {
 export default function LampPageWrapper({ title, description, action, children }: Props) {
   return (
     <div className="relative -mx-4 min-h-screen overflow-hidden bg-[hsl(var(--sc-page))] md:-mx-8">
-      <div className="relative z-10 px-4 pb-6 pt-[calc(3.5rem+env(safe-area-inset-top))] md:px-8 md:pt-5">
+      <div className="relative z-10 px-4 pb-6 pt-[calc(4.25rem+env(safe-area-inset-top))] md:px-8 md:pt-5">
         {/* The lamp sits in the header row rather than floating behind the
             page. Absolutely positioned, nothing reserved space for it, so the
             first child rendered straight over its lower half and left a

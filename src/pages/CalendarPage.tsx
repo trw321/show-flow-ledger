@@ -51,6 +51,7 @@ import VortexCanvas from '@/components/VortexCanvas';
 import CalendarKey from '@/components/CalendarKey';
 import WeekView from '@/components/WeekView';
 import ConferenceList from '@/components/ConferenceList';
+import ConferenceWatch from '@/components/ConferenceWatch';
 import { CONFERENCE_COLOUR, conferenceAlerts, conferenceDays, howFar, monthName, spanText, type ConferenceAlert } from '@/lib/conferences';
 import EmployerEditor from '@/components/EmployerEditor';
 import { ratesForShift, type PayerProfile } from '@/lib/payerProfile';
@@ -116,7 +117,7 @@ export const SHIFT_STATES = [
 const shortDollars = (n: number) => (n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : `$${n.toFixed(0)}`);
 
 /** One row of project bars across the top of a week's days, in px: also how tall a bar is to tap. */
-const SPAN_ROW = 16;
+const SPAN_ROW = 18;
 /** The row over the calendar: WK, MTH, YR, NET, GROSS. A full thumb tall. */
 const TOP_BUTTON = 'min-h-[44px] rounded-md px-2 text-sm font-bold text-mono transition-colors';
 /** The 6th/7th-day banner at the very top of a square, in px. */
@@ -3292,9 +3293,7 @@ export default function CalendarPage() {
       const name = projectNameOf.get(key);
       if (name && !seen.has(key)) seen.set(key, { key, name });
     }
-    for (const stub of stubsByDate.get(date) ?? []) seen.set(`stub:${stub.id}`, { key: `stub:${stub.id}`, name: stub.employer });
-    // A convention still ahead: a light-blue cloud across its days, like a stub's.
-    if (date >= localToday()) for (const c of conferenceOn.get(date) ?? []) seen.set(`conf:${c.id}`, { key: `conf:${c.id}`, name: c.name });
+    for (const stub of stubsByDate.get(date) ?? []) seen.set(`stub:${stub.id}`, { key: `stub:${stub.id}`, name: stub.employer, under: true });
     return [...seen.values()];
   };
   const spansFor = (week: Date[]) => weekSpans([addDays(week[0], -1), ...week, addDays(week[6], 1)].map(projectsOn));
@@ -3926,27 +3925,7 @@ export default function CalendarPage() {
   return (
     <SpacePageWrapper
       bleed
-      title={
-        // The conference watch, as a 😎 in the corner the title leaves free.
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="neon-title text-lg font-display tracking-wide leading-none">Calendar</h1>
-          <button
-            type="button"
-            onClick={() => openConferences()}
-            aria-label={conferences.length > 0 ? `Conference watch: ${conferences.length} shows and conferences you watch` : 'Conference watch: watch a show or conference'}
-            title="Shows and conferences you watch"
-            className="relative -my-1 flex h-9 w-9 items-center justify-center rounded-full text-[22px] leading-none transition-transform hover:scale-110 active:scale-95"
-            data-testid="open-conferences"
-          >
-            <span aria-hidden>😎</span>
-            {conferences.length > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-[hsl(var(--sc-head))] px-1 text-center text-[9px] font-bold leading-[16px] text-[hsl(var(--sc-on-head))]" aria-hidden>
-                {conferences.length}
-              </span>
-            )}
-          </button>
-        </div>
-      }
+      title="Calendar"
       description={<span className="hidden sm:inline">{`Your ${viewMode} at a glance`}</span>}
       action={
         // One open box for everything coming in: an offer, hours, a plan, as
@@ -4067,9 +4046,9 @@ export default function CalendarPage() {
             // From this month, the week you're in; from another, the week already in view there.
             if (viewMode !== 'week' && isSameMonth(currentDate, new Date())) setCurrentDate(new Date());
             setViewMode('week');
-          }} aria-label="Week" className={cn(TOP_BUTTON, 'flex-1', viewMode === 'week' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>WK</button>
-          <button onClick={() => setViewMode('month')} aria-label="Month" className={cn(TOP_BUTTON, 'flex-1', viewMode === 'month' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>MTH</button>
-          <button onClick={() => setViewMode('year')} aria-label="Year" className={cn(TOP_BUTTON, 'flex-1', viewMode === 'year' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>YR</button>
+          }} aria-label="Week" aria-pressed={viewMode === 'week'} className={cn(TOP_BUTTON, 'flex-1', viewMode === 'week' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>WK</button>
+          <button onClick={() => setViewMode('month')} aria-label="Month" aria-pressed={viewMode === 'month'} className={cn(TOP_BUTTON, 'flex-1', viewMode === 'month' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>MTH</button>
+          <button onClick={() => setViewMode('year')} aria-label="Year" aria-pressed={viewMode === 'year'} className={cn(TOP_BUTTON, 'flex-1', viewMode === 'year' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>YR</button>
         </div>
         <div className="flex shrink-0 bg-secondary/30 rounded-lg p-0.5" role="group" aria-label="Which estimate to show">
           {([{ id: 'net', label: 'NET', said: 'Estimated net pay' }, { id: 'gross', label: 'GROSS', said: 'Estimated gross pay' }] as const).map(({ id, label, said }) => (
@@ -4172,7 +4151,6 @@ export default function CalendarPage() {
             callback: isCallback(j, data.jobs, data.employers),
           }))}
           marksOn={date => [
-            ...(conferenceOn.get(date) ?? []).map(c => ({ key: `conf:${c.id}`, title: c.name, colour: date >= localToday() ? 'hsl(var(--conf-aura))' : conferenceColour(), open: () => openConferences(c.id) })),
             ...(stubsByDate.get(date) ?? []).map(s => ({ key: `stub:${s.id}`, title: `Pay stub · ${s.employer}`, colour: employerColour(s.employer), open: () => setStubShown(s.id) })),
             ...(eventsByDate[date] ?? []).map(ev => ({ key: ev.id, title: [shortCall(ev.startTime), ev.title].filter(Boolean).join(' '), colour: planColor(ev.title), open: () => setSelectedDate(date) })),
           ]}
@@ -4211,25 +4189,24 @@ export default function CalendarPage() {
                 {spans.map(span => {
                   const multi = span.to > span.from;
                   const isStub = span.key.startsWith('stub:');
-                  const isConf = span.key.startsWith('conf:');
                   // A closed end stops short of the line between days; a
                   // one-day bar is a dash in the middle of its square.
                   const inset = (open: boolean) => (open ? 0 : multi ? 4 : 2);
                   // Still ahead, every day of it under this bar: sky blue, as the
                   // key's "upcoming" is (owner, 2026-12-04). The same test as the
                   // money's colour, so a bar is blue exactly when its times are.
-                  const spanJobs = isStub || isConf ? [] : week.slice(span.from, span.to + 1)
+                  const spanJobs = isStub ? [] : week.slice(span.from, span.to + 1)
                     .flatMap(d => jobsByDate[format(d, 'yyyy-MM-dd')] ?? [])
                     .filter(j => j.status !== 'cancelled' && projectGroupKey(j) === span.key);
                   const ahead = spanJobs.length > 0 && moneyTone(spanJobs, paidJobIds, latePayIds) === 'text-dot-upcoming';
                   const colour = ahead ? 'hsl(var(--dot-upcoming))' : employerColour(span.name);
                   // Every bar is named, on every run: a short one-day bar shows as much as fits.
-                  const title = isConf ? span.name : projectTitleOf(span.key) || span.name;
+                  const title = projectTitleOf(span.key) || span.name;
                   return (
-                    <button key={span.key + span.from} type="button" data-testid={isConf ? 'conference-span' : isStub ? 'stub-span' : 'project-span'}
-                      aria-label={isConf ? `${span.name}: upcoming convention, show it` : isStub ? `Pay stub from ${span.name}: show it` : `${title || span.name}: show this project's days`}
-                      onClick={() => (isConf ? openConferences(span.key.slice(5)) : isStub ? setStubShown(span.key.slice(5)) : setProjectShown(span.key))}
-                      className={cn('absolute z-[5] flex items-center', linking && 'pointer-events-none')}
+                    <button key={span.key + span.from} type="button" data-testid={isStub ? 'stub-span' : 'project-span'}
+                      aria-label={isStub ? `Pay stub from ${span.name}: show it` : `${title || span.name}: show this project's days`}
+                      onClick={() => (isStub ? setStubShown(span.key.slice(5)) : setProjectShown(span.key))}
+                      className={cn('absolute flex items-center', isStub ? 'z-[4]' : 'z-[5]', linking && 'pointer-events-none')}
                       style={{
                         left: `calc(${(span.from / 7) * 100}% + ${inset(span.openLeft)}px)`,
                         width: `calc(${((span.to - span.from + 1) / 7) * 100}% - ${inset(span.openLeft) + inset(span.openRight)}px)`,
@@ -4237,24 +4214,19 @@ export default function CalendarPage() {
                         top: 6 + banner + span.level * SPAN_ROW,
                         height: SPAN_ROW,
                       }}>
-                      {isConf ? (
-                        <span data-testid="conference-span-bar"
-                          className={cn('conference-aura block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-bold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}>
-                          {title}
-                        </span>
-                      ) : isStub ? (
-                        // A past pay stub: a soft cloud of its employer's colour, no
-                        // hard edge, so it reads as history behind the month, its
-                        // name in the colour on top.
+                      {isStub ? (
+                        // A past pay stub: a soft haze of its employer's colour with no
+                        // hard edge, always under the work, never over it or between
+                        // two jobs (owner, 2026-12-17: "i love the haze").
                         <span data-testid="stub-span-bar"
-                          className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-bold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
+                          className={cn('block h-[12px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-body text-[9px] font-semibold leading-[12px]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
                           style={{
                             // Light writing, so a dark employer colour still reads.
-                            background: colour.replace(/\)$/, ' / 0.35)'),
-                            boxShadow: `0 0 12px 4px ${colour.replace(/\)$/, ' / 0.45)')}`,
+                            background: faded(colour, 0.28),
+                            boxShadow: `0 0 8px 2px ${faded(colour, 0.32)}`,
                             color: 'hsl(var(--foreground) / 0.85)',
                           }}>
-                          {title}
+                          {span.name} stub
                         </span>
                       ) : (
                         // Every bar the same: the neon line, thick enough to hold its name, spaced out to read.
@@ -4275,7 +4247,6 @@ export default function CalendarPage() {
                   const dateKey = format(day, 'yyyy-MM-dd');
                   const dayJobs = jobsByDate[dateKey] || [];
                   const dayEvents = eventsByDate[dateKey] || [];
-                  const dayConfs = conferenceOn.get(dateKey) ?? [];
                   const todayFlag = isSameDay(day, today);
                   const isCurrentMonth = isSameMonth(day, currentDate);
                   const liveJobs = dayJobs.filter(j => j.status !== 'cancelled');
@@ -4319,12 +4290,6 @@ export default function CalendarPage() {
                           <Star size={24} className="absolute text-primary fill-primary drop-shadow-[0_0_5px_var(--glow-one,hsl(var(--primary)))]" />
                           <span className="relative text-xs text-mono leading-none text-primary-foreground font-bold">{format(day, 'd')}</span>
                         </span>
-                      ) : dayConfs.length > 0 ? (
-                        // A conference day's date is gold; one still ahead is light blue, under its cloud.
-                        <span data-testid="conference-mark" aria-label={`${format(day, 'd')}, conference: ${dayConfs.map(c => c.name).join(', ')}`}
-                          className="neon-soft text-xs text-mono font-bold leading-none w-6 h-6 flex items-center justify-center" style={{ color: dateKey >= localToday() ? 'hsl(var(--conf-aura))' : conferenceColour() }}>
-                          {format(day, 'd')}
-                        </span>
                       ) : (
                         <span className="text-xs text-mono leading-none w-6 h-6 flex items-center justify-center text-foreground">{format(day, 'd')}</span>
                       )}
@@ -4337,13 +4302,13 @@ export default function CalendarPage() {
                           {hasPay ? shortDollars(payByDate[dateKey]) : shortCall(liveJobs[0].startTime) || 'call'}
                         </span>
                       ) : <span aria-hidden="true" className="mt-0.5 block h-3 shrink-0" />}
-                      {/* A plan is a small dot under the money, up to three a
-                          day. They were lines the width of the day, which
-                          crowded the month (owner, 2026-12-16). */}
+                      {/* A plan is a short lit dash under the money, up to three a
+                          day: lines the width of the day crowded the month, and
+                          dots didn't look right (owner, 2026-12-16 and 17). */}
                       {hasEvents && (
-                        <span className="absolute inset-x-0 bottom-[2px] flex justify-center gap-1" aria-hidden="true" data-testid="plan-dots">
+                        <span className="absolute inset-x-0 bottom-[3px] flex justify-center gap-[3px]" aria-hidden="true" data-testid="plan-marks">
                           {dayEvents.slice(0, 3).map((ev, j) => (
-                            <span key={j} className="h-1.5 w-1.5 rounded-full" style={{ background: planColor(ev.title), boxShadow: `0 0 5px ${planColor(ev.title)}` }} />
+                            <span key={j} className={cn('h-[3px] rounded-full', dayEvents.length > 1 ? 'w-2.5' : 'w-4')} style={{ background: planColor(ev.title), boxShadow: `0 0 6px ${planColor(ev.title)}` }} />
                           ))}
                         </span>
                       )}
@@ -4359,8 +4324,6 @@ export default function CalendarPage() {
               <span key={label} className={cn('text-[10px] text-mono font-semibold uppercase tracking-wider', text)}>{label}</span>
             ))}
           </div>
-
-          {/* This month's conferences are in the 😎 watch, at the top. */}
         </>
       )}
 
@@ -4398,6 +4361,7 @@ export default function CalendarPage() {
                       const dateKey = `${monthPrefix}-${String(day).padStart(2, '0')}`;
                       const dayJobs = jobsByDate[dateKey] || [];
                       const todayFlag = isSameDay(new Date(currentYear, mi, day), today);
+                      const onConference = conferenceOn.has(dateKey);
                       const hasPaid = dayJobs.some(j => paidJobIds.has(j.id));
                       const hasCompleted = dayJobs.some(j => j.status === 'completed');
                       const hasUpcoming = dayJobs.some(j => j.status === 'upcoming' || j.status === 'in-progress');
@@ -4405,7 +4369,7 @@ export default function CalendarPage() {
                         <div
                           key={ci}
                           onClick={(e) => { if (dayJobs.length > 0) { e.stopPropagation(); setSelectedDate(dateKey); } }}
-                          className={cn('h-3 flex items-center justify-center text-[6px] text-mono rounded-[2px] transition-colors select-none', dayJobs.length > 0 && 'cursor-pointer', hasPaid && 'bg-dot-paid/30 text-dot-paid font-semibold', !hasPaid && hasCompleted && 'bg-dot-pending/25 text-dot-pending', !hasPaid && !hasCompleted && hasUpcoming && 'bg-dot-upcoming/20 text-dot-upcoming', !dayJobs.length && 'text-muted-foreground', todayFlag && 'ring-1 ring-inset ring-primary/70', sixthSeventhDayDates[dateKey] && cn(premiumClass(sixthSeventhDayDates[dateKey]), 'font-black'))}
+                          className={cn('h-3 flex items-center justify-center text-[6px] text-mono rounded-[2px] transition-colors select-none', dayJobs.length > 0 && 'cursor-pointer', hasPaid && 'bg-dot-paid/30 text-dot-paid font-semibold', !hasPaid && hasCompleted && 'bg-dot-pending/25 text-dot-pending', !hasPaid && !hasCompleted && hasUpcoming && 'bg-dot-upcoming/20 text-dot-upcoming', !dayJobs.length && 'text-muted-foreground', onConference && 'shadow-[inset_0_-1.5px_0_hsl(46_100%_58%)]', todayFlag && 'ring-1 ring-inset ring-primary/70', sixthSeventhDayDates[dateKey] && cn(premiumClass(sixthSeventhDayDates[dateKey]), 'font-black'))}
                         >
                           {day}
                         </div>
@@ -4428,13 +4392,14 @@ export default function CalendarPage() {
           </div>
           <div className="mt-2 flex items-center gap-3 px-1">
             <span className="text-[8px] text-muted-foreground font-body uppercase tracking-wider">Legend</span>
-            {[{ color: 'bg-dot-upcoming/20', label: 'Upcoming' }, { color: 'bg-dot-pending/25', label: 'Pending' }, { color: 'bg-dot-paid/30', label: 'Paid' }].map(({ color, label }) => (
+            {[{ color: 'bg-dot-upcoming/20', label: 'Upcoming' }, { color: 'bg-dot-pending/25', label: 'Pending' }, { color: 'bg-dot-paid/30', label: 'Paid' }, { color: 'shadow-[inset_0_-1.5px_0_hsl(46_100%_58%)]', label: 'Conference' }].map(({ color, label }) => (
               <div key={label} className="flex items-center gap-1">
                 <div className={cn('w-3 h-3 rounded-[2px]', color)} />
                 <span className="text-[8px] text-muted-foreground font-body">{label}</span>
               </div>
             ))}
           </div>
+          <ConferenceWatch conferences={conferences} onOpen={openConferences} />
         </>
       )}
 

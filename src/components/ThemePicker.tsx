@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * The four colour schemes. Each is a block in index.css that sets the page
+ * The colour schemes. Each is a block in index.css that sets the page
  * and bar colours, the one accent, the employers' bar colours and the money's
  * colours; switching is a single attribute on <html>, so nothing here needs to
  * know what any surface is.
@@ -11,7 +11,8 @@ import { cn } from '@/lib/utils';
  * the real colours come from index.css.
  */
 export const THEMES = [
-  { id: 'round', name: 'Violet round', note: 'Your look: violet, with glow', swatches: ['#d4ff3a', '#23e130', '#552bee', '#d30909'] },
+  { id: 'round', name: 'Woodsy', note: 'Violet and moss', swatches: ['#d4ff3a', '#23e130', '#552bee', '#d30909'] },
+  { id: 'neon', name: 'Neon', note: 'Hot pink and cyan', swatches: ['#ff52cc', '#0aff5a', '#c180ff', '#ff3d42'] },
   { id: 'mine', name: 'Colourful', note: 'Your own palette', swatches: ['#81747d', '#19f06b', '#c170ff', '#ff3333'] },
   { id: 'status', name: 'Status only', note: 'Colour just for money', swatches: ['#9aa3ff', '#4be38c', '#c170ff', '#ff3333'] },
   { id: 'pink', name: 'Pink accent', note: 'One neon pink', swatches: ['#ff6fd2', '#4be38c', '#c170ff', '#ff3333'] },
@@ -19,7 +20,7 @@ export const THEMES = [
 ] as const;
 
 // A new key with the redesign (2026-12-09), so every device opens in Violet
-// round once, whatever scheme it had saved before; any scheme can still be
+// round (called Woodsy since 2026-12-17) once, whatever scheme it had saved before; any scheme can still be
 // picked again here.
 const STORAGE_KEY = 'showflow-look';
 const DEFAULT = 'round';

@@ -14,6 +14,9 @@ interface Props {
   hot?: boolean;
 }
 
+/** 0–1 as the two hex digits at the end of a colour. */
+const alpha = (a: number) => Math.round(Math.min(1, a) * 255).toString(16).padStart(2, '0');
+
 // The bulb + glow + filament visual shared by the one-time boot LoadingScreen
 // and the looping LampBulb ambient background — same look, different callers
 // drive `progress` differently (a one-shot ramp to 100 vs. a breathing loop).
@@ -54,7 +57,12 @@ export default function LampBulb({ progress, size = 140, ambient = true, hot = f
           height: size,
           borderColor: `${color}44`,
           background: `radial-gradient(circle at 45% 40%, ${color}44, ${color}11 70%, transparent)`,
-          boxShadow: `0 0 ${(30 + progress * 1.5) * scale}px ${(10 + progress * 0.8) * scale}px ${color}${Math.round(glowOpacity * 255).toString(16).padStart(2, '0')}`,
+          // In a small space the glow stops 16px out (LAMP_REACH), and the
+          // header leaves more than that above it. It used to reach about
+          // 70px from a 36px bulb, so the top of the screen always cut it off.
+          boxShadow: ambient
+            ? `0 0 ${(30 + progress * 1.5) * scale}px ${(10 + progress * 0.8) * scale}px ${color}${Math.round(glowOpacity * 255).toString(16).padStart(2, '0')}`
+            : `0 0 6px 1px ${color}${alpha(0.25 + progress * 0.004)}, 0 0 13px 3px ${color}${alpha(0.1 + progress * 0.0035)}`,
         }}
       >
         {/* Glass highlight */}
@@ -64,7 +72,7 @@ export default function LampBulb({ progress, size = 140, ambient = true, hot = f
         />
 
         {/* Filament SVG — detailed coil */}
-        <svg viewBox="0 0 140 140" className="absolute inset-0 w-full h-full">
+        <svg viewBox="0 0 140 140" className="absolute inset-0 w-full h-full overflow-visible">
           <line x1="55" y1="120" x2="60" y2="75" stroke={filColor} strokeWidth="1.5" opacity={0.3 + progress * 0.004} />
           <line x1="85" y1="120" x2="80" y2="75" stroke={filColor} strokeWidth="1.5" opacity={0.3 + progress * 0.004} />
 

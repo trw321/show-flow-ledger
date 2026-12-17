@@ -9,6 +9,8 @@ export interface DayProject {
   key: string;
   /** What to call it: the employer's name. */
   name: string;
+  /** Sits under every project it shares a day with, whenever it starts: a past pay stub. */
+  under?: boolean;
 }
 
 export interface ProjectSpan {
@@ -22,6 +24,7 @@ export interface ProjectSpan {
   openRight: boolean;
   /** Which label row it sits in, 0 at the top. */
   level: number;
+  under?: boolean;
 }
 
 /**
@@ -43,6 +46,7 @@ export function weekSpans(days: DayProject[][]): { spans: ProjectSpan[]; levels:
       spans.push({
         key,
         name: week[i].get(key)!.name,
+        under: week[i].get(key)!.under,
         from: i,
         to,
         openLeft: i === 0 && has(days[0], key),
@@ -51,9 +55,9 @@ export function weekSpans(days: DayProject[][]): { spans: ProjectSpan[]; levels:
       });
     }
   }
-  // Earliest first, the longer of two starting together first; each takes the
+  // Work first, then what sits under it. Earliest first, the longer of two starting together first; each takes the
   // highest row free across its days.
-  spans.sort((a, b) => a.from - b.from || b.to - a.to || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  spans.sort((a, b) => Number(!!a.under) - Number(!!b.under) || a.from - b.from || b.to - a.to || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   spans.forEach((span, n) => {
     const taken = new Set(spans.slice(0, n).filter(o => o.from <= span.to && span.from <= o.to).map(o => o.level));
     let level = 0;

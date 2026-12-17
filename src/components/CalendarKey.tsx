@@ -11,7 +11,7 @@ export interface KeyPlan {
 /**
  * What the month's colours mean, in a little 8-bit pop-up: tap KEY to open it,
  * tap anywhere to send it away. Plans get a colour from their name, so the
- * dots on the calendar need somewhere to say whose they are.
+ * marks on the calendar need somewhere to say whose they are.
  */
 export default function CalendarKey({ month, employers, plans }: {
   month: string;
@@ -55,7 +55,7 @@ export default function CalendarKey({ month, employers, plans }: {
           <ul className="mt-1.5 space-y-1.5">
             {plans.map(p => (
               <li key={p.title} className="flex items-center gap-2 text-[11px] text-mono text-white">
-                <span className="mx-1 h-2 w-2 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden />
+                <span className="mx-1 h-[3px] w-4 shrink-0 rounded-full" style={{ background: p.color, boxShadow: `0 0 6px ${p.color}` }} aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{p.title}</span>
               </li>
             ))}
@@ -69,6 +69,7 @@ export default function CalendarKey({ month, employers, plans }: {
           <li><span aria-hidden>🤸</span> Split shift</li>
           <li><span aria-hidden>💰</span> 6th day</li>
           <li><span aria-hidden>🤑</span> 7th day</li>
+          <li className="flex items-center gap-2"><span className="h-2 w-5 rounded-full bg-white/30 shadow-[0_0_6px_rgb(255_255_255/0.4)]" aria-hidden /> Past pay stub</li>
         </ul>
       </PopoverContent>
     </Popover>

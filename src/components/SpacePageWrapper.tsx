@@ -23,7 +23,7 @@ export default function SpacePageWrapper({ title, description, action, children,
         <VortexCanvas phase="idle" className="w-full h-full" starCount={starCount} />
       </div>
       <div className="absolute inset-0 haze-fog" />
-      <div className={cn('relative z-10 px-4 pb-6 pt-[calc(3.5rem+env(safe-area-inset-top))] md:px-8 md:pt-5', bleed && 'px-3')}>
+      <div className={cn('relative z-10 px-4 pb-6 pt-[calc(4.25rem+env(safe-area-inset-top))] md:px-8 md:pt-5', bleed && 'px-3')}>
         {/* Header row always renders so the lamp has reserved space even on
             pages that supply their own <h1> (Income, Settings). */}
         <div className={cn('flex items-start justify-between gap-3', title ? 'mb-4 md:mb-6' : 'mb-2')}>

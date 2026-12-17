@@ -153,9 +153,9 @@ export default function AppLayout() {
 
       {/* Mobile header: part of the page, not a bar floating over it. It
           scrolls away with the page, has the page's own colour and no edge
-          line, and is tall enough for the whole lamp, flame included. pt-
+          line, and leaves 18px over the lamp, more than its glow reaches. pt-
           includes the safe-area inset so it clears the notch/status bar. */}
-      <div className="absolute top-0 left-0 right-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-1 pt-[calc(0.5rem+env(safe-area-inset-top))] md:hidden" data-testid="mobile-header">
+      <div className="absolute top-0 left-0 right-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-1 pt-[calc(1.125rem+env(safe-area-inset-top))] md:hidden" data-testid="mobile-header">
         <span className="text-xl font-display">Show Flow</span>
         {/* The filament, the app's mark, centred on the header line. On a
             phone it lives here, not in each page's header, so pages start
