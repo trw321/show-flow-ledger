@@ -11,7 +11,7 @@ export interface KeyPlan {
 /**
  * What the month's colours mean, in a little 8-bit pop-up: tap KEY to open it,
  * tap anywhere to send it away. Plans get a colour from their name, so the
- * stripes on the calendar need somewhere to say whose they are.
+ * dots on the calendar need somewhere to say whose they are.
  */
 export default function CalendarKey({ month, employers, plans }: {
   month: string;
@@ -23,7 +23,7 @@ export default function CalendarKey({ month, employers, plans }: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label="Calendar key" className="pixel-button pick-off font-8bit shrink-0 px-2 py-1.5 text-[8px]">KEY</button>
+        <button type="button" aria-label="Calendar key" className="pixel-button pick-off font-8bit min-h-[48px] shrink-0 px-3 text-[10px]">KEY</button>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={10} className="key-8bit w-64 rounded-none border-0 p-3" onClick={() => setOpen(false)}>
         <p className="font-8bit text-[9px] text-[#ffe600]">★ KEY ★</p>
@@ -55,7 +55,7 @@ export default function CalendarKey({ month, employers, plans }: {
           <ul className="mt-1.5 space-y-1.5">
             {plans.map(p => (
               <li key={p.title} className="flex items-center gap-2 text-[11px] text-mono text-white">
-                <span className="key-swatch" style={{ background: p.color }} aria-hidden />
+                <span className="mx-1 h-2 w-2 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{p.title}</span>
               </li>
             ))}

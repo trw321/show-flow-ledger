@@ -89,7 +89,7 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+              className="flex items-center gap-1 min-h-[44px] rounded-full px-3 text-sm font-semibold text-muted-foreground hover:text-foreground"
               aria-label="Upload a screenshot, photo, PDF or pay stub"
               data-testid="catch-all-photo"
             >
@@ -109,7 +109,7 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
               type="button"
               onClick={read}
               disabled={!text.trim()}
-              className="flex items-center gap-1 rounded-full bg-[hsl(var(--sc-head))] px-3 py-1 text-[11px] font-bold text-[hsl(var(--sc-on-head))] disabled:opacity-30"
+              className="flex items-center gap-1 rounded-full bg-[hsl(var(--sc-head))] min-h-[44px] px-4 text-sm font-bold text-[hsl(var(--sc-on-head))] disabled:opacity-30"
               data-testid="catch-all-read"
             >
               <Sparkles size={13} aria-hidden /> Read it

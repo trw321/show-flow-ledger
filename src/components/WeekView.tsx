@@ -108,13 +108,18 @@ export default function WeekView({ days, todayKey, summary, shiftsOn, marksOn, p
                     </button>
                   );
                 })}
-                {marks.map(m => (
-                  <button key={m.key} type="button" data-testid="week-mark" onClick={e => { e.stopPropagation(); m.open(); }}
-                    className="flex w-full items-center gap-2 px-3 py-1 text-left text-xs">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: m.colour }} aria-hidden />
-                    <span className="truncate">{m.title}</span>
-                  </button>
-                ))}
+                {marks.length > 0 && (
+                  // Side by side, so a day full of plans stays short.
+                  <div className="flex flex-wrap gap-x-3 px-3">
+                    {marks.map(m => (
+                      <button key={m.key} type="button" data-testid="week-mark" onClick={e => { e.stopPropagation(); m.open(); }}
+                        className="flex max-w-full items-center gap-1.5 py-0.5 text-left text-[11px] text-muted-foreground">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: m.colour }} aria-hidden />
+                        <span className="truncate">{m.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           );

@@ -116,6 +116,8 @@ const shortDollars = (n: number) => (n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : 
 
 /** One row of project bars across the top of a week's days, in px: also how tall a bar is to tap. */
 const SPAN_ROW = 16;
+/** The row over the calendar: WK, MTH, YR, NET, GROSS. A full thumb tall. */
+const TOP_BUTTON = 'min-h-[44px] rounded-md px-2 text-sm font-bold text-mono transition-colors';
 /** The 6th/7th-day banner at the very top of a square, in px. */
 const BANNER_ROW = 12;
 
@@ -4064,24 +4066,25 @@ export default function CalendarPage() {
       <MoneyRain active={rainActive} />
       <MoneyRain burst={partyBurst} party />
 
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-1.5 mb-3" data-testid="calendar-buttons">
         <div className="flex flex-1 bg-secondary/30 rounded-lg p-0.5">
           <button onClick={() => {
             // From this month, the week you're in; from another, the week already in view there.
             if (viewMode !== 'week' && isSameMonth(currentDate, new Date())) setCurrentDate(new Date());
             setViewMode('week');
-          }} className={cn("flex-1 text-[10px] text-mono font-medium py-1 px-2 rounded-md transition-colors", viewMode === 'week' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Week</button>
-          <button onClick={() => setViewMode('month')} className={cn("flex-1 text-[10px] text-mono font-medium py-1 px-2 rounded-md transition-colors", viewMode === 'month' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Month</button>
-          <button onClick={() => setViewMode('year')} className={cn("flex-1 text-[10px] text-mono font-medium py-1 px-2 rounded-md transition-colors", viewMode === 'year' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Year</button>
+          }} aria-label="Week" className={cn(TOP_BUTTON, 'flex-1', viewMode === 'week' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>WK</button>
+          <button onClick={() => setViewMode('month')} aria-label="Month" className={cn(TOP_BUTTON, 'flex-1', viewMode === 'month' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>MTH</button>
+          <button onClick={() => setViewMode('year')} aria-label="Year" className={cn(TOP_BUTTON, 'flex-1', viewMode === 'year' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>YR</button>
         </div>
         <div className="flex shrink-0 bg-secondary/30 rounded-lg p-0.5" role="group" aria-label="Which estimate to show">
-          {([{ id: 'net', label: 'Est. net' }, { id: 'gross', label: 'Est. gross' }] as const).map(({ id, label }) => (
+          {([{ id: 'net', label: 'NET', said: 'Estimated net pay' }, { id: 'gross', label: 'GROSS', said: 'Estimated gross pay' }] as const).map(({ id, label, said }) => (
             <button
               key={id}
               type="button"
+              aria-label={said}
               aria-pressed={payView === id}
               onClick={() => setCalendarPay(id)}
-              className={cn("text-[10px] text-mono font-medium py-1 px-2 rounded-md transition-colors", payView === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground')}
+              className={cn(TOP_BUTTON, payView === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground')}
             >
               {label}
             </button>
@@ -4144,7 +4147,7 @@ export default function CalendarPage() {
           ) : (
             <h2 className="neon-title font-body text-base font-semibold tracking-wide" data-testid="period-title">{viewMode === 'week' ? weekTitle : currentYear}</h2>
           )}
-          <Button variant="outline" size="sm" className="h-6 text-[10px] px-2 rounded-full"
+          <Button variant="outline" size="sm" className="h-11 text-sm font-bold px-3.5 rounded-full"
             onClick={() => { setCurrentDate(new Date()); setCurrentYear(new Date().getFullYear()); }}>
             Today
           </Button>
@@ -4335,13 +4338,13 @@ export default function CalendarPage() {
                           {hasPay ? shortDollars(payByDate[dateKey]) : shortCall(liveJobs[0].startTime) || 'call'}
                         </span>
                       ) : <span aria-hidden="true" className="mt-0.5 block h-3 shrink-0" />}
-                      {/* Plans underline the cell instead of taking a dot in the
-                          job row — a recurring one then reads as a stripe down
-                          the month, which a dot never did. */}
+                      {/* A plan is a small dot under the money, up to three a
+                          day. They were lines the width of the day, which
+                          crowded the month (owner, 2026-12-16). */}
                       {hasEvents && (
-                        <span className="absolute inset-x-1 bottom-0 flex h-[3px] gap-px" aria-hidden="true">
+                        <span className="absolute inset-x-0 bottom-[2px] flex justify-center gap-[3px]" aria-hidden="true" data-testid="plan-dots">
                           {dayEvents.slice(0, 3).map((ev, j) => (
-                            <span key={j} className="flex-1" style={{ background: planColor(ev.title) }} />
+                            <span key={j} className="h-1 w-1 rounded-full" style={{ background: planColor(ev.title) }} />
                           ))}
                         </span>
                       )}

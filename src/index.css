@@ -829,5 +829,8 @@
 [data-scheme="round"] :is(h1, h2, h3, h4, h5, h6, .neon-title, .neon-heading, .font-display) { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.02em; }
 /* Quicksand runs wide: closer letters and edges keep a name like KEYNOTE whole on a one-day bar. */
 [data-scheme="round"] :is([data-testid="project-span-name"], [data-testid="stub-span-bar"]) { letter-spacing: -0.01em; padding-left: 3px; padding-right: 3px; }
+/* The calendar's KEY button matches WK, MTH and YR beside it. */
+[data-scheme="round"] [data-testid="calendar-buttons"] .font-8bit { font-size: 14px; font-weight: 700; }
+[data-scheme="round"] [data-testid="calendar-buttons"] button { border-radius: 9999px; }
 /* Big amounts go with the headings. */
 [data-scheme="round"] :is(p.text-2xl, p.text-3xl) { font-family: var(--font-display); font-weight: 800; letter-spacing: normal; }
