@@ -19,6 +19,8 @@ export const LOCAL16_HW = {
   quarterContributions: 1_940,
   /** Self-pay can make up a shortfall for at most this many quarters in a row. */
   selfPayMaxQuarters: 3,
+  /** Dental and vision start in this month of continuous coverage: two full years first (owner, 2026-12-16). */
+  dentalVisionMonth: 25,
   /** A summary of the Local 16 H&W and Pension presentation (updated 02/09/2025). */
   summary: [
     {
@@ -39,7 +41,7 @@ export const LOCAL16_HW = {
         'Preventive care: 100% with a PPO provider.',
         'Medical and surgical: 80% in network, 50% out. Hospital stay: 90% PPO, 60% not. Outpatient: 80% / 50%. True emergency: 80%.',
         'Virtual visits, mental health, acupuncture, chiropractic: 80% PPO, 50% not.',
-        'Vision exam: 80% up to $400 a year. Hearing aids after 3 years on the plan.',
+        'Dental and vision start later: see below. Hearing aids after 3 years on the plan.',
         'LiveHealth video doctor, 24/7: you pay $11.80.',
         'Urgent care finder: anthem.com/ca, Find Care, member ID prefix BAY.',
         'Also covered: addiction treatment, home care, hospice. Active participants also get life insurance, AD&D and supplemental disability. Most care needs a doctor referral.',
@@ -53,10 +55,12 @@ export const LOCAL16_HW = {
       ],
     },
     {
-      title: 'Dental (after 2 years of continuous coverage)',
+      title: 'Dental and vision (from your 25th month)',
       points: [
-        'Up to $2,500 a person a plan year. $75 deductible a year, except diagnostic and preventive.',
-        'Diagnostic and preventive 90%, basic 70%, major 50%, TMJ 70%, orthodontia 50%.',
+        'Both start in your 25th month of coverage: you have to be on the plan for 2 years in a row first.',
+        'Vision exam: 80% up to $400 a year.',
+        'Dental: up to $2,500 a person a plan year. $75 deductible a year, except diagnostic and preventive.',
+        'Dental pays: diagnostic and preventive 90%, basic 70%, major 50%, TMJ 70%, orthodontia 50%.',
         'Cigna Dental PPO dentists: (800) 797-3381, cignadentalsaTaftHartley.com ("Cigna Dental PPO Shared Administration Plus").',
       ],
     },

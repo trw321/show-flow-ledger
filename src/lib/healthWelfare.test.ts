@@ -34,6 +34,12 @@ describe('Local 16 health and welfare quarters', () => {
     expect(short.selfPay).toBeCloseTo(LOCAL16_HW.quarterContributions - 1_550);
   });
 
+  it('says dental and vision both wait for the 25th month, and never lists vision as there from the start', () => {
+    expect(LOCAL16_HW.dentalVisionMonth).toBe(25);
+    const withVision = LOCAL16_HW.summary.filter(s => s.points.some(p => p.startsWith('Vision exam')));
+    expect(withVision.map(s => s.title)).toEqual(['Dental and vision (from your 25th month)']);
+  });
+
   it('counts Local 16 shifts only, inside the dates', () => {
     const s = (id: string, date: string, over: Partial<Job> = {}) => ({ id, name: 'x', client: 'PSS', jobNumber: '2026-4046', venue: '', date, status: 'completed', hoursWorked: 8, hourlyRate: 50, has6th7thDayRule: false, notes: '', createdAt: 'x', ...over } as Job);
     const jobs = [s('a', '2026-08-03'), s('b', '2026-10-31'), s('c', '2026-11-01'), s('d', '2026-09-01', { jobNumber: 'ROAR', client: 'odeum' })];

@@ -107,6 +107,10 @@ export default function HealthWelfareCard({ collapsible = false }: { collapsible
         </p>
       </div>
 
+      <p className="text-[11px]" data-testid="hw-dental-vision">
+        <span className="font-bold">Dental and vision start in month {LOCAL16_HW.dentalVisionMonth}</span> of coverage, after 2 years in a row on the plan.
+      </p>
+
       <div className="space-y-1">
         <p className="neon-label text-[hsl(var(--sc-label))]">The plan in brief</p>
         {LOCAL16_HW.summary.map(section => (
