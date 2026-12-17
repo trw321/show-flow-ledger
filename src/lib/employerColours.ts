@@ -32,6 +32,11 @@ export const employerId = (name: string) => name.trim().replace(/\s+/g, ' ').toL
  * `order`: every employer, first worked for first. `shown`: the ones on screen.
  */
 export function employerColours(order: string[], shown: Iterable<string>): Map<string, string> {
+  return coloursInTurn(EMPLOYER_COLOURS, order, shown);
+}
+
+/** The same turn-taking with any set of colours: plans use it too. */
+export function coloursInTurn(palette: readonly string[], order: string[], shown: Iterable<string>): Map<string, string> {
   const rank = new Map<string, number>();
   for (const name of order) {
     const id = employerId(name);
@@ -39,14 +44,14 @@ export function employerColours(order: string[], shown: Iterable<string>): Map<s
   }
   const ids = [...new Set([...shown].map(employerId))]
     .sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity) || a.localeCompare(b));
-  const n = EMPLOYER_COLOURS.length;
+  const n = palette.length;
   const taken = new Set<number>();
   const colours = new Map<string, string>();
   ids.forEach((id, unranked) => {
     let i = (rank.get(id) ?? rank.size + unranked) % n;
     for (let step = 0; step < n && taken.has(i); step++) i = (i + 1) % n;
     taken.add(i);
-    colours.set(id, EMPLOYER_COLOURS[i]);
+    colours.set(id, palette[i]);
   });
   return colours;
 }

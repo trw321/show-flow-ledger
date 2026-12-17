@@ -96,6 +96,7 @@ import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, dueText, reminderOn } from '@/lib/reminders';
+import { planColours } from '@/lib/planColours';
 import { barGlow, EMPLOYER_COLOURS, employerColours, employerId, employerInk } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
@@ -245,18 +246,6 @@ const START_ONLY = /^\s*\d{1,2}(?::\d{2})?\s*(?:a\.?m?\.?|p\.?m?\.?)?\s*-?\s*$/i
  * greyed out when it has not — the same read-at-a-glance treatment the pay
  * figure gets, so a row of shifts shows what is still missing without reading.
  */
-/**
- * A stable colour per plan name, so the same plan is the same stripe every week
- * it appears and two different plans never read as one. Hashed rather than
- * assigned, so it survives plans being added and deleted in any order.
- */
-const PLAN_HUES = [199, 158, 40, 280, 320, 95, 15, 240];
-function planColor(title: string): string {
-  let hash = 0;
-  for (let i = 0; i < title.length; i++) hash = (hash * 31 + title.charCodeAt(i)) >>> 0;
-  return `hsl(${PLAN_HUES[hash % PLAN_HUES.length]} 75% 58%)`;
-}
-
 /** A conference to-do in Preamp: one starting soon, or one whose dates need looking up. */
 function conferenceItem(a: ConferenceAlert) {
   const c = a.conference;
@@ -3235,6 +3224,12 @@ export default function CalendarPage() {
     data.events.forEach(ev => { if (!map[ev.date]) map[ev.date] = []; map[ev.date].push(ev); });
     return map;
   }, [data.events]);
+  // Each plan's shade, kept apart from the others on this month's squares.
+  const planColor = useMemo(() => {
+    const from = format(addDays(startOfMonth(currentDate), -7), 'yyyy-MM-dd');
+    const to = format(addDays(endOfMonth(currentDate), 7), 'yyyy-MM-dd');
+    return planColours(data.events, data.events.filter(ev => ev.date >= from && ev.date <= to).map(ev => ev.title));
+  }, [data.events, currentDate]);
 
   // Which project each shift is on — one answer, shared with the pay matcher.
   const projectKeyOf = useMemo(() => projectKeysFor(data.jobs, data.employers), [data.jobs, data.employers]);
@@ -3527,7 +3522,7 @@ export default function CalendarPage() {
       days.set(ev.title, (days.get(ev.title) ?? new Set()).add(Number(ev.date.slice(8))));
     }
     return [...days].map(([title, on]) => ({ title, color: planColor(title), days: [...on].sort((a, b) => a - b) }));
-  }, [data.events, currentDate]);
+  }, [data.events, currentDate, planColor]);
 
   const [employerForCard, setEmployerForCard] = useState<{ client: string } | null>(null);
 
@@ -4289,7 +4284,7 @@ export default function CalendarPage() {
                       onClick={() => (linking ? linkToDay(dateKey) : setSelectedDate(dateKey))}
                       title={sixthSeventhStreak ? `${ordinal(sixthSeventhStreak.day)} day in a row` : "Tap to add a plan or view this day"}
                       className={cn(
-                        "relative flex flex-col items-center py-1.5 transition-colors cursor-pointer active:bg-secondary/60 hover:bg-secondary/30",
+                        "relative flex flex-col items-center pb-2.5 pt-1.5 transition-colors cursor-pointer active:bg-secondary/60 hover:bg-secondary/30",
                         // While linking a payment, the days with a shift to take it are lit.
                         linking && liveJobs.length > 0 && 'bg-yellow-300/10 ring-1 ring-inset ring-yellow-300/60',
                         i > 0 && 'neon-day',
@@ -4342,9 +4337,9 @@ export default function CalendarPage() {
                           day. They were lines the width of the day, which
                           crowded the month (owner, 2026-12-16). */}
                       {hasEvents && (
-                        <span className="absolute inset-x-0 bottom-[2px] flex justify-center gap-[3px]" aria-hidden="true" data-testid="plan-dots">
+                        <span className="absolute inset-x-0 bottom-[2px] flex justify-center gap-1" aria-hidden="true" data-testid="plan-dots">
                           {dayEvents.slice(0, 3).map((ev, j) => (
-                            <span key={j} className="h-1 w-1 rounded-full" style={{ background: planColor(ev.title) }} />
+                            <span key={j} className="h-1.5 w-1.5 rounded-full" style={{ background: planColor(ev.title), boxShadow: `0 0 5px ${planColor(ev.title)}` }} />
                           ))}
                         </span>
                       )}

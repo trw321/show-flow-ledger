@@ -127,6 +127,8 @@
     --sc-on-head: 312 70% 8%;    /* writing on a filled heading-colour pill */
     --sc-well: 261 54% 5%;       /* the inside of boxes */
     --sc-page: 30 25% 3%;        /* the page behind the boxes */
+    /* Each plan's dot. */
+    --plan-1: 199 75% 58%; --plan-2: 280 75% 62%; --plan-3: 40 75% 58%; --plan-4: 320 75% 60%; --plan-5: 158 75% 50%; --plan-6: 15 75% 58%;
     /* Each employer's bar colour, and the writing on it. */
     --emp-1: 170 100% 48%; --emp-1-ink: 280 60% 7%;
     --emp-2: 312 100% 66%; --emp-2-ink: 280 60% 7%;
@@ -213,6 +215,9 @@
     /* Waiting and late as writing: the same colours lightened until they read
        on a card (4.5 to 1). As picked they came to 2.4 and 3.1. */
     --dot-pending-ink: 253 85% 70%; --dot-late-ink: 0 92% 61%;
+    /* Plans: purple all through, pale lavender to orchid, a shade a plan
+       (owner, 2026-12-16). Pinker or paler than the waiting-on-pay violet. */
+    --plan-1: 270 100% 90%; --plan-2: 291 80% 65%; --plan-3: 268 90% 72%; --plan-4: 299 65% 80%; --plan-5: 280 65% 52%; --plan-6: 236 85% 82%;
     --glow: 0.55; --glow-spread: 12px;
     --bar-glow: var(--glow-spread); --bar-glow-a: var(--glow);
     --font-display: 'Sora', sans-serif;

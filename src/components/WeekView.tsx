@@ -114,7 +114,7 @@ export default function WeekView({ days, todayKey, summary, shiftsOn, marksOn, p
                     {marks.map(m => (
                       <button key={m.key} type="button" data-testid="week-mark" onClick={e => { e.stopPropagation(); m.open(); }}
                         className="flex max-w-full items-center gap-1.5 py-0.5 text-left text-[11px] text-muted-foreground">
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: m.colour }} aria-hidden />
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: m.colour }} aria-hidden />
                         <span className="truncate">{m.title}</span>
                       </button>
                     ))}
