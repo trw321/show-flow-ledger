@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Creepster&family=Press+Start+2P&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Sora:wght@400..800&family=Quicksand:wght@400..700&family=Creepster&family=Press+Start+2P&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -215,8 +215,8 @@
     --dot-pending-ink: 253 85% 70%; --dot-late-ink: 0 92% 61%;
     --glow: 0.55; --glow-spread: 12px;
     --bar-glow: var(--glow-spread); --bar-glow-a: var(--glow);
-    --font-display: 'Bricolage Grotesque', sans-serif;
-    --font-body: 'Bricolage Grotesque', sans-serif;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'Quicksand', sans-serif;
   }
 }
 
@@ -779,7 +779,7 @@
    Boxes are told apart by fill, not by a drawn line.
    ─────────────────────────────────────────────────────────────────────── */
 [data-scheme="round"] h1, [data-scheme="round"] h2, [data-scheme="round"] h3,
-[data-scheme="round"] h4, [data-scheme="round"] h5, [data-scheme="round"] h6 { letter-spacing: -0.01em; text-transform: none; font-weight: 800; }
+[data-scheme="round"] h4, [data-scheme="round"] h5, [data-scheme="round"] h6 { letter-spacing: 0.02em; text-transform: none; font-weight: 800; }
 [data-scheme="round"] .pixel-panel { background: hsl(var(--card)); box-shadow: none; border-color: transparent; border-radius: 1.5rem; }
 [data-scheme="round"] .pixel-well { background: hsl(var(--secondary)); box-shadow: none; border-color: transparent; border-radius: 1rem; }
 [data-scheme="round"] .pixel-button { border-color: transparent; box-shadow: none; border-radius: 9999px; transition: transform 0.12s ease; }
@@ -804,7 +804,7 @@
 [data-scheme="round"] [data-testid="dental-vision-countdown"],
 [data-scheme="round"] [data-testid="health-welfare-16"] { border-color: transparent; background-color: hsl(var(--card)); }
 [data-scheme="round"] .neon-label { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; text-transform: none; text-shadow: none; }
-[data-scheme="round"] .neon-heading { font-family: var(--font-body); font-size: 15px; font-weight: 800; letter-spacing: 0; text-transform: none; text-shadow: 0 0 var(--glow-spread) hsl(var(--sc-head) / var(--glow)); }
+[data-scheme="round"] .neon-heading { font-size: 15px; font-weight: 800; text-transform: none; text-shadow: 0 0 var(--glow-spread) hsl(var(--sc-head) / var(--glow)); }
 /* The unemployment claim stays calm: no glow. */
 [data-scheme="round"] .claim-calm :is(h1, .neon-title, .neon-heading, [class*="text-dot-"]) { text-shadow: none; }
 [data-scheme="round"] .neon-grid { --grid-line: hsl(var(--sc-head) / 0.14); --grid-glow: transparent; }
@@ -824,5 +824,10 @@
 [data-scheme="round"] .rounded-lg.border.bg-card { border-color: transparent; border-radius: 1.5rem; }
 /* The haze drifts in the violet, not the lime. */
 [data-scheme="round"] .haze-fog { background: radial-gradient(ellipse 60% 40% at 20% 15%, hsl(256 84% 63% / 0.24), transparent 60%), radial-gradient(ellipse 55% 35% at 85% 80%, hsl(255 49% 59% / 0.24), transparent 60%); }
-/* One typeface: the mono and 8-bit writing take the body font too; digits stay even-width so money still lines up. */
-[data-scheme="round"] .font-mono, [data-scheme="round"] .text-mono, [data-scheme="round"] .font-8bit, [data-scheme="round"] .font-display, [data-scheme="round"] .font-body { font-family: var(--font-body); letter-spacing: normal; font-variant-numeric: tabular-nums; }
+/* Two typefaces: headings in the display font, all other writing, the mono and 8-bit kinds too, in the body font; digits stay even-width so money still lines up. */
+[data-scheme="round"] .font-mono, [data-scheme="round"] .text-mono, [data-scheme="round"] .font-8bit, [data-scheme="round"] .font-body { font-family: var(--font-body); letter-spacing: normal; font-variant-numeric: tabular-nums; }
+[data-scheme="round"] :is(h1, h2, h3, h4, h5, h6, .neon-title, .neon-heading, .font-display) { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.02em; }
+/* Quicksand runs wide: closer letters and edges keep a name like KEYNOTE whole on a one-day bar. */
+[data-scheme="round"] :is([data-testid="project-span-name"], [data-testid="stub-span-bar"]) { letter-spacing: -0.01em; padding-left: 3px; padding-right: 3px; }
+/* Big amounts go with the headings. */
+[data-scheme="round"] :is(p.text-2xl, p.text-3xl) { font-family: var(--font-display); font-weight: 800; letter-spacing: normal; }
