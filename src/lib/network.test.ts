@@ -1,46 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { byMarket, layoutNetwork, marketOf, NO_COMPANY, NO_MARKET, placeQuery, telHref, type NetworkContact } from './network';
+import { byMarket, marketOf, matchesContact, NO_MARKET, placeQuery, telHref, type NetworkContact } from './network';
 
-const person = (id: string, company?: string): NetworkContact => ({ id, name: 'P' + id, company, createdAt: 'x' });
-const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-
-describe('the network map', () => {
-  it('puts each company around you, and its people around it', () => {
-    const l = layoutNetwork([person('1', 'Odeum'), person('2', 'Odeum'), person('3', 'PSS'), person('4')]);
-    expect(l.companies.map(c => c.name)).toEqual(['Odeum', 'PSS', NO_COMPANY]);
-    expect(l.companies.find(c => c.name === 'Odeum')?.people).toBe(2);
-    expect(l.people).toHaveLength(4);
-  });
-
-  it('keeps people off each other, off the company labels, and away from you', () => {
-    const contacts = [
-      ...Array.from({ length: 9 }, (_, i) => person('o' + i, 'Odeum')),
-      ...Array.from({ length: 3 }, (_, i) => person('p' + i, 'PSS')),
-      person('x'), person('y', 'Freeman'),
-    ];
-    const l = layoutNetwork(contacts);
-    for (let i = 0; i < l.people.length; i++) {
-      expect(dist(l.people[i], l.you)).toBeGreaterThan(120);
-      for (const co of l.companies) expect(dist(l.people[i], co)).toBeGreaterThan(90);
-      for (let j = i + 1; j < l.people.length; j++) expect(dist(l.people[i], l.people[j])).toBeGreaterThan(70);
-    }
-    for (let i = 0; i < l.companies.length; i++)
-      for (let j = i + 1; j < l.companies.length; j++) expect(dist(l.companies[i], l.companies[j])).toBeGreaterThan(160);
-  });
-
-  it('fits everything in its box', () => {
-    const l = layoutNetwork([person('1', 'A'), person('2', 'B'), person('3', 'C')]);
-    for (const p of [...l.people, ...l.companies, l.you]) {
-      expect(p.x).toBeGreaterThan(l.box.x);
-      expect(p.y).toBeGreaterThan(l.box.y);
-      expect(p.x).toBeLessThan(l.box.x + l.box.width);
-      expect(p.y).toBeLessThan(l.box.y + l.box.height);
-    }
-  });
-
+describe('reaching someone', () => {
   it('dials a number as typed', () => {
     expect(telHref('(415) 555-0101')).toBe('tel:4155550101');
     expect(telHref('+1 415 555 0101')).toBe('tel:+14155550101');
+  });
+});
+
+describe('searching', () => {
+  const sam: NetworkContact = { id: '1', name: 'Sam Rivéra', company: 'Odeum', role: 'Production manager', city: 'San Francisco', region: 'CA', phone: '(415) 555-0101', notes: 'Met at the gala, hires LED techs', createdAt: 'x' };
+  const finds = (q: string) => matchesContact(sam, q);
+  it('looks over the whole card, in any order, ignoring capitals and accents', () => {
+    for (const q of ['sam', 'RIVERA', 'odeum', 'led', 'francisco production', 'gala odeum', '  ', '']) expect(finds(q)).toBe(true);
+    for (const q of ['freeman', 'sam freeman', 'seattle']) expect(finds(q)).toBe(false);
+  });
+  it('finds a phone number however it is punctuated', () => {
+    for (const q of ['4155550101', '415-555', '555 0101']) expect(finds(q)).toBe(true);
+    expect(finds('212-555')).toBe(false);
+  });
+  it('copes with a card that is only a name', () => {
+    expect(matchesContact({ id: '2', name: 'Jo', createdAt: 'x' }, '415')).toBe(false);
   });
 });
 
@@ -60,7 +40,7 @@ describe('markets', () => {
   });
 });
 
-describe('one place or company however it is typed', () => {
+describe('one place however it is typed', () => {
   const c = (id: string, over: Partial<NetworkContact>): NetworkContact => ({ id, name: id, createdAt: 'x', ...over });
 
   it('puts "Seattle" and "seattle" in one market, shown with capitals', () => {
@@ -70,11 +50,5 @@ describe('one place or company however it is typed', () => {
 
   it('capitalises a market nobody typed with capitals', () => {
     expect(byMarket([c('a', { city: 'new york' })])[0].market).toBe('New York');
-  });
-
-  it('puts "Odeum" and "odeum " in one company on the map', () => {
-    const l = layoutNetwork([c('a', { company: 'odeum ' }), c('b', { company: 'Odeum' })]);
-    expect(l.companies).toHaveLength(1);
-    expect(l.companies[0]).toMatchObject({ name: 'Odeum', people: 2 });
   });
 });

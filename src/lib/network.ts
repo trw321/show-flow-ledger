@@ -1,7 +1,6 @@
 /**
- * Your network: the people you know in the business, drawn as a map. You in
- * the middle, each company around you, and its people around it, so who
- * works where reads at a glance. Kept with your synced settings.
+ * Your network: the people you know in the business, on a map where they're
+ * based and listed by market. Kept with your synced settings.
  */
 
 export interface NetworkContact {
@@ -50,22 +49,8 @@ export function byMarket(contacts: NetworkContact[]): { market: string; people: 
 /** Emojis to pick from for a person. */
 export const CONTACT_EMOJIS = ['🙂', '😎', '🤠', '🧢', '👷', '🎧', '🎤', '🎛️', '💡', '🔌', '🎥', '📹', '🎬', '🔧', '🪜', '🧰', '📋', '💼', '⭐', '🔥', '🦄', '🐻', '🌵', '🎸'];
 
-export const NO_COMPANY = 'Independent';
-
-export interface PlacedPerson { contact: NetworkContact; x: number; y: number }
-export interface PlacedCompany { name: string; x: number; y: number; people: number }
-export interface NetworkLayout {
-  you: { x: number; y: number };
-  companies: PlacedCompany[];
-  people: PlacedPerson[];
-  /** The box everything fits in, for an SVG viewBox. */
-  box: { x: number; y: number; width: number; height: number };
-}
-
-const companyOf = (c: NetworkContact) => c.company?.trim() || NO_COMPANY;
-
 /** What two spellings of one name share: "seattle" and "Seattle " are one market. */
-export const sameName = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+const sameName = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** The spelling to show for a group: one with capitals if anyone typed it so, else each word capitalised. */
 function bestSpelling(spellings: string[]): string {
@@ -87,51 +72,20 @@ function groupBy(contacts: NetworkContact[], nameOf: (c: NetworkContact) => stri
   return new Map([...byKey.values()].map(g => [bestSpelling(g.spellings), g.people]));
 }
 
-/** Angle between neighbours on a company's fan. */
-const fanStep = (n: number) => (n <= 1 ? 0 : Math.min(0.9, (1.4 * Math.PI) / (n - 1)));
-/** How far a company's people sit from it: clear of its label, and far enough apart. */
-const fanRadius = (n: number) => (n <= 1 ? 120 : Math.max(120, 95 / fanStep(n)));
-
 /**
- * Places everyone: companies on a ring around you, and each company's people
- * fanned out on the far side of it, away from you, so no one sits on a line
- * or a label.
+ * Does a person fit a search? Every word has to turn up somewhere on their
+ * card (name, company, what they do, place, email, notes), in any order,
+ * ignoring capitals and accents. A number also finds them by phone, however
+ * it's punctuated.
  */
-export function layoutNetwork(contacts: NetworkContact[]): NetworkLayout {
-  const groups = groupBy([...contacts].sort((a, b) => a.name.localeCompare(b.name)), companyOf);
-  const names = [...groups.keys()].sort((a, b) => (a === NO_COMPANY ? 1 : b === NO_COMPANY ? -1 : a.localeCompare(b)));
-  // Each company needs room for its fan; the ring is as big as they all need.
-  const room = names.map(n => 2 * (fanRadius(groups.get(n)!.length) + 70));
-  const companyRing = Math.max(230, room.reduce((sum, r) => sum + r, 0) / (2 * Math.PI));
-
-  const companies: PlacedCompany[] = [];
-  const people: PlacedPerson[] = [];
-  names.forEach((name, i) => {
-    const angle = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(1, names.length);
-    const x = Math.cos(angle) * companyRing;
-    const y = Math.sin(angle) * companyRing;
-    const members = groups.get(name)!;
-    companies.push({ name, x, y, people: members.length });
-    const r = fanRadius(members.length);
-    const step = fanStep(members.length);
-    members.forEach((contact, j) => {
-      const a = angle + (j - (members.length - 1) / 2) * step;
-      people.push({ contact, x: x + Math.cos(a) * r, y: y + Math.sin(a) * r });
-    });
-  });
-
-  const xs = [0, ...companies.map(c => c.x), ...people.map(p => p.x)];
-  const ys = [0, ...companies.map(c => c.y), ...people.map(p => p.y)];
-  const padX = 110;
-  const padY = 80;
-  const minX = Math.min(...xs) - padX;
-  const minY = Math.min(...ys) - padY;
-  return {
-    you: { x: 0, y: 0 },
-    companies,
-    people,
-    box: { x: minX, y: minY, width: Math.max(...xs) + padX - minX, height: Math.max(...ys) + padY - minY },
-  };
+export function matchesContact(c: NetworkContact, query: string): boolean {
+  const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const card = plain([c.name, c.emoji, c.company, c.role, c.city, c.region, c.country, c.email, c.phone, c.notes].filter(Boolean).join(' '));
+  const typed = query.replace(/\D/g, '');
+  if (typed.length >= 3 && /^[\d\s()+.-]+$/.test(query.trim()) && (c.phone ?? '').replace(/\D/g, '').includes(typed)) return true;
+  return words.every(w => card.includes(w));
 }
 
 /** A phone number as something to dial. */

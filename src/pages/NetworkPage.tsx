@@ -1,14 +1,13 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { usePanZoom } from '@/lib/usePanZoom';
 import { toast } from 'sonner';
-import { Loader2, Mail, MapPin, Pencil, Phone, Share2, Trash2 } from 'lucide-react';
+import { Loader2, Mail, MapPin, Pencil, Phone, Search, Share2, Trash2, X } from 'lucide-react';
 import SpacePageWrapper from '@/components/SpacePageWrapper';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
-import { byMarket, CONTACT_EMOJIS, layoutNetwork, marketOf, NO_COMPANY, NO_MARKET, placeQuery, sameName, telHref, type NetworkContact } from '@/lib/network';
+import { byMarket, CONTACT_EMOJIS, marketOf, matchesContact, NO_MARKET, placeQuery, telHref, type NetworkContact } from '@/lib/network';
 import { findPlace } from '@/lib/geocode';
 
 // The real map is a big library, so it loads when the Network tab does.
@@ -20,19 +19,19 @@ type Draft = Omit<NetworkContact, 'id' | 'createdAt'>;
 const EMPTY: Draft = { name: '', emoji: '🙂', company: '', role: '', phone: '', email: '', notes: '', city: '', region: '', country: '' };
 
 /**
- * Your network as a map: you in the middle, each company around you, and
- * its people around it. Tap someone to see how to reach them.
+ * Your network: everyone on a map where they're based, listed by market under
+ * it, and a search over both. Tap someone to see how to reach them.
  */
 export default function NetworkPage() {
   const { prefs, setContacts } = useUserPrefs();
   const contacts = prefs.contacts;
-  const layout = useMemo(() => layoutNetwork(contacts), [contacts]);
+  const [query, setQuery] = useState('');
+  const shown = useMemo(() => contacts.filter(c => matchesContact(c, query)), [contacts, query]);
   const [showing, setShowing] = useState<NetworkContact | null>(null);
   const [editing, setEditing] = useState<{ id?: string; draft: Draft } | null>(null);
-  const [view, setView] = useState<'map' | 'network'>('map');
   const [saving, setSaving] = useState(false);
-  const markets = useMemo(() => byMarket(contacts), [contacts]);
-  const unpinned = contacts.filter(c => !Number.isFinite(c.lat) || !Number.isFinite(c.lng)).length;
+  const markets = useMemo(() => byMarket(shown), [shown]);
+  const unpinned = shown.filter(c => !Number.isFinite(c.lat) || !Number.isFinite(c.lng)).length;
   const companies = useMemo(() => [...new Set(contacts.map(c => c.company?.trim()).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [contacts]);
 
   const save = async () => {
@@ -82,9 +81,6 @@ export default function NetworkPage() {
     toast(`Removed ${c.name}`, { action: { label: 'Undo', onClick: () => setContacts(before) } });
   };
 
-  // The company map fills the screen's width, everyone in view, and moves
-  // with a finger: drag to move, pinch or + and − to zoom, Fit to see all.
-  const pan = usePanZoom(layout.box);
   return (
     <SpacePageWrapper
       title={
@@ -101,17 +97,6 @@ export default function NetworkPage() {
             className="critter-button -ml-1 rounded-full p-1 transition-transform active:scale-90" data-testid="add-person">
             <NetworkCritter />
           </button>
-          {/* Map or company web, in the room beside the critter (owner, 2026-12-07). */}
-          {contacts.length > 0 && (
-            <div className="flex gap-1.5" role="tablist" data-testid="network-views">
-              {(['map', 'network'] as const).map(v => (
-                <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
-                  className={cn('pixel-button px-2.5 py-1.5 text-[11px] font-bold', view === v ? 'pick-on' : 'pick-off')}>
-                  {v === 'map' ? 'Map' : 'By company'}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
     >
@@ -122,62 +107,38 @@ export default function NetworkPage() {
             <ForestScene />
             <div className="relative z-10 space-y-2 p-4 text-center">
               <p className="neon-heading text-[hsl(140_85%_75%)]">Start your map</p>
-              <p className="text-xs text-[hsl(140_35%_88%)] [text-shadow:0_1px_4px_rgb(0_0_0/0.9)]">Tap the critter up top to add the people you work with. Each one shows up around their company, with you in the middle. Tap anyone to call or email them.</p>
+              <p className="text-xs text-[hsl(140_35%_88%)] [text-shadow:0_1px_4px_rgb(0_0_0/0.9)]">Tap the critter up top to add the people you work with. Each one shows up where they’re based. Tap anyone to call or email them.</p>
             </div>
           </div>
         ) : null}
 
-        {contacts.length > 0 && view === 'map' && (
+        {contacts.length > 0 && (
+          <div className="space-y-1">
+            <div className="relative">
+              <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, company, city, notes…" aria-label="Search your network"
+                enterKeyHint="search" autoComplete="off" autoCorrect="off" className="h-11 pl-10 pr-11 text-base" data-testid="network-search"
+                onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setQuery(''); }} />
+              {query && (
+                <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-muted-foreground">
+                  <X size={16} aria-hidden />
+                </button>
+              )}
+            </div>
+            <p className={cn('px-1 text-xs text-muted-foreground', !query.trim() && 'hidden')} role="status" data-testid="network-found">
+              {shown.length === 0 ? `No one matches “${query.trim()}”.` : `${shown.length} of ${contacts.length} ${contacts.length === 1 ? 'person' : 'people'}`}
+            </p>
+          </div>
+        )}
+
+        {contacts.length > 0 && (
           <div className="pixel-panel p-1 space-y-1">
             <Suspense fallback={<div className="flex h-[30vh] md:h-[60vh] items-center justify-center text-xs text-muted-foreground"><Loader2 size={16} className="mr-2 animate-spin" /> Loading the map…</div>}>
-              <NetworkGeoMap contacts={contacts} onSelect={setShowing} />
+              <NetworkGeoMap contacts={shown} onSelect={setShowing} />
             </Suspense>
             {unpinned > 0 && (
               <p className="px-2 pb-1 text-[10px] text-muted-foreground">{unpinned === 1 ? '1 person isn’t' : unpinned + ' people aren’t'} on the map yet: add a city to place them.</p>
             )}
-          </div>
-        )}
-
-        {contacts.length > 0 && view === 'network' && (
-          <div className="pixel-panel relative overflow-hidden p-1" data-testid="network-map">
-            <div className="absolute right-2 top-2 z-10 flex flex-col gap-1">
-              <button type="button" onClick={pan.zoomIn} aria-label="Zoom in" className="pixel-button pick-off h-9 w-9 text-lg font-bold leading-none">+</button>
-              <button type="button" onClick={pan.zoomOut} aria-label="Zoom out" className="pixel-button pick-off h-9 w-9 text-lg font-bold leading-none">−</button>
-              <button type="button" onClick={pan.fit} aria-label="Fit everyone" className="pixel-button pick-off h-9 w-9 text-[10px] font-bold">Fit</button>
-            </div>
-            <svg ref={pan.svgRef} viewBox={pan.viewBox} {...pan.handlers}
-              className="block h-[30vh] md:h-[60vh] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label="Your network map">
-              {layout.companies.map(co => (
-                <line key={'l-' + co.name} x1={0} y1={0} x2={co.x} y2={co.y} className="stroke-border" strokeWidth={2} />
-              ))}
-              {layout.people.map(p => {
-                const co = layout.companies.find(c => sameName(c.name) === sameName(p.contact.company?.trim() || NO_COMPANY));
-                if (!co) return null;
-                return <line key={'pl-' + p.contact.id} x1={co.x} y1={co.y} x2={p.x} y2={p.y} className="stroke-border" strokeWidth={1.5} strokeDasharray="4 4" />;
-              })}
-              <g>
-                <circle cx={0} cy={0} r={38} className="fill-primary" />
-                <text x={0} y={8} textAnchor="middle" className="fill-primary-foreground" style={{ fontSize: 22, fontWeight: 800 }}>You</text>
-              </g>
-              {layout.companies.map(co => (
-                <g key={'c-' + co.name}>
-                  <rect x={co.x - 70} y={co.y - 18} width={140} height={36} rx={18} className="fill-secondary stroke-primary/60" strokeWidth={2} />
-                  <text x={co.x} y={co.y + 6} textAnchor="middle" className="fill-foreground" style={{ fontSize: 16, fontWeight: 800 }}>
-                    {co.name.length > 15 ? co.name.slice(0, 14) + '…' : co.name}
-                  </text>
-                </g>
-              ))}
-              {layout.people.map(p => (
-                <g key={'p-' + p.contact.id} role="button" tabIndex={0} aria-label={p.contact.name} className="cursor-pointer"
-                  onClick={() => setShowing(p.contact)} onKeyDown={e => { if (e.key === 'Enter') setShowing(p.contact); }}>
-                  <circle cx={p.x} cy={p.y} r={28} className="fill-card stroke-primary" strokeWidth={2.5} />
-                  <text x={p.x} y={p.y + 10} textAnchor="middle" style={{ fontSize: 28 }}>{p.contact.emoji || '🙂'}</text>
-                  <text x={p.x} y={p.y + 48} textAnchor="middle" className="fill-foreground" style={{ fontSize: 16, fontWeight: 700 }}>
-                    {p.contact.name.length > 16 ? p.contact.name.slice(0, 15) + '…' : p.contact.name}
-                  </text>
-                </g>
-              ))}
-            </svg>
           </div>
         )}
 
