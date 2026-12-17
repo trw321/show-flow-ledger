@@ -96,7 +96,7 @@ import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, dueText, reminderOn } from '@/lib/reminders';
-import { EMPLOYER_COLOURS, employerColours, employerId, employerInk } from '@/lib/employerColours';
+import { barGlow, EMPLOYER_COLOURS, employerColours, employerId, employerInk } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
 import { roundHours } from '@/lib/hoursFormat';
@@ -4094,7 +4094,7 @@ export default function CalendarPage() {
         <button
           aria-label={`Previous ${viewMode}`}
           onClick={() => viewMode === 'week' ? setCurrentDate(prev => addDays(prev, -7)) : viewMode === 'month' ? setCurrentDate(prev => subMonths(prev, 1)) : setCurrentYear(prev => prev - 1)}
-          className="flex items-center justify-center w-12 min-h-[44px] rounded-md bg-primary/30 active:bg-primary/50 text-primary transition-colors border border-primary/40"
+          className="period-step flex items-center justify-center w-12 min-h-[44px] rounded-md bg-primary/30 active:bg-primary/50 text-primary transition-colors border border-primary/40"
         >
           <ChevronLeft size={22} />
         </button>
@@ -4152,7 +4152,7 @@ export default function CalendarPage() {
         <button
           aria-label={`Next ${viewMode}`}
           onClick={() => viewMode === 'week' ? setCurrentDate(prev => addDays(prev, 7)) : viewMode === 'month' ? setCurrentDate(prev => addMonths(prev, 1)) : setCurrentYear(prev => prev + 1)}
-          className="flex items-center justify-center w-12 min-h-[44px] rounded-md bg-primary/30 active:bg-primary/50 text-primary transition-colors border border-primary/40"
+          className="period-step flex items-center justify-center w-12 min-h-[44px] rounded-md bg-primary/30 active:bg-primary/50 text-primary transition-colors border border-primary/40"
         >
           <ChevronRight size={22} />
         </button>
@@ -4262,7 +4262,7 @@ export default function CalendarPage() {
                         // Every bar the same: the neon line, thick enough to hold its name, spaced out to read.
                         <span data-testid="project-span-name" data-ahead={ahead || undefined}
                           className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-extrabold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
-                          style={{ background: colour, color: ahead ? 'hsl(var(--sc-page))' : employerInk(colour), boxShadow: `0 0 6px ${colour}` }}>
+                          style={{ background: colour, color: ahead ? 'hsl(var(--sc-page))' : employerInk(colour), boxShadow: barGlow(colour) }}>
                           {title}
                         </span>
                       )}

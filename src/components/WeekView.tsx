@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import { Phone, Star } from 'lucide-react';
 import type { Job } from '@/lib/store';
+import { barGlow } from '@/lib/employerColours';
 import { dayTrack } from '@/lib/dayTrack';
 import { roundHours } from '@/lib/hoursFormat';
 import { shortCall } from '@/lib/shortCall';
@@ -68,7 +69,7 @@ export default function WeekView({ days, todayKey, summary, shiftsOn, marksOn, p
                 <span className="neon-soft text-[10px] font-medium uppercase text-mono text-[hsl(var(--sc-label))]">{format(day, 'EEE')}</span>
                 {isToday ? (
                   <span className="relative flex h-8 w-8 items-center justify-center">
-                    <Star size={32} className="absolute fill-primary text-primary" aria-hidden />
+                    <Star size={32} className="absolute fill-primary text-primary drop-shadow-[0_0_5px_hsl(var(--primary))]" aria-hidden />
                     <span className="relative text-xs font-bold leading-none text-mono text-primary-foreground">{format(day, 'd')}</span>
                   </span>
                 ) : <span className="flex h-8 items-center text-lg font-semibold leading-none text-mono">{format(day, 'd')}</span>}
@@ -96,9 +97,9 @@ export default function WeekView({ days, todayKey, summary, shiftsOn, marksOn, p
                       </span>
                       {place && <span className="block truncate text-[11px] text-muted-foreground">{place}</span>}
                       {track && (
-                        <span className="relative mt-1.5 block h-1.5 w-full overflow-hidden rounded-full bg-foreground/10" aria-hidden data-testid="week-track">
+                        <span className="relative mt-1.5 block h-1.5 w-full rounded-full bg-secondary" aria-hidden data-testid="week-track">
                           <span className={cn('absolute inset-y-0', track.overnight ? 'rounded-l-full' : 'rounded-full')}
-                            style={{ left: `${track.left}%`, width: `${track.width}%`, background: s.colour }} />
+                            style={{ left: `${track.left}%`, width: `${track.width}%`, background: s.colour, boxShadow: barGlow(s.colour) }} />
                         </span>
                       )}
                       <span className={cn('mt-1 block text-[11px] text-mono', s.pay > 0 ? 'text-foreground/80' : s.tone)}>

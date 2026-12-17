@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
  * the real colours come from index.css.
  */
 export const THEMES = [
-  { id: 'round', name: 'Violet round', note: 'Violet shades, lime spice', swatches: ['#d4ff3a', '#d4ff3a', '#c4b2f5', '#ff5252'] },
+  { id: 'round', name: 'Violet round', note: 'Your look: violet, with glow', swatches: ['#d4ff3a', '#23e130', '#552bee', '#d30909'] },
   { id: 'mine', name: 'Colourful', note: 'Your own palette', swatches: ['#81747d', '#19f06b', '#c170ff', '#ff3333'] },
   { id: 'status', name: 'Status only', note: 'Colour just for money', swatches: ['#9aa3ff', '#4be38c', '#c170ff', '#ff3333'] },
   { id: 'pink', name: 'Pink accent', note: 'One neon pink', swatches: ['#ff6fd2', '#4be38c', '#c170ff', '#ff3333'] },

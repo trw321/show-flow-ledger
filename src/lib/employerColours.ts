@@ -17,6 +17,9 @@ export const EMPLOYER_COLOURS = [
 /** The writing on an employer's bar: its slot's ink. */
 export const employerInk = (colour: string) => colour.replace(/var\(--emp-(\d)\)/, 'var(--emp-$1-ink)');
 
+/** A bar's glow, in its own colour: as strong and as wide as the scheme says. */
+export const barGlow = (colour: string) => `0 0 var(--bar-glow, 6px) ${colour.replace(/\)$/, ' / var(--bar-glow-a, 1))')}`;
+
 /** How an employer is told apart: its name, ignoring case and spacing. */
 export const employerId = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
