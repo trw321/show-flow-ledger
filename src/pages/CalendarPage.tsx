@@ -97,7 +97,7 @@ import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, dueText, reminderOn } from '@/lib/reminders';
 import { planColours } from '@/lib/planColours';
-import { barGlow, EMPLOYER_COLOURS, employerColours, employerId, employerInk } from '@/lib/employerColours';
+import { barGlow, EMPLOYER_COLOURS, employerColours, employerId, employerInk, faded } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
 import { roundHours } from '@/lib/hoursFormat';
@@ -4260,7 +4260,11 @@ export default function CalendarPage() {
                         // Every bar the same: the neon line, thick enough to hold its name, spaced out to read.
                         <span data-testid="project-span-name" data-ahead={ahead || undefined}
                           className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-extrabold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
-                          style={{ background: colour, color: ahead ? 'hsl(var(--sc-page))' : employerInk(colour), boxShadow: barGlow(colour) }}>
+                          style={{
+                            background: colour, color: ahead ? 'hsl(var(--sc-page))' : employerInk(colour), boxShadow: barGlow(colour),
+                            // For a scheme that draws its titles see-through (index.css).
+                            '--bar': colour, '--bar-tint': faded(colour, 0.36), '--bar-faint': faded(colour, 0.06),
+                          } as React.CSSProperties}>
                           {title}
                         </span>
                       )}
@@ -4312,7 +4316,7 @@ export default function CalendarPage() {
                       <span aria-hidden="true" className="block shrink-0" style={{ height: nameRows * SPAN_ROW + 1 }} />
                       {todayFlag ? (
                         <span className="relative w-6 h-6 flex items-center justify-center">
-                          <Star size={24} className="absolute text-primary fill-primary drop-shadow-[0_0_5px_hsl(var(--primary))]" />
+                          <Star size={24} className="absolute text-primary fill-primary drop-shadow-[0_0_5px_var(--glow-one,hsl(var(--primary)))]" />
                           <span className="relative text-xs text-mono leading-none text-primary-foreground font-bold">{format(day, 'd')}</span>
                         </span>
                       ) : dayConfs.length > 0 ? (

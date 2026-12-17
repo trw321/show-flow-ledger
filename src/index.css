@@ -194,7 +194,8 @@
      shades, lime as the spice, everything round, no drawn boxes. Surfaces are
      set outright rather than derived from the base. The colours and glow are
      the owner's own, from the look lab (2026-12-16): #120a26 page, #22143f
-     cards, #2f1d57 fields, a colour an employer, glow at 55% over 12px. */
+     cards, #2f1d57 fields, a colour an employer, glow at 61% over 12px, all
+     of it one violet (#9b6bff) whatever it's round. */
   [data-scheme="round"] {
     --base-h: 263; --base-s: 58; --base-l: 21;
     --background: 257 58% 9.4%; --foreground: 264 100% 97%;
@@ -218,8 +219,8 @@
     /* Plans: purple all through, pale lavender to orchid, a shade a plan
        (owner, 2026-12-16). Pinker or paler than the waiting-on-pay violet. */
     --plan-1: 270 100% 90%; --plan-2: 291 80% 65%; --plan-3: 268 90% 72%; --plan-4: 299 65% 80%; --plan-5: 280 65% 52%; --plan-6: 236 85% 82%;
-    --glow: 0.55; --glow-spread: 12px;
-    --bar-glow: var(--glow-spread); --bar-glow-a: var(--glow);
+    --glow: 0.61; --glow-spread: 12px; --glow-one: hsl(259 100% 71% / var(--glow));
+    --bar-glow: var(--glow-spread); --bar-glow-colour: var(--glow-one);
     --font-display: 'Sora', sans-serif;
     --font-body: 'Quicksand', sans-serif;
   }
@@ -793,14 +794,14 @@
 [data-scheme="round"] .neon-soft { text-shadow: none; }
 /* The glow, as set in the look lab: headings, money, filled buttons and today.
    The bars glow in their own colour where they're drawn (--bar-glow). */
-[data-scheme="round"] h1, [data-scheme="round"] .neon-title { color: hsl(var(--sc-head)); text-shadow: 0 0 var(--glow-spread) hsl(var(--sc-head) / var(--glow)); }
-[data-scheme="round"] .text-dot-paid { text-shadow: 0 0 var(--glow-spread) hsl(var(--dot-paid) / var(--glow)); }
-[data-scheme="round"] .text-dot-pending { color: hsl(var(--dot-pending-ink)); text-shadow: 0 0 var(--glow-spread) hsl(var(--dot-pending-ink) / var(--glow)); }
-[data-scheme="round"] .text-dot-late { color: hsl(var(--dot-late-ink)); text-shadow: 0 0 var(--glow-spread) hsl(var(--dot-late-ink) / var(--glow)); }
-[data-scheme="round"] .text-dot-overdue { text-shadow: 0 0 var(--glow-spread) hsl(var(--dot-overdue) / var(--glow)); }
-[data-scheme="round"] .text-dot-upcoming { text-shadow: 0 0 var(--glow-spread) hsl(var(--dot-upcoming) / var(--glow)); }
+[data-scheme="round"] h1, [data-scheme="round"] .neon-title { color: hsl(var(--sc-head)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+[data-scheme="round"] .text-dot-paid { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+[data-scheme="round"] .text-dot-pending { color: hsl(var(--dot-pending-ink)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+[data-scheme="round"] .text-dot-late { color: hsl(var(--dot-late-ink)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+[data-scheme="round"] .text-dot-overdue { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+[data-scheme="round"] .text-dot-upcoming { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
 [data-scheme="round"] button.bg-primary:not(:disabled),
-[data-scheme="round"] [data-testid="catch-all-read"]:not(:disabled) { box-shadow: 0 0 var(--glow-spread) hsl(var(--primary) / var(--glow)); }
+[data-scheme="round"] [data-testid="catch-all-read"]:not(:disabled) { box-shadow: 0 0 var(--glow-spread) var(--glow-one); }
 [data-scheme="round"] [data-testid="catch-all-read"] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
 /* The arrows either side of the month: round, no outline. */
 [data-scheme="round"] .period-step { border-color: transparent; border-radius: 9999px; }
@@ -809,7 +810,7 @@
 [data-scheme="round"] [data-testid="dental-vision-countdown"],
 [data-scheme="round"] [data-testid="health-welfare-16"] { border-color: transparent; background-color: hsl(var(--card)); }
 [data-scheme="round"] .neon-label { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; text-transform: none; text-shadow: none; }
-[data-scheme="round"] .neon-heading { font-size: 15px; font-weight: 800; text-transform: none; text-shadow: 0 0 var(--glow-spread) hsl(var(--sc-head) / var(--glow)); }
+[data-scheme="round"] .neon-heading { font-size: 15px; font-weight: 800; text-transform: none; text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
 /* The unemployment claim stays calm: no glow. */
 [data-scheme="round"] .claim-calm :is(h1, .neon-title, .neon-heading, [class*="text-dot-"]) { text-shadow: none; }
 [data-scheme="round"] .neon-grid { --grid-line: hsl(var(--sc-head) / 0.14); --grid-glow: transparent; }
@@ -828,7 +829,7 @@
 [data-scheme="round"] [data-radix-popper-content-wrapper] > * { border-color: transparent; border-radius: 1.25rem; }
 [data-scheme="round"] .rounded-lg.border.bg-card { border-color: transparent; border-radius: 1.5rem; }
 /* The haze drifts in the violet, not the lime. */
-[data-scheme="round"] .haze-fog { background: radial-gradient(ellipse 60% 40% at 20% 15%, hsl(256 84% 63% / 0.24), transparent 60%), radial-gradient(ellipse 55% 35% at 85% 80%, hsl(255 49% 59% / 0.24), transparent 60%); }
+[data-scheme="round"] .haze-fog { background: radial-gradient(ellipse 60% 40% at 20% 15%, hsl(206 60% 49% / 0.27), transparent 60%), radial-gradient(ellipse 55% 35% at 85% 80%, hsl(255 65% 52% / 0.27), transparent 60%); }
 /* Two typefaces: headings in the display font, all other writing, the mono and 8-bit kinds too, in the body font; digits stay even-width so money still lines up. */
 [data-scheme="round"] .font-mono, [data-scheme="round"] .text-mono, [data-scheme="round"] .font-8bit, [data-scheme="round"] .font-body { font-family: var(--font-body); letter-spacing: normal; font-variant-numeric: tabular-nums; }
 [data-scheme="round"] :is(h1, h2, h3, h4, h5, h6, .neon-title, .neon-heading, .font-display) { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.02em; }
@@ -837,5 +838,13 @@
 /* The calendar's KEY button matches WK, MTH and YR beside it. */
 [data-scheme="round"] [data-testid="calendar-buttons"] .font-8bit { font-size: 14px; font-weight: 700; }
 [data-scheme="round"] [data-testid="calendar-buttons"] button { border-radius: 9999px; }
+/* Project titles are see-through: a tint of the employer's colour fading out
+   to the right, light writing, and a bright line of the colour underneath
+   (owner, 2026-12-16: less like every other calendar app). */
+[data-scheme="round"] [data-testid="project-span-name"] {
+  color: hsl(var(--foreground)) !important;
+  background: linear-gradient(90deg, var(--bar-tint), var(--bar-faint)) !important;
+  box-shadow: inset 0 -2px 0 var(--bar), 0 3px 8px -2px var(--glow-one) !important;
+}
 /* Big amounts go with the headings. */
 [data-scheme="round"] :is(p.text-2xl, p.text-3xl) { font-family: var(--font-display); font-weight: 800; letter-spacing: normal; }

@@ -69,7 +69,7 @@ export default function WeekView({ days, todayKey, summary, shiftsOn, marksOn, p
                 <span className="neon-soft text-[10px] font-medium uppercase text-mono text-[hsl(var(--sc-label))]">{format(day, 'EEE')}</span>
                 {isToday ? (
                   <span className="relative flex h-8 w-8 items-center justify-center">
-                    <Star size={32} className="absolute fill-primary text-primary drop-shadow-[0_0_5px_hsl(var(--primary))]" aria-hidden />
+                    <Star size={32} className="absolute fill-primary text-primary drop-shadow-[0_0_5px_var(--glow-one,hsl(var(--primary)))]" aria-hidden />
                     <span className="relative text-xs font-bold leading-none text-mono text-primary-foreground">{format(day, 'd')}</span>
                   </span>
                 ) : <span className="flex h-8 items-center text-lg font-semibold leading-none text-mono">{format(day, 'd')}</span>}
