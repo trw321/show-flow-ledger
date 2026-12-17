@@ -49,6 +49,7 @@ import { PROOF_LABELS, proofFromMatch, proofKindOf, type ProofKind } from '@/lib
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import VortexCanvas from '@/components/VortexCanvas';
 import CalendarKey from '@/components/CalendarKey';
+import WeekView from '@/components/WeekView';
 import ConferenceList from '@/components/ConferenceList';
 import { CONFERENCE_COLOUR, conferenceAlerts, conferenceDays, howFar, monthName, spanText, type ConferenceAlert } from '@/lib/conferences';
 import EmployerEditor from '@/components/EmployerEditor';
@@ -3164,7 +3165,7 @@ export default function CalendarPage() {
   // Set when a row's stub button was what opened the job, so the detail view
   // can go straight to the camera instead of making you find the control.
   const [openStubFor, setOpenStubFor] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<'month' | 'year'>('month');
+  const [viewMode, setViewMode] = useState<'week' | 'month' | 'year'>('month');
   const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
   const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -3654,7 +3655,7 @@ export default function CalendarPage() {
     setLinking(payment); setLinkDayChoices(null); setShowPicker(false);
     // Show the month it came in, the likeliest place for the work.
     if (/^\d{4}-\d{2}-\d{2}$/.test(payment.date ?? '') && isValid(parseISO(payment.date))) setCurrentDate(parseISO(payment.date));
-    window.setTimeout(() => document.querySelector('[data-testid=month-grid]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+    window.setTimeout(() => document.querySelector('[data-testid=month-grid], [data-testid=week-grid]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
   };
   const linkTo = async (job: Job) => {
     if (!linking) return;
@@ -3821,6 +3822,13 @@ export default function CalendarPage() {
     return result;
   }, [monthDays]);
 
+  // The week view's seven days, Sunday to Saturday as the month runs.
+  const weekInView = useMemo(() => {
+    const start = startOfWeek(currentDate, { weekStartsOn: 0 });
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  }, [currentDate]);
+  const weekTitle = `${format(weekInView[0], 'MMM d')} – ${format(weekInView[6], isSameMonth(weekInView[0], weekInView[6]) ? 'd' : 'MMM d')}`;
+
   // Each employer's own colour on the grid (see employerColours): handed out
   // in the order you first worked for them, so a regular keeps theirs.
   const employerColourOf = useMemo(() => {
@@ -3942,7 +3950,7 @@ export default function CalendarPage() {
           </button>
         </div>
       }
-      description={<span className="hidden sm:inline">{viewMode === 'year' ? 'Your year at a glance' : 'Your month at a glance'}</span>}
+      description={<span className="hidden sm:inline">{`Your ${viewMode} at a glance`}</span>}
       action={
         // One open box for everything coming in: an offer, hours, a plan, as
         // text or a photo. The reader works out which.
@@ -4058,8 +4066,13 @@ export default function CalendarPage() {
 
       <div className="flex items-center gap-2 mb-3">
         <div className="flex flex-1 bg-secondary/30 rounded-lg p-0.5">
-          <button onClick={() => setViewMode('month')} className={cn("flex-1 text-[10px] text-mono font-medium py-1 px-3 rounded-md transition-colors", viewMode === 'month' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Month</button>
-          <button onClick={() => setViewMode('year')} className={cn("flex-1 text-[10px] text-mono font-medium py-1 px-3 rounded-md transition-colors", viewMode === 'year' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Year</button>
+          <button onClick={() => {
+            // From this month, the week you're in; from another, the week already in view there.
+            if (viewMode !== 'week' && isSameMonth(currentDate, new Date())) setCurrentDate(new Date());
+            setViewMode('week');
+          }} className={cn("flex-1 text-[10px] text-mono font-medium py-1 px-2 rounded-md transition-colors", viewMode === 'week' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Week</button>
+          <button onClick={() => setViewMode('month')} className={cn("flex-1 text-[10px] text-mono font-medium py-1 px-2 rounded-md transition-colors", viewMode === 'month' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Month</button>
+          <button onClick={() => setViewMode('year')} className={cn("flex-1 text-[10px] text-mono font-medium py-1 px-2 rounded-md transition-colors", viewMode === 'year' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>Year</button>
         </div>
         <div className="flex shrink-0 bg-secondary/30 rounded-lg p-0.5" role="group" aria-label="Which estimate to show">
           {([{ id: 'net', label: 'Est. net' }, { id: 'gross', label: 'Est. gross' }] as const).map(({ id, label }) => (
@@ -4079,7 +4092,8 @@ export default function CalendarPage() {
 
       <div className="flex items-stretch justify-between mb-3 gap-2">
         <button
-          onClick={() => viewMode === 'month' ? setCurrentDate(prev => subMonths(prev, 1)) : setCurrentYear(prev => prev - 1)}
+          aria-label={`Previous ${viewMode}`}
+          onClick={() => viewMode === 'week' ? setCurrentDate(prev => addDays(prev, -7)) : viewMode === 'month' ? setCurrentDate(prev => subMonths(prev, 1)) : setCurrentYear(prev => prev - 1)}
           className="flex items-center justify-center w-12 min-h-[44px] rounded-md bg-primary/30 active:bg-primary/50 text-primary transition-colors border border-primary/40"
         >
           <ChevronLeft size={22} />
@@ -4128,7 +4142,7 @@ export default function CalendarPage() {
               </PopoverContent>
             </Popover>
           ) : (
-            <h2 className="neon-title font-body text-base font-semibold tracking-wide">{currentYear}</h2>
+            <h2 className="neon-title font-body text-base font-semibold tracking-wide" data-testid="period-title">{viewMode === 'week' ? weekTitle : currentYear}</h2>
           )}
           <Button variant="outline" size="sm" className="h-6 text-[10px] px-2 rounded-full"
             onClick={() => { setCurrentDate(new Date()); setCurrentYear(new Date().getFullYear()); }}>
@@ -4136,12 +4150,40 @@ export default function CalendarPage() {
           </Button>
         </div>
         <button
-          onClick={() => viewMode === 'month' ? setCurrentDate(prev => addMonths(prev, 1)) : setCurrentYear(prev => prev + 1)}
+          aria-label={`Next ${viewMode}`}
+          onClick={() => viewMode === 'week' ? setCurrentDate(prev => addDays(prev, 7)) : viewMode === 'month' ? setCurrentDate(prev => addMonths(prev, 1)) : setCurrentYear(prev => prev + 1)}
           className="flex items-center justify-center w-12 min-h-[44px] rounded-md bg-primary/30 active:bg-primary/50 text-primary transition-colors border border-primary/40"
         >
           <ChevronRight size={22} />
         </button>
       </div>
+
+      {viewMode === 'week' && (
+        <WeekView
+          days={weekInView}
+          todayKey={localToday()}
+          summary={weekRows.find(w => w.from === format(weekInView[0], 'yyyy-MM-dd'))}
+          shiftsOn={date => (jobsByDate[date] ?? []).filter(j => j.status !== 'cancelled').map(j => ({
+            job: j,
+            title: j.name?.trim() || projectNameOf.get(projectGroupKey(j)) || 'Shift',
+            employer: projectNameOf.get(projectGroupKey(j)) ?? '',
+            colour: moneyTone([j], paidJobIds, latePayIds) === 'text-dot-upcoming' ? 'hsl(var(--dot-upcoming))' : employerColour(projectNameOf.get(projectGroupKey(j)) ?? ''),
+            tone: moneyTone([j], paidJobIds, latePayIds),
+            pay: jobPay[j.id] ?? 0,
+            hours: netHoursWorked(j),
+            callback: isCallback(j, data.jobs, data.employers),
+          }))}
+          marksOn={date => [
+            ...(conferenceOn.get(date) ?? []).map(c => ({ key: `conf:${c.id}`, title: c.name, colour: date >= localToday() ? 'hsl(var(--conf-aura))' : conferenceColour(), open: () => openConferences(c.id) })),
+            ...(stubsByDate.get(date) ?? []).map(s => ({ key: `stub:${s.id}`, title: `Pay stub · ${s.employer}`, colour: employerColour(s.employer), open: () => setStubShown(s.id) })),
+            ...(eventsByDate[date] ?? []).map(ev => ({ key: ev.id, title: [shortCall(ev.startTime), ev.title].filter(Boolean).join(' '), colour: planColor(ev.title), open: () => setSelectedDate(date) })),
+          ]}
+          premiumOn={date => sixthSeventhDayDates[date]}
+          linking={!!linking}
+          onDay={date => (linking ? linkToDay(date) : setSelectedDate(date))}
+          onShift={openShift}
+        />
+      )}
 
       {viewMode === 'month' && (
         <>
