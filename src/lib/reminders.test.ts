@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { afterCertifying, certifiedAlready, undoCertifying, certifyCalendar, certifyPeriod, certifyStatus, certifyText, certifyWindow, cleanCertify, cleanReminders, reminderOn, startCertify } from './reminders';
+import { afterCertifying, certifiedAlready, undoCertifying, certifyCalendar, certifyPeriod, certifyStatus, certifyText, certifyWindow, cleanCertify, cleanCode, cleanReminders, codeNote, reminderOn, setCertifyCode, showCode, startCertify } from './reminders';
 
 describe('turning reminders off', () => {
   it('has every reminder on until it is turned off', () => {
@@ -117,5 +117,51 @@ describe('"I certified" keeps a record and can be undone (owner, 2026-12-07)', (
   });
   it('cleans a stored record', () => {
     expect(cleanCertify({ every: 14, next: '2026-12-21', done: ['Nov 5', '2026-12-07', '2026-12-07', null] })).toEqual({ every: 14, next: '2026-12-21', done: ['2026-12-07'] });
+  });
+});
+
+describe('the confirmation number for a certification (owner, 2026-12-20)', () => {
+  const s = { every: 14 as const, next: '2027-01-03', done: ['2026-12-06', '2026-12-20'] };
+  const A = '1111222233334444';
+  const B = '5555666677778888';
+
+  it('takes spaces or dashes, and shows in fours', () => {
+    for (const typed of [A, '1111 2222 3333 4444', ' 1111-2222-3333-4444 ', '1111\u20132222\u00a03333 4444']) expect(cleanCode(typed)).toBe(A);
+    expect(showCode(A)).toBe('1111 2222 3333 4444');
+    expect(showCode('AB-12')).toBe('AB-12');
+  });
+
+  it('says so when it is not 16 digits, and saves it anyway', () => {
+    expect(codeNote('')).toBeNull();
+    expect(codeNote('1111 2222 3333 4444')).toBeNull();
+    expect(codeNote('1111 2222 3333 444')).toContain("That's 15 digits");
+    expect(codeNote('7')).toContain("That's 1 digit,");
+    expect(codeNote('AB-12')).toContain("isn't just 16 digits");
+    expect(setCertifyCode(s, '2026-12-20', ' 1111 2222 333 ').codes).toEqual({ '2026-12-20': '1111 2222 333' });
+  });
+
+  it('stays with its own certification, and comes off when emptied', () => {
+    const both = setCertifyCode(setCertifyCode(s, '2026-12-06', A), '2026-12-20', B);
+    expect(both).toEqual({ ...s, codes: { '2026-12-06': A, '2026-12-20': B } });
+    expect(setCertifyCode(both, '2026-12-06', ' ')).toEqual({ ...s, codes: { '2026-12-20': B } });
+    expect(setCertifyCode(setCertifyCode(s, '2026-12-06', A), '2026-12-06', '')).toEqual(s);
+    // Not a day on the record: nothing to keep it with.
+    expect(setCertifyCode(s, '2026-11-22', A)).toBe(s);
+    // Certifying again keeps the numbers; undo takes only the last one's.
+    const next = afterCertifying(both, '2027-01-03');
+    expect(next.codes).toEqual(both.codes);
+    expect(undoCertifying(next)).toEqual(both);
+    expect(undoCertifying(both)).toEqual({ every: 14, next: '2026-12-20', done: ['2026-12-06'], codes: { '2026-12-06': A } });
+    expect(undoCertifying(undoCertifying(both))).toEqual({ every: 14, next: '2026-12-06' });
+  });
+
+  it('is kept when settings are stored and read, and bad stored values are dropped', () => {
+    const both = setCertifyCode(setCertifyCode(s, '2026-12-06', A), '2026-12-20', B);
+    expect(cleanCertify(JSON.parse(JSON.stringify(both)))).toEqual(both);
+    expect(cleanCertify(s)).toEqual(s); // saved before there were numbers
+    for (const codes of [null, 'x', 5, [], [A], { '2026-12-20': 5555666677778888 }, { '2026-12-20': null }, { '2026-12-20': '  ' }, { 'Dec 20': A }, { '2026-11-22': A }]) {
+      expect(cleanCertify({ ...s, codes })).toEqual(s);
+    }
+    expect(cleanCertify({ ...s, codes: { '2026-12-06': { a: 1 }, '2026-12-20': '5555-6666-7777-8888' } })).toEqual({ ...s, codes: { '2026-12-20': B } });
   });
 });

@@ -42,6 +42,8 @@ export interface CertifySchedule {
   next: string;
   /** The due dates you've said you certified, oldest first (owner, 2026-12-07: "idk where the data is going"). */
   done?: string[];
+  /** The confirmation number the state gave for one, by its day in `done` (owner, 2026-12-20). */
+  codes?: Record<string, string>;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -50,10 +52,47 @@ const iso = (d: Date) => format(d, 'yyyy-MM-dd');
 
 export function cleanCertify(raw: unknown): CertifySchedule | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const { every, next, done } = raw as Record<string, unknown>;
+  const { every, next, done, codes } = raw as Record<string, unknown>;
   if (!isDay(next)) return undefined;
   const days = Array.isArray(done) ? [...new Set(done.filter(isDay))].sort().slice(-52) : [];
-  return { every: every === 7 ? 7 : 14, next, ...(days.length ? { done: days } : {}) };
+  // Only for days on the record: a number with nothing to show it on is dropped.
+  const kept: Record<string, string> = {};
+  if (codes && typeof codes === 'object') {
+    for (const day of days) {
+      const code = cleanCode((codes as Record<string, unknown>)[day]);
+      if (code) kept[day] = code;
+    }
+  }
+  return { every: every === 7 ? 7 : 14, next, ...(days.length ? { done: days } : {}), ...(Object.keys(kept).length ? { codes: kept } : {}) };
+}
+
+/** A confirmation number as kept: EDD's 16 digits without their spaces or dashes, anything else as typed. */
+export function cleanCode(typed: unknown): string {
+  if (typeof typed !== 'string') return '';
+  const bare = typed.replace(/[\s\-\u2010-\u2015]/g, '');
+  return /^\d{16}$/.test(bare) ? bare : typed.trim().replace(/\s+/g, ' ').slice(0, 60);
+}
+
+/** The same number to read: in fours when it's the usual 16 digits. */
+export const showCode = (code: string) => (/^\d{16}$/.test(code) ? code.replace(/(\d{4})(?=\d)/g, '$1 ') : code);
+
+/** A heads-up when it isn't 16 digits. It can still be saved. */
+export function codeNote(typed: string): string | null {
+  const code = cleanCode(typed);
+  if (!code || /^\d{16}$/.test(code)) return null;
+  const bare = code.replace(/[\s\-\u2010-\u2015]/g, '');
+  return /^\d+$/.test(bare) ? `That's ${bare.length} digit${bare.length === 1 ? '' : 's'}, not the usual 16. You can still save it.` : "That isn't just 16 digits. You can still save it.";
+}
+
+/** Keep a confirmation number with the certification it's for. Left empty, it's taken off. */
+export function setCertifyCode(schedule: CertifySchedule, day: string, typed: string): CertifySchedule {
+  if (!schedule.done?.includes(day)) return schedule;
+  const { codes: old, ...rest } = schedule;
+  const codes = { ...old };
+  const code = cleanCode(typed);
+  if (code) codes[day] = code;
+  else delete codes[day];
+  return { ...rest, ...(Object.keys(codes).length ? { codes } : {}) };
 }
 
 /** A first schedule: due the day after this week ends, every two weeks. */
@@ -116,13 +155,15 @@ export function certifiedAlready(schedule: CertifySchedule, today: string, weekE
   return today < certifyWindow(schedule, weekEnd).opens;
 }
 
-/** Undo the last "I certified": that due date is the next one again. */
+/** Undo the last "I certified": that due date is the next one again. Its confirmation number goes with it, the others stay. */
 export function undoCertifying(schedule: CertifySchedule): CertifySchedule {
   const done = schedule.done ?? [];
   const last = done[done.length - 1];
   if (!last) return schedule;
   const rest = done.slice(0, -1);
-  return { every: schedule.every, next: last, ...(rest.length ? { done: rest } : {}) };
+  const codes = { ...schedule.codes };
+  delete codes[last];
+  return { every: schedule.every, next: last, ...(rest.length ? { done: rest } : {}), ...(Object.keys(codes).length ? { codes } : {}) };
 }
 
 /**

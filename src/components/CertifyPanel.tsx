@@ -1,12 +1,17 @@
-import { forwardRef, useMemo, useState } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { BellRing, Check, Copy } from 'lucide-react';
+import { BellRing, Check, Copy, Pencil } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import DateWheels from '@/components/DateWheels';
 import { useData } from '@/lib/DataContext';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { localToday } from '@/lib/today';
-import { afterCertifying, certifiedAlready, undoCertifying, certifyCalendar, certifyPeriod, certifyWindow, certifyStatus, certifyText, reminderOn, startCertify } from '@/lib/reminders';
+import { afterCertifying, certifiedAlready, undoCertifying, certifyCalendar, certifyPeriod, certifyWindow, certifyStatus, certifyText, codeNote, reminderOn, setCertifyCode, showCode, startCertify } from '@/lib/reminders';
 import { claimDay, claimMoney, claimSummary, weeksAsText, type WeekEnd } from '@/lib/unemployment';
 import { cn } from '@/lib/utils';
 
@@ -15,8 +20,9 @@ import { cn } from '@/lib/utils';
  * (every week in some places). Set when the next one opens, and Preamp
  * reminds you from the day before until it's done; the days you can certify
  * on and the weeks it covers are here, with their hours and pay ready to
- * copy. "I certified" moves it on a cycle. The reminder can be switched off
- * here or in Settings.
+ * copy. "I certified" moves it on a cycle, and offers a box for the
+ * confirmation number the state gives. The reminder can be switched off here
+ * or in Settings.
  */
 const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function CertifyPanel({ weekEnd }, ref) {
   const { data } = useData();
@@ -63,16 +69,57 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
   };
 
   const [changing, setChanging] = useState(false);
-  const certified = () => {
-    if (!schedule) return;
-    const before = schedule;
-    const next = afterCertifying(schedule, today, weekEnd);
-    setCertify(next);
-    toast.success(`Saved: certified for ${claimDay(schedule.next, false)}. Next one opens ${claimDay(certifyWindow(next, weekEnd).opens, false)}`,
-      { duration: 8000, action: { label: 'Undo', onClick: () => setCertify(before) } });
-  };
   const done = schedule?.done ?? [];
   const already = !!schedule && certifiedAlready(schedule, today, weekEnd);
+  /** A certification by the day its window opened, as the state shows it. */
+  const dayName = (day: string) => claimDay(schedule?.every === 14 ? certifyWindow({ every: 14, next: day }, weekEnd).opens : day, false);
+
+  // The confirmation number: asked for after "I certified", or added later.
+  const [codeFor, setCodeFor] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const askForCode = (day: string) => { setCodeFor(day); setTyped(showCode(schedule?.codes?.[day] ?? '')); };
+  const saveCode = () => {
+    if (!schedule || !codeFor) return;
+    setCertify(setCertifyCode(schedule, codeFor, typed));
+    toast.success(typed.trim() ? 'Confirmation number saved' : 'Confirmation number removed');
+    setCodeFor(null);
+  };
+  const copyCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success('Copied the confirmation number');
+    } catch {
+      toast.error("Couldn't copy here.");
+    }
+  };
+  const [showAll, setShowAll] = useState(false);
+
+  // Undo takes the confirmation number too, so it asks first when there is one.
+  const last = done[done.length - 1];
+  const [askUndo, setAskUndo] = useState(false);
+  const undoNow = () => {
+    if (!schedule) return;
+    setCertify(undoCertifying(schedule));
+    if (codeFor === last) setCodeFor(null);
+  };
+  const undo = () => (schedule?.codes?.[last] ? setAskUndo(true) : undoNow());
+  // The message outlives the render it came from: its Undo works on the
+  // schedule as it is when tapped (a number may have been added since), does
+  // nothing once that one is already undone, and goes when you leave the page.
+  const undoLatest = useRef<(day: string) => void>(() => {});
+  undoLatest.current = day => { if (day === last) undo(); };
+  const undoToast = useRef<string | number>();
+  useEffect(() => () => { if (undoToast.current !== undefined) toast.dismiss(undoToast.current); }, []);
+
+  const certified = () => {
+    if (!schedule) return;
+    const day = schedule.next;
+    const next = afterCertifying(schedule, today, weekEnd);
+    setCertify(next);
+    askForCode(day);
+    undoToast.current = toast.success(`Saved: certified for ${dayName(day)}. Next one opens ${claimDay(certifyWindow(next, weekEnd).opens, false)}`,
+      { duration: 8000, action: { label: 'Undo', onClick: () => undoLatest.current(day) } });
+  };
 
   return (
     <section ref={ref} className="space-y-3 border border-[hsl(var(--sc-label)/0.5)] bg-[#0b0614]/70 p-3" data-testid="certify">
@@ -151,15 +198,74 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
               <Check size={13} aria-hidden /> {!already ? 'I certified' : done.length > 0 ? 'Done for now' : 'Not open yet'}
             </button>
           </div>
-          {/* Where the taps go: each due date you certified, the last one undoable. */}
-          {done.length > 0 && (
-            <p className="text-[11px] text-mono text-muted-foreground" data-testid="certify-history">
-              Certified: {done.slice(-3).map(d => claimDay(d, false)).join(', ')}
-              {' · '}
-              <button type="button" onClick={() => setCertify(undoCertifying(schedule))} data-testid="certify-undo"
-                className="text-[hsl(var(--sc-label))] underline underline-offset-2">undo {claimDay(done[done.length - 1], false)}</button>
-            </p>
+          {codeFor && done.includes(codeFor) && (
+            <form className="space-y-2 border border-border p-2.5" data-testid="certify-code"
+              onSubmit={e => { e.preventDefault(); saveCode(); }}>
+              <label htmlFor="certify-code-input" className="block text-[12px] text-mono">
+                Confirmation number for {dayName(codeFor)} <span className="text-muted-foreground">(optional)</span>
+              </label>
+              <Input id="certify-code-input" name="certify-confirmation" value={typed} onChange={e => setTyped(e.target.value)}
+                inputMode="numeric" autoComplete="off" placeholder="16 digits" className="ph-no-capture text-base text-mono md:text-base" data-testid="certify-code-input" />
+              {codeNote(typed) && <p className="text-[11px] text-dot-late" data-testid="certify-code-note">{codeNote(typed)}</p>}
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setCodeFor(null)} data-testid="certify-code-skip"
+                  className="pixel-button pick-off flex-1 py-1.5 text-[11px] font-bold">{schedule.codes?.[codeFor] ? 'Cancel' : 'Not now'}</button>
+                <button type="submit" disabled={!typed.trim() && !schedule.codes?.[codeFor]} data-testid="certify-code-save"
+                  className="pixel-button pick-on flex-1 py-1.5 text-[11px] font-bold disabled:opacity-50">
+                  {!typed.trim() && schedule.codes?.[codeFor] ? 'Remove number' : 'Save number'}
+                </button>
+              </div>
+            </form>
           )}
+          {/* Where the taps go: each one you certified, newest first, with its confirmation number; the last one undoable. */}
+          {done.length > 0 && (
+            <div className="text-[11px] text-mono text-muted-foreground" data-testid="certify-history">
+              <p>Certified:</p>
+              <ul>
+                {[...done].reverse().slice(0, showAll ? undefined : 3).map(d => {
+                  const code = schedule.codes?.[d];
+                  return (
+                    <li key={d} className="flex flex-wrap items-center gap-x-2">
+                      <span className="ph-no-capture mr-auto">{dayName(d)}{code && <> · <span className="text-foreground">{showCode(code)}</span></>}</span>
+                      {code && (
+                        <button type="button" onClick={() => void copyCode(code)} aria-label={`Copy the confirmation number for ${dayName(d)}`} data-testid="certify-code-copy"
+                          className="p-2 text-[hsl(var(--sc-label))]"><Copy size={14} aria-hidden /></button>
+                      )}
+                      {code ? (
+                        <button type="button" onClick={() => askForCode(d)} aria-label={`Change the confirmation number for ${dayName(d)}`} data-testid="certify-code-change"
+                          className="p-2 text-[hsl(var(--sc-label))]"><Pencil size={14} aria-hidden /></button>
+                      ) : (
+                        <button type="button" onClick={() => askForCode(d)} data-testid="certify-code-add"
+                          className="py-2 text-[hsl(var(--sc-label))] underline underline-offset-2">add number</button>
+                      )}
+                      {d === last && (
+                        <button type="button" onClick={undo} aria-label={`Undo ${dayName(d)}`} data-testid="certify-undo"
+                          className="py-2 text-[hsl(var(--sc-label))] underline underline-offset-2">undo</button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {done.length > 3 && (
+                <button type="button" onClick={() => setShowAll(a => !a)} data-testid="certify-history-all"
+                  className="py-1 text-[hsl(var(--sc-label))] underline underline-offset-2">{showAll ? 'show fewer' : `show all ${done.length}`}</button>
+              )}
+            </div>
+          )}
+          <AlertDialog open={askUndo} onOpenChange={setAskUndo}>
+            <AlertDialogContent data-testid="certify-undo-ask">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Undo {last && dayName(last)}?</AlertDialogTitle>
+                <AlertDialogDescription className="ph-no-capture">
+                  Its confirmation number, {last && showCode(schedule.codes?.[last] ?? '')}, goes too.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep it</AlertDialogCancel>
+                <AlertDialogAction onClick={undoNow} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" data-testid="certify-undo-confirm">Undo it</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
         </>
       )}
