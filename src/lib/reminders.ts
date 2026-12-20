@@ -13,7 +13,7 @@ export const REMINDER_LABELS: Record<ReminderKind, { label: string; description:
   flagged: { label: 'Check later', description: 'Shifts you flagged to look at again' },
   latePay: { label: 'Late pay', description: 'Work whose pay is due or past due' },
   conferences: { label: 'Conferences', description: 'Coming up, or their new dates to look up' },
-  certify: { label: 'Unemployment certification', description: 'When your next certification is due' },
+  certify: { label: 'Unemployment certification', description: 'When your next certification opens, until you do it' },
 };
 export const REMINDER_ORDER: ReminderKind[] = ['hours', 'flagged', 'latePay', 'conferences', 'certify'];
 
@@ -33,12 +33,12 @@ export function cleanReminders(raw: unknown): Reminders {
 /**
  * Certifying for unemployment: the state wants an update on a schedule,
  * every two weeks in most places. Kept with your synced settings: how often,
- * and when the next one is due.
+ * and when the next one comes up.
  */
 export interface CertifySchedule {
   /** Days between certifications: 14 for every two weeks, 7 for every week. */
   every: 7 | 14;
-  /** When the next one is due, YYYY-MM-DD. */
+  /** The day the next one comes up, YYYY-MM-DD. Its window is worked out from it (certifyWindow). */
   next: string;
   /** The due dates you've said you certified, oldest first (owner, 2026-12-07: "idk where the data is going"). */
   done?: string[];
@@ -62,34 +62,58 @@ export function startCertify(today: string, weekEnd: WeekEnd = 6): CertifySchedu
 }
 
 /**
- * Where the next certification stands: days until it's due (below 0 once
- * it's late), and whether Preamp says so yet. It does from the day before.
+ * The days you can certify on. It opens the day after the weeks it covers
+ * end, and every two weeks it stays open for two more: EDD showed the owner
+ * Dec 20, 2026 to Jan 3, 2027 for the weeks through Dec 19. Nothing is known
+ * about a window for weekly states, so there the day itself is the last one.
  */
-export function certifyStatus(schedule: CertifySchedule, today: string): { due: string; days: number; remind: boolean } {
-  const days = differenceInCalendarDays(parseISO(schedule.next), parseISO(today));
-  return { due: schedule.next, days, remind: days <= 1 };
+export function certifyWindow(schedule: CertifySchedule, weekEnd: WeekEnd = 6): { opens: string; closes: string } {
+  const opens = addDays(parseISO(certifyPeriod(schedule, weekEnd).through), 1);
+  return { opens: iso(opens), closes: schedule.every === 14 ? iso(addDays(opens, 14)) : schedule.next };
 }
 
 /**
- * Certified: the next one is a cycle on. Done late, it's the first one of the
- * cycle still to come, so a missed fortnight doesn't leave it in the past.
+ * Where the next certification stands. `days` counts to the opening while it
+ * isn't open, then to its last day (0 on that day), then how many days late
+ * it is. Preamp says so from the day before it opens.
  */
-export function afterCertifying(schedule: CertifySchedule, today: string): CertifySchedule {
-  // Already done for this one: a second tap changes nothing (it used to push
-  // the due date two more weeks out every time).
-  if (certifiedAlready(schedule, today)) return schedule;
-  let next = addDays(parseISO(schedule.next), schedule.every);
-  while (iso(next) <= today) next = addDays(next, schedule.every);
-  const done = [...new Set([...(schedule.done ?? []), schedule.next])].sort().slice(-52);
-  return { ...schedule, next: iso(next), done };
+export interface CertifyStatus {
+  state: 'before' | 'open' | 'late';
+  days: number;
+  opens: string;
+  closes: string;
+  remind: boolean;
+}
+export function certifyStatus(schedule: CertifySchedule, today: string, weekEnd: WeekEnd = 6): CertifyStatus {
+  const { opens, closes } = certifyWindow(schedule, weekEnd);
+  const away = (day: string) => differenceInCalendarDays(parseISO(day), parseISO(today));
+  if (today < opens) return { state: 'before', days: away(opens), opens, closes, remind: away(opens) <= 1 };
+  if (today <= closes) return { state: 'open', days: away(closes), opens, closes, remind: true };
+  return { state: 'late', days: -away(closes), opens, closes, remind: true };
 }
 
-/** The one due now is done: the next is more than a cycle away. */
-export function certifiedAlready(schedule: CertifySchedule, today: string): boolean {
-  if (differenceInCalendarDays(parseISO(schedule.next), parseISO(today)) > schedule.every) return true;
-  // The one before the next is the one just certified.
-  const last = schedule.done?.[schedule.done.length - 1];
-  return !!last && last >= iso(addDays(parseISO(schedule.next), -schedule.every));
+/**
+ * Certified: the next one is a cycle on. Done late, windows that have closed
+ * since are passed over, so a missed one doesn't leave it in the past. One
+ * that's still open isn't: it needs certifying too.
+ */
+export function afterCertifying(schedule: CertifySchedule, today: string, weekEnd: WeekEnd = 6): CertifySchedule {
+  // Already done for this one: a second tap changes nothing (it used to push
+  // the due date two more weeks out every time).
+  if (certifiedAlready(schedule, today, weekEnd)) return schedule;
+  const later = (s: CertifySchedule): CertifySchedule => ({ ...s, next: iso(addDays(parseISO(s.next), s.every)) });
+  let next = later(schedule);
+  while (certifyWindow(next, weekEnd).closes < today) next = later(next);
+  const done = [...new Set([...(schedule.done ?? []), schedule.next])].sort().slice(-52);
+  return { ...next, done };
+}
+
+/**
+ * Nothing to certify until the next one opens. Asking the record instead left
+ * the button off for good after the first tap (found 2026-12-20).
+ */
+export function certifiedAlready(schedule: CertifySchedule, today: string, weekEnd: WeekEnd = 6): boolean {
+  return today < certifyWindow(schedule, weekEnd).opens;
 }
 
 /** Undo the last "I certified": that due date is the next one again. */
@@ -147,10 +171,10 @@ export function certifyCalendar(schedule: CertifySchedule, stamp: Date, link: st
   return lines.join('\r\n') + '\r\n';
 }
 
-/** "today", "tomorrow", "in 5 days", "1 day late", "3 days late". */
-export function dueText(days: number): string {
-  if (days === 0) return 'due today';
-  if (days === 1) return 'due tomorrow';
-  if (days > 1) return `due in ${days} days`;
-  return `${-days} day${days === -1 ? '' : 's'} late`;
+/** "opens in 5 days", "opens tomorrow", "open, due in 14 days", "open, due today", "3 days late". */
+export function certifyText({ state, days }: Pick<CertifyStatus, 'state' | 'days'>): string {
+  const when = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+  if (state === 'before') return `opens ${when}`;
+  if (state === 'open') return `open, due ${when}`;
+  return `${days} day${days === 1 ? '' : 's'} late`;
 }

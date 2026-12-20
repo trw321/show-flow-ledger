@@ -96,7 +96,7 @@ import NewGigPage from '@/pages/NewGigPage';
 import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
-import { certifyPeriod, certifyStatus, dueText, reminderOn } from '@/lib/reminders';
+import { certifyPeriod, certifyStatus, certifyText, reminderOn } from '@/lib/reminders';
 import { planColours } from '@/lib/planColours';
 import { barGlow, EMPLOYER_COLOURS, employerColours, employerId, employerInk, faded } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
@@ -3500,8 +3500,6 @@ export default function CalendarPage() {
   const showPayCard = reminderOn(prefs.reminders, 'latePay') && payTier !== 'none' && !!oldestWaiting;
   // Conferences stay on the calendar and their own list, not in the to-dos that light the lamp (owner, 2026-12-07).
   const showConferencesCard = false as boolean;
-  const certifyNow = prefs.certify ? certifyStatus(prefs.certify, localToday()) : null;
-  const showCertifyCard = reminderOn(prefs.reminders, 'certify') && !!certifyNow?.remind;
   /** The claim page's week, so the certification's weeks match it. */
   const claimWeekEnd = (() => {
     try {
@@ -3511,6 +3509,8 @@ export default function CalendarPage() {
       return 6;
     }
   })();
+  const certifyNow = prefs.certify ? certifyStatus(prefs.certify, localToday(), claimWeekEnd) : null;
+  const showCertifyCard = reminderOn(prefs.reminders, 'certify') && !!certifyNow?.remind;
 
   // The month's plans, for the key: each one, its colour, and its days.
   const monthPlans = useMemo(() => {
@@ -3951,11 +3951,11 @@ export default function CalendarPage() {
         return (
           <PreampGroup
             testId="preamp-certify"
-            icon={<ClipboardCheck size={18} className={cn('shrink-0', certifyNow.days < 0 ? 'text-dot-late' : 'text-primary')} aria-hidden />}
-            title={`Certify for unemployment · ${dueText(certifyNow.days)}`}
-            summary={`For ${span}: your hours and pay are ready`}
-            tone={certifyNow.days < 0 ? 'border-dot-late/60 bg-dot-late/10' : 'border-primary/60 bg-primary/10'}
-            titleTone={certifyNow.days < 0 ? 'text-dot-late' : 'text-primary'}
+            icon={<ClipboardCheck size={18} className={cn('shrink-0', certifyNow.state === 'late' ? 'text-dot-late' : 'text-primary')} aria-hidden />}
+            title={`Certify for unemployment · ${certifyText(certifyNow)}`}
+            summary={prefs.certify.every === 14 ? `Any day ${showDay(certifyNow.opens)} to ${showDay(certifyNow.closes)}, for ${span}` : `For ${span}: your hours and pay are ready`}
+            tone={certifyNow.state === 'late' ? 'border-dot-late/60 bg-dot-late/10' : 'border-primary/60 bg-primary/10'}
+            titleTone={certifyNow.state === 'late' ? 'text-dot-late' : 'text-primary'}
             items={[{ key: 'certify', title: 'Certify', detail: span, open: () => navigate('/benefits/unemployment', { state: { certify: true } }) }]}
           />
         );

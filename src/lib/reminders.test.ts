@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { afterCertifying, certifiedAlready, undoCertifying, certifyCalendar, certifyPeriod, certifyStatus, cleanCertify, cleanReminders, dueText, reminderOn, startCertify } from './reminders';
+import { afterCertifying, certifiedAlready, undoCertifying, certifyCalendar, certifyPeriod, certifyStatus, certifyText, certifyWindow, cleanCertify, cleanReminders, reminderOn, startCertify } from './reminders';
 
 describe('turning reminders off', () => {
   it('has every reminder on until it is turned off', () => {
@@ -22,18 +22,40 @@ describe('certifying', () => {
     expect(startCertify(today, 0)).toEqual({ every: 14, next: '2026-11-30' });
   });
 
-  it('reminds from the day before it is due, and says when it is late', () => {
-    expect(certifyStatus({ every: 14, next: '2026-11-25' }, today)).toEqual({ due: '2026-11-25', days: 2, remind: false });
-    expect(certifyStatus({ every: 14, next: '2026-11-24' }, today).remind).toBe(true);
-    expect(certifyStatus({ every: 14, next: '2026-11-20' }, today)).toMatchObject({ days: -3, remind: true });
-    expect([2, 1, 0, -1, -3].map(dueText)).toEqual(['due in 2 days', 'due tomorrow', 'due today', '1 day late', '3 days late']);
+  it('stays open two weeks, as EDD shows it: Dec 20 to Jan 3 (owner, 2026-12-20)', () => {
+    const window = { opens: '2026-12-20', closes: '2027-01-03' };
+    expect(certifyWindow({ every: 14, next: '2026-12-20' })).toEqual(window);
+    expect(certifyPeriod({ every: 14, next: '2026-12-20' })).toEqual({ from: '2026-12-06', through: '2026-12-19' });
+    // Set to any other day that week, it's the same window.
+    expect(certifyWindow({ every: 14, next: '2026-12-21' })).toEqual(window);
+    expect(certifyWindow({ every: 14, next: '2026-12-26' })).toEqual(window);
+    expect(certifyWindow({ every: 14, next: '2026-12-27' }).opens).toBe('2026-12-27');
+    // Weekly states: no window is known, so the day itself is the last one.
+    expect(certifyWindow({ every: 7, next: '2026-11-25' })).toEqual({ opens: '2026-11-22', closes: '2026-11-25' });
+  });
+
+  it('reminds from the day before it opens, and is only late once the window closes', () => {
+    const at = (day: string) => certifyStatus({ every: 14, next: '2026-12-20' }, day);
+    const said = (day: string) => `${certifyText(at(day))}${at(day).remind ? ' !' : ''}`;
+    expect(said('2026-12-18')).toBe('opens in 2 days');
+    expect(said('2026-12-19')).toBe('opens tomorrow !');
+    expect(said('2026-12-20')).toBe('open, due in 14 days !');
+    expect(said('2027-01-02')).toBe('open, due tomorrow !');
+    expect(said('2027-01-03')).toBe('open, due today !');
+    expect(said('2027-01-04')).toBe('1 day late !');
+    expect(said('2027-01-06')).toBe('3 days late !');
+    expect(certifyText(certifyStatus({ every: 7, next: '2026-11-20' }, today))).toBe('3 days late');
   });
 
   it('moves on a cycle once done, and past today when done late', () => {
     expect(afterCertifying({ every: 14, next: '2026-11-23' }, today)).toMatchObject({ every: 14, next: '2026-12-07' });
     expect(afterCertifying({ every: 14, next: '2026-11-24' }, today)).toMatchObject({ every: 14, next: '2026-12-08' });
-    // Three weeks late: the next one still to come.
-    expect(afterCertifying({ every: 14, next: '2026-11-02' }, today)).toMatchObject({ every: 14, next: '2026-11-30' });
+    // Three weeks late: the next one is open until Nov 29, so it's that one, not the one after.
+    expect(afterCertifying({ every: 14, next: '2026-11-02' }, today)).toMatchObject({ every: 14, next: '2026-11-16' });
+    // Months late: the windows that have closed are passed over.
+    expect(afterCertifying({ every: 14, next: '2026-09-07' }, today)).toMatchObject({ next: '2026-11-16', done: ['2026-09-07'] });
+    // On its last day, the next one has just opened.
+    expect(afterCertifying({ every: 14, next: '2026-12-20' }, '2027-01-03')).toMatchObject({ next: '2027-01-03' });
     expect(afterCertifying({ every: 7, next: '2026-11-23' }, today)).toMatchObject({ every: 7, next: '2026-11-30' });
   });
 
@@ -78,6 +100,20 @@ describe('"I certified" keeps a record and can be undone (owner, 2026-12-07)', (
     expect(afterCertifying(pushed, today)).toBe(pushed);
     expect(undoCertifying(pushed)).toEqual({ every: 14, next: '2027-01-04', done: ['2026-12-07', '2026-12-21'] });
     expect(undoCertifying({ every: 14, next: '2026-12-21' })).toEqual({ every: 14, next: '2026-12-21' });
+  });
+  it('can be tapped again once the next one opens (it stayed off for good, found 2026-12-20)', () => {
+    for (const next of ['2026-12-20', '2026-12-21']) {
+      const s = { every: 14 as const, next, done: ['2026-12-06'] };
+      expect(certifiedAlready(s, '2026-12-19')).toBe(true);
+      expect(certifiedAlready(s, '2026-12-20')).toBe(false);
+      const after = afterCertifying(s, '2026-12-20');
+      expect(after.done).toEqual(['2026-12-06', next]);
+      expect(certifyWindow(after)).toEqual({ opens: '2027-01-03', closes: '2027-01-17' });
+      expect(afterCertifying(after, '2026-12-20')).toBe(after);
+    }
+    const weekly = { every: 7 as const, next: '2026-11-29', done: ['2026-11-22'] };
+    expect(certifiedAlready(weekly, '2026-11-28')).toBe(true);
+    expect(certifiedAlready(weekly, '2026-11-29')).toBe(false);
   });
   it('cleans a stored record', () => {
     expect(cleanCertify({ every: 14, next: '2026-12-21', done: ['Nov 5', '2026-12-07', '2026-12-07', null] })).toEqual({ every: 14, next: '2026-12-21', done: ['2026-12-07'] });
