@@ -219,7 +219,7 @@ export const CALENDAR_STYLE_KEY = 'showflow-calendar-style';
 export function wantsRoundHome(): boolean {
   if (typeof document === 'undefined') return false;
   if (document.documentElement.dataset.scheme !== 'round') return false;
-  try { return localStorage.getItem(CALENDAR_STYLE_KEY) !== 'lined'; } catch { return true; }
+  try { return localStorage.getItem(CALENDAR_STYLE_KEY) === 'round'; } catch { return false; }
 }
 
 

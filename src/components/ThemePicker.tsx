@@ -61,7 +61,7 @@ export default function ThemePicker() {
   // (owner, 2026-12-09: "giving me an option to keep the calendar sleek with
   // the lining"). Kept on this device, like the scheme.
   const [calStyle, setCalStyle] = useState(() => {
-    try { return localStorage.getItem(CALENDAR_STYLE_KEY) === 'lined' ? 'lined' : 'round'; } catch { return 'round'; }
+    try { return localStorage.getItem(CALENDAR_STYLE_KEY) === 'round' ? 'round' : 'lined'; } catch { return 'lined'; }
   });
   const pickCalStyle = (next: 'round' | 'lined') => {
     setCalStyle(next);

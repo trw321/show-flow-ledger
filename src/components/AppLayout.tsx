@@ -155,15 +155,13 @@ export default function AppLayout() {
           scrolls away with the page, has the page's own colour and no edge
           line, and leaves 18px over the lamp, more than its glow reaches. pt-
           includes the safe-area inset so it clears the notch/status bar. */}
-      <div className="absolute top-0 left-0 right-0 z-40 flex items-center justify-between gap-2 px-4 pb-1 pt-[calc(1.125rem+env(safe-area-inset-top))] md:hidden" data-testid="mobile-header">
+      <div className="absolute top-0 left-0 right-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-1 pt-[calc(1.125rem+env(safe-area-inset-top))] md:hidden" data-testid="mobile-header">
         <span className="text-xl font-display">Show Flow</span>
-        {/* The filament, the app's mark. On a phone it lives here, not in
-            each page's header, so pages start with their own controls. It
-            sits at the right with the other buttons, where the bell was in
-            the Violet round mock (owner, 2026-12-21: "for better spacing"),
-            so the title has the line to itself. */}
+        {/* The filament, the app's mark, centred on the header line. On a
+            phone it lives here, not in each page's header, so pages start
+            with their own controls. */}
+        <div className="flex justify-center pt-1" data-testid="header-lamp"><PreampLamp size={36} on="phone" /></div>
         <div className="flex items-center justify-end gap-1">
-          <div className="flex items-center pt-1" data-testid="header-lamp"><PreampLamp size={36} on="phone" /></div>
           <ReportProblem />
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
