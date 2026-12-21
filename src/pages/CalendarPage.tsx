@@ -93,6 +93,7 @@ import { markedPaidPayment } from '@/lib/markPaid';
 import { fittingNet, settledPaystub } from '@/lib/stubRead';
 import { isSavingsPlanPayout, LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import NewGigPage from '@/pages/NewGigPage';
+import { invoiceOfJob } from '@/lib/invoices';
 import RoundHome, { wantsRoundHome, type DayTone } from '@/components/RoundHome';
 import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
@@ -3937,6 +3938,8 @@ export default function CalendarPage() {
     const project = ahead.filter(j => (projectKeyOf.get(j.id) ?? j.id) === key);
     return { job: next, days: [...new Set(project.map(j => j.date))], pay: project.reduce((sum, j) => sum + (jobPay[j.id] ?? 0), 0) };
   }, [data.jobs, projectKeyOf, jobPay]);
+  // Which invoice bills each shift, for its card (owner, 2026-12-21).
+  const invoiceOf = useMemo(() => invoiceOfJob(data.invoices ?? []), [data.invoices]);
   const roundToneOf = (jobs: Job[]): DayTone => {
     const tone = moneyTone(jobs, paidJobIds, latePayIds);
     return tone === 'text-dot-paid' ? 'paid' : tone === 'text-dot-late' ? 'late' : tone === 'text-dot-overdue' ? 'overdue' : tone === 'text-dot-pending' ? 'pending' : 'upcoming';
@@ -4651,6 +4654,14 @@ export default function CalendarPage() {
                           {stubButton(job)}
                         </div>
                       )}
+                      {/* The invoice that bills it: a tap opens it. */}
+                      {[...new Map(calls.flatMap(c => { const v = invoiceOf.get(c.id); return v ? [[v.id, v] as const] : []; })).values()].map(v => (
+                        <p key={v.id} className="border-t border-current/20 pt-1 text-[11px] text-mono" data-testid="card-invoice">
+                          <button type="button" onClick={e => { e.stopPropagation(); navigate(`/invoices/${v.id}/print`); }} className="underline underline-offset-2">
+                            🧾 On invoice {v.number} · {v.status === 'paid' ? 'paid' : v.status === 'sent' ? 'sent' : 'draft'}
+                          </button>
+                        </p>
+                      ))}
                       {/* The official pay stub, apart from the money (owner, 2026-12-06:
                           the offer, the pay and the stub are three records). Tied
                           by you, or only likely from its pay period and name. */}

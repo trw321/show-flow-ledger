@@ -22,6 +22,31 @@ export function nextInvoiceNumber(invoices: Invoice[]): string {
 }
 
 /** Shifts and crew shifts already on an invoice, so they are not billed twice. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The days an invoice bills, oldest first: each line's shift (yours or your
+ * crew's) on the calendar. A line typed by hand has no day, and a shift with a
+ * date the calendar can't place ("Nov 5" from an old import) is left out
+ * rather than guessed.
+ */
+export function invoiceDays(v: Pick<Invoice, 'lines'>, jobs: Job[], crewShifts: CrewShift[] = []): string[] {
+  const days = new Set<string>();
+  for (const l of v.lines) {
+    const date = l.jobId ? jobs.find(j => j.id === l.jobId)?.date
+      : l.crewShiftId ? crewShifts.find(c => c.id === l.crewShiftId)?.date : undefined;
+    if (date && DAY.test(date)) days.add(date);
+  }
+  return [...days].sort();
+}
+
+/** Which invoice bills each of your shifts, for the calendar's cards. */
+export function invoiceOfJob(invoices: Invoice[]): Map<string, Invoice> {
+  const out = new Map<string, Invoice>();
+  for (const v of invoices) for (const l of v.lines) if (l.jobId && !out.has(l.jobId)) out.set(l.jobId, v);
+  return out;
+}
+
 export function alreadyInvoiced(invoices: Invoice[], except?: string): { jobs: Map<string, string>; crewShifts: Map<string, string> } {
   const jobs = new Map<string, string>();
   const crewShifts = new Map<string, string>();

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { invoiceTotal, nextInvoiceNumber, alreadyInvoiced, lineForShift, lineForCrewShift, invoiceOverdue, paymentsForInvoice, liveInvoice } from './invoices';
+import { invoiceTotal, nextInvoiceNumber, alreadyInvoiced, lineForShift, lineForCrewShift, invoiceOverdue, paymentsForInvoice, liveInvoice, invoiceDays, invoiceOfJob } from './invoices';
 import { crewShiftHours, crewShiftPay, crewShiftOwed } from './crew';
 import type { CrewMember, CrewShift, Invoice, Job } from './store';
 
@@ -130,5 +130,31 @@ describe('a draft follows its shifts', () => {
     const draft = invoice({ lines: [lineForCrewShift(s, jamie, a)] });
     const later = { ...s, endTime: '8:00 PM' };
     expect(liveInvoice(draft, { jobs: [a], crew: [jamie], crewShifts: [later] }).lines[0]).toEqual(lineForCrewShift(later, jamie, a));
+  });
+});
+
+describe('the days an invoice bills', () => {
+  const jobs = [
+    { id: 'a', date: '2026-12-09', client: 'X', name: 'Load out', status: 'completed' },
+    { id: 'b', date: '2026-12-08', client: 'X', name: 'Load in', status: 'completed' },
+    { id: 'c', date: 'Nov 5', client: 'X', name: 'Old import', status: 'completed' },
+  ] as Job[];
+  const crewShifts = [{ id: 's1', date: '2026-12-10' }] as CrewShift[];
+  const v = { lines: [
+    { description: 'a', amount: 1, jobId: 'a' }, { description: 'b', amount: 1, jobId: 'b' },
+    { description: 'same day again', amount: 1, jobId: 'b' }, { description: 'bad date', amount: 1, jobId: 'c' },
+    { description: 'typed', amount: 1 }, { description: 'crew', amount: 1, crewShiftId: 's1' },
+    { description: 'deleted shift', amount: 1, jobId: 'gone' },
+  ] };
+
+  it('lists each day once, oldest first, leaving out bad dates, typed lines and deleted shifts', () => {
+    expect(invoiceDays(v, jobs, crewShifts)).toEqual(['2026-12-08', '2026-12-09', '2026-12-10']);
+  });
+
+  it('finds the invoice for a shift', () => {
+    const inv = { id: 'i1', number: '1042', lines: v.lines } as Invoice;
+    const map = invoiceOfJob([inv]);
+    expect(map.get('a')?.number).toBe('1042');
+    expect(map.has('nope')).toBe(false);
   });
 });

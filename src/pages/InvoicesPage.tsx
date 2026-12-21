@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { addDays, format, parseISO } from 'date-fns';
+import { Link, useNavigate } from 'react-router-dom';
+import { addDays, endOfMonth, format, getDay, parseISO, startOfMonth } from 'date-fns';
 import { toast } from 'sonner';
 import { FileText, Plus, Printer, Send, Check, Undo2, Pencil, Trash2, X, ChevronRight } from 'lucide-react';
 import { useData } from '@/lib/DataContext';
@@ -17,7 +17,7 @@ import type { Invoice, InvoiceLine } from '@/lib/store';
 import { effectiveHoursWorked } from '@/lib/payCalc';
 import { nameSimilarity } from '@/lib/employerMatch';
 import { crewShiftWorked } from '@/lib/crew';
-import { alreadyInvoiced, invoiceOverdue, invoiceTotal, lineForCrewShift, lineForShift, liveInvoice, nextInvoiceNumber, paymentsForInvoice } from '@/lib/invoices';
+import { alreadyInvoiced, invoiceDays, invoiceOverdue, invoiceTotal, lineForCrewShift, lineForShift, liveInvoice, nextInvoiceNumber, paymentsForInvoice } from '@/lib/invoices';
 import { localToday, showDay } from '@/lib/today';
 import { cn } from '@/lib/utils';
 import { roundHours } from '@/lib/hoursFormat';
@@ -32,7 +32,8 @@ import { roundHours } from '@/lib/hoursFormat';
 const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const FIELD = 'h-9 text-sm';
 const LABEL = 'neon-label text-[hsl(var(--sc-label))]';
-const sameClient = (a: string, b: string) => nameSimilarity(a, b) >= 0.82;
+// A shift with no client (an old import) matches no one rather than crashing the form.
+const sameClient = (a?: string, b?: string) => !!a && !!b && nameSimilarity(a, b) >= 0.82;
 
 type Draft = Omit<Invoice, 'id' | 'createdAt'>;
 
@@ -41,6 +42,52 @@ function statusOf(v: Invoice, today: string): { label: string; tone: string } {
   if (invoiceOverdue(v, today)) return { label: 'Overdue', tone: 'border-dot-late/60 text-dot-late' };
   if (v.status === 'sent') return { label: 'Sent', tone: 'border-dot-pending/50 text-dot-pending' };
   return { label: 'Draft', tone: 'border-border text-muted-foreground' };
+}
+
+/**
+ * The days there is work to bill, as small month calendars: tap a day to bill
+ * everything worked on it, tap again to take it off (owner, 2026-12-21: "pick
+ * days on a calendar"). Only days with something to bill can be tapped.
+ */
+function PickDays({ items, picked, onDay }: {
+  items: { id: string; date: string }[];
+  picked: Set<string>;
+  onDay: (ids: string[], on: boolean) => void;
+}) {
+  const byDay = new Map<string, string[]>();
+  for (const it of items) if (/^\d{4}-\d{2}-\d{2}$/.test(it.date)) byDay.set(it.date, [...(byDay.get(it.date) ?? []), it.id]);
+  const months = [...new Set([...byDay.keys()].map(d => d.slice(0, 7)))].sort();
+  if (months.length === 0) return null;
+  return (
+    <div className="space-y-3" data-testid="pick-days">
+      {months.map(m => {
+        const first = startOfMonth(parseISO(m + '-01'));
+        const last = endOfMonth(first).getDate();
+        return (
+          <div key={m}>
+            <p className="mb-1 text-[11px] font-bold">{format(first, 'MMMM yyyy')}</p>
+            <div className="grid grid-cols-7 gap-1 text-center">
+              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => <span key={i} className="text-[9px] text-muted-foreground">{w}</span>)}
+              {Array.from({ length: getDay(first) }, (_, i) => <span key={'x' + i} />)}
+              {Array.from({ length: last }, (_, i) => {
+                const day = `${m}-${String(i + 1).padStart(2, '0')}`;
+                const ids = byDay.get(day);
+                if (!ids) return <span key={day} className="flex h-10 items-center justify-center text-[11px] text-muted-foreground/40">{i + 1}</span>;
+                const on = ids.every(id => picked.has(id));
+                return (
+                  <button key={day} type="button" onClick={() => onDay(ids, !on)} aria-pressed={on} data-testid="pick-day"
+                    aria-label={`${format(parseISO(day), 'EEEE MMMM d')}: ${ids.length} to bill`}
+                    className={cn('h-10 rounded-full text-xs font-bold transition-transform active:scale-90', on ? 'bg-[hsl(var(--sc-head))] text-[hsl(var(--sc-on-head))]' : 'bg-[hsl(var(--sc-head)/0.18)]')}>
+                    {i + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 // ── Writing one ────────────────────────────────────────────────────────────
@@ -85,6 +132,7 @@ function InvoiceForm({ initial, onSave, onCancel }: {
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [data.crewShifts, data.jobs, d.client, billed, today]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const pickDay = (ids: string[], on: boolean) => setPicked(prev => { const n = new Set(prev); for (const id of ids) { if (on) n.add(id); else n.delete(id); } return n; });
   const togglePick = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const addPicked = () => {
     const lines: InvoiceLine[] = [];
@@ -138,6 +186,10 @@ function InvoiceForm({ initial, onSave, onCancel }: {
             <p className="text-[11px] text-muted-foreground">No worked shifts for {d.client} left to bill.</p>
           ) : (
             <>
+              <PickDays
+                items={[...shifts.filter(j => !onThis.has(j.id)), ...crewOn.filter(s => !onThis.has(s.id))].map(x => ({ id: x.id, date: x.date }))}
+                picked={picked} onDay={pickDay} />
+              <p className="text-[10px] text-muted-foreground">Tap days above, or tick them here:</p>
               {shifts.filter(j => !onThis.has(j.id)).map(j => (
                 <label key={j.id} className="flex cursor-pointer items-center gap-2 text-xs">
                   <input type="checkbox" checked={picked.has(j.id)} onChange={() => togglePick(j.id)} />
@@ -239,6 +291,7 @@ function FromForm() {
 
 export default function InvoicesPage() {
   const { data, addInvoice, updateInvoice, deleteInvoice, addIncome, deleteIncome } = useData();
+  const navigate = useNavigate();
   const { prefs } = useUserPrefs();
   // Drafts as they stand now: their shift lines follow the shifts (see liveInvoice).
   const invoices = useMemo(() => {
@@ -343,6 +396,21 @@ export default function InvoicesPage() {
                       <span className={cn('mt-0.5 inline-block border px-1.5 text-[9px] text-mono font-bold uppercase', st.tone)}>{st.label}</span>
                     </div>
                   </div>
+                  {/* The days it bills: each opens on the calendar. */}
+                  {(() => {
+                    const days = invoiceDays(v, data.jobs, data.crewShifts ?? []);
+                    return days.length > 0 && (
+                      <div className="flex flex-wrap gap-1" data-testid="invoice-days">
+                        {days.map(day => (
+                          <button key={day} type="button" onClick={() => navigate(`/?day=${day}`)} data-testid="invoice-day"
+                            aria-label={`Open ${format(parseISO(day), 'EEEE MMMM d')} on the calendar`}
+                            className="min-h-[32px] rounded-full bg-[hsl(var(--sc-head)/0.18)] px-2.5 text-[11px] font-bold">
+                            📅 {format(parseISO(day), 'MMM d')}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   <div className="flex flex-wrap gap-1.5">
                     <Link to={`/invoices/${v.id}/print`} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Printer size={12} /> View / PDF</Link>
                     {v.status !== 'paid' && (
