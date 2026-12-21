@@ -13,6 +13,7 @@ import { CALENDAR_STYLE_KEY } from '@/components/RoundHome';
  */
 export const THEMES = [
   { id: 'round', name: 'Woodsy', note: 'Violet and moss', swatches: ['#d4ff3a', '#23e130', '#552bee', '#d30909'] },
+  { id: 'meadow', name: 'Meadow', note: 'Blue, yellow and green', swatches: ['#ffdd33', '#2fdc45', '#3373f0', '#ef2e1f'] },
   { id: 'neon', name: 'Neon', note: 'Hot pink and cyan', swatches: ['#ff52cc', '#0aff5a', '#c180ff', '#ff3d42'] },
   { id: 'mine', name: 'Colourful', note: 'Your own palette', swatches: ['#81747d', '#19f06b', '#c170ff', '#ff3333'] },
   { id: 'status', name: 'Status only', note: 'Colour just for money', swatches: ['#9aa3ff', '#4be38c', '#c170ff', '#ff3333'] },
