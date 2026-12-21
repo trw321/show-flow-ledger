@@ -311,6 +311,25 @@ export default function UnemploymentPage() {
 
   // The Excel download, cut to the sheets, columns and employers picked (see ClaimExcelPicker).
   const [excelOpen, setExcelOpen] = useState(false);
+  // Two jobs on one page, kept apart (owner, 2026-12-21): setting the claim
+  // up to apply (dates, stubs, employers, the Excel) and keeping it going once
+  // it's open (certifying, the work to report). Stubs handed in from the
+  // calendar open Set up; a certify heads-up opens Keep it going; otherwise
+  // the last one used, or Keep it going once certifying is switched on.
+  const [part, setPart] = useState<'setup' | 'keep'>(() => {
+    const st = location.state as { certify?: unknown; stubFiles?: unknown; stubText?: unknown } | null;
+    if (st?.stubFiles || st?.stubText) return 'setup';
+    if (st?.certify) return 'keep';
+    try {
+      const saved = localStorage.getItem('showflow-claim-part');
+      if (saved === 'setup' || saved === 'keep') return saved;
+    } catch { /* storage blocked: fall through */ }
+    return prefs.certify ? 'keep' : 'setup';
+  });
+  const pickPart = (next: 'setup' | 'keep') => {
+    setPart(next);
+    try { localStorage.setItem('showflow-claim-part', next); } catch { /* storage blocked */ }
+  };
   const claimSheets = (picks: ClaimExcelPicks) => {
     const weekRows: ClaimRow[] = weeks.flatMap((w): ClaimRow[] => {
       const base = { 'Work week ending': w.weekEnding, From: w.start, Through: w.end, 'Days worked': w.days };
@@ -378,9 +397,32 @@ export default function UnemploymentPage() {
       description="Your weeks and employers for the dates the claim asks about"
     >
       <div className="claim-calm mx-auto max-w-lg space-y-4" data-testid="claim-page">
-        {/* Certifying every two weeks: when it's due, and the weeks it covers. */}
-        <CertifyPanel weekEnd={range.weekEnd} />
-        {/* Pay stubs tied to no shift yet, near the top so they're found: each with the shifts its pay period holds. */}
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-secondary p-1" role="tablist" aria-label="Claim" data-testid="claim-parts">
+          {([['setup', '🚀 Set up the claim'], ['keep', '🔁 Keep it going']] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={part === id} onClick={() => pickPart(id)} data-testid={`claim-part-${id}`}
+              className={cn('min-h-[44px] rounded-full px-3 text-[13px] font-bold transition-colors',
+                part === id ? 'bg-[hsl(var(--sc-head))] text-[hsl(var(--sc-on-head))]' : 'text-muted-foreground')}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="px-1 text-[13px] text-muted-foreground" data-testid="claim-part-note">
+          {part === 'setup'
+            ? 'For applying: the dates the state asks about, your pay stubs, then your employers and weeks to copy or export.'
+            : 'Once the claim is open: certify every two weeks and report the work you did.'}
+        </p>
+
+        {part === 'keep' && (
+          <>
+            {/* Certifying every two weeks: when it's due, and the weeks it covers. */}
+            <CertifyPanel weekEnd={range.weekEnd} />
+            {/* Pay stubs tied to no shift yet: each with the shifts its pay period holds. */}
+            <StubSort />
+          </>
+        )}
+
+        {part === 'setup' && (<>
+        {/* Pay stubs tied to no shift yet, near the top so they're found. */}
         <StubSort />
 
         {/* The dates: one line once saved, the wheels when tapped (or when they run backwards). */}
@@ -555,7 +597,7 @@ export default function UnemploymentPage() {
               onCopy={(text, n) => void copyText(text, `Copied ${n} ${view === 'employers' ? 'employer' : payBy === 'payDate' ? 'pay date' : payBy === 'payWeek' ? 'pay week' : 'week'}${n === 1 ? '' : 's'}`)}
               trailing={(
                 <button type="button" onClick={() => setExcelOpen(o => !o)} aria-expanded={excelOpen} data-testid="excel-open"
-                  className={cn('pixel-button flex shrink-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-mono', excelOpen ? 'pick-on' : 'pick-off')}>
+                  className="pixel-button flex shrink-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-mono hot-pink">
                   <Download size={13} aria-hidden /> Excel
                 </button>
               )} />
@@ -835,6 +877,7 @@ export default function UnemploymentPage() {
             </p>
           </>
         )}
+        </>)}
       </div>
     </SpacePageWrapper>
   );

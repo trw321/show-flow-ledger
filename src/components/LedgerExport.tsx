@@ -65,9 +65,7 @@ export default function LedgerExport({ jobs, expenses, income, employers, payer 
   return (
     <div className="mt-2 w-full" data-testid="ledger-export">
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="ledger-export-open"
-        className={cn('flex w-full items-center justify-center gap-2 rounded-2xl border-2 px-4 py-2.5 text-xs font-bold transition-colors',
-          open ? 'border-[hsl(var(--sc-head))] bg-[hsl(var(--sc-head)/0.12)] text-[hsl(var(--sc-head))] shadow-[0_0_14px_hsl(var(--sc-head)/0.4)]'
-            : 'border-border/50 bg-secondary/10 text-foreground hover:bg-secondary/20')}>
+        className="hot-pink flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-bold transition-transform active:scale-[0.98]">
         <span aria-hidden>📊</span> Export to Excel
         <ChevronDown size={14} className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
@@ -143,7 +141,7 @@ export default function LedgerExport({ jobs, expenses, income, employers, payer 
               {kept.length} row{kept.length === 1 ? '' : 's'} · {columns.length} column{columns.length === 1 ? '' : 's'}
             </p>
             <button type="button" onClick={download} disabled={kept.length === 0 || columns.length === 0} data-testid="ledger-download"
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-dot-upcoming py-2.5 text-xs font-bold text-[hsl(var(--sc-page))] shadow-[0_0_16px_hsl(var(--dot-upcoming)/0.6)] transition-transform active:scale-[0.98] disabled:opacity-40 disabled:shadow-none">
+              className="flex w-full items-center justify-center gap-2 hot-pink min-h-[48px] rounded-full px-4 text-sm font-bold transition-transform active:scale-[0.98] disabled:opacity-40">
               <Download size={14} aria-hidden /> Download my Excel
             </button>
           </div>

@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { Camera, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
@@ -64,11 +63,10 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
   return (
     <div className="w-full" data-testid="catch-all">
       {!aiOff && (
+        // One slim row: the writing, then 📎 🎙️, and ✨ to read once there is
+        // something to read (2026-12-21: no outline, no empty second line).
         <div
-          className={cn(
-            'rounded-2xl border-2 border-dashed border-[hsl(var(--sc-head)/0.45)] bg-[hsl(var(--sc-head)/0.05)] p-2 transition-colors',
-            'focus-within:border-[hsl(var(--sc-head)/0.8)] focus-within:bg-[hsl(var(--sc-head)/0.08)]',
-          )}
+          className="flex items-end gap-1 rounded-[26px] bg-[hsl(var(--sc-head)/0.10)] p-1 pl-3 transition-colors focus-within:bg-[hsl(var(--sc-head)/0.16)]"
         >
           <textarea
             ref={textRef}
@@ -79,42 +77,42 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
               const file = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
               if (file) { e.preventDefault(); onPhoto(file); }
             }}
-            rows={text.includes('\n') ? 4 : 2}
-            placeholder="Feed me job offers, hours, and pay here"
-            aria-label="Feed me job offers, hours, and pay here"
-            className="block w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed md:text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
+            rows={text.includes('\n') || text.length > 60 ? 4 : 1}
+            placeholder="Feed me job offers, hours, pay and plans"
+            aria-label="Feed me job offers, hours, pay and plans"
+            className="block min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-snug text-foreground placeholder:text-muted-foreground/80 placeholder:text-[13px] scrollbar-none focus:outline-none md:text-[13px]"
             data-testid="catch-all-text"
           />
-          <div className="flex items-center justify-end gap-2 px-1 pt-1">
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="flex items-center gap-1 min-h-[44px] rounded-full px-3 text-sm font-semibold text-muted-foreground hover:text-foreground"
-              aria-label="Upload a screenshot, photo, PDF or pay stub"
-              data-testid="catch-all-photo"
-            >
-              <Camera size={14} aria-hidden /> Upload
-            </button>
-            <button
-              type="button"
-              onClick={talk}
-              aria-pressed={listening}
-              aria-label={listening ? 'Listening' : 'Talk instead of typing'}
-              className={cn('rounded-full px-2 py-0.5 text-lg leading-none transition-transform active:scale-90', listening && 'animate-pulse')}
-              data-testid="catch-all-voice"
-            >
-              🎙️
-            </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-lg transition-transform active:scale-90"
+            aria-label="Upload a screenshot, photo, PDF or pay stub"
+            data-testid="catch-all-photo"
+          >
+            📎
+          </button>
+          <button
+            type="button"
+            onClick={talk}
+            aria-pressed={listening}
+            aria-label={listening ? 'Listening' : 'Talk instead of typing'}
+            className={cn('flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-lg transition-transform active:scale-90', listening && 'animate-pulse')}
+            data-testid="catch-all-voice"
+          >
+            🎙️
+          </button>
+          {text.trim() && (
             <button
               type="button"
               onClick={read}
-              disabled={!text.trim()}
-              className="flex items-center gap-1 rounded-full bg-[hsl(var(--sc-head))] min-h-[44px] px-4 text-sm font-bold text-[hsl(var(--sc-on-head))] disabled:opacity-30"
+              aria-label="Read it"
+              className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-[hsl(var(--sc-head))] px-4 text-sm font-bold text-[hsl(var(--sc-on-head))] transition-transform active:scale-95"
               data-testid="catch-all-read"
             >
-              <Sparkles size={13} aria-hidden /> Read it
+              ✨ Read
             </button>
-          </div>
+          )}
           <input
             ref={fileRef}
             type="file"

@@ -3926,19 +3926,7 @@ export default function CalendarPage() {
     <SpacePageWrapper
       bleed
       title="Calendar"
-      description={<span className="hidden sm:inline">{`Your ${viewMode} at a glance`}</span>}
-      action={
-        // One open box for everything coming in: an offer, hours, a plan, as
-        // text or a photo. The reader works out which.
-        <CatchAllBox
-          aiOff={!!prefs.aiFreeMode}
-          onRead={text => setIntakeSeed({ text, n: Date.now() })}
-          onPhoto={photo => setIntakeSeed({ photo, n: Date.now() })}
-          // The claim's stub reader: cover-up (and Turn), then every paycheck on it to confirm.
-          onStub={files => navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles(files) } })}
-          onByHand={what => (what === 'shift' ? setIntakeSeed({ manual: true, n: Date.now() }) : what === 'hours' ? setQuickAddHoursOpen(true) : setQuickAddOpen(true))}
-        />
-      }
+      description="your work and play page"
     >
         <LiveWorkPay />
 
@@ -4402,6 +4390,20 @@ export default function CalendarPage() {
           <ConferenceWatch conferences={conferences} onOpen={openConferences} />
         </>
       )}
+
+      {/* One open box for everything coming in: an offer, hours, pay, a plan,
+          as text or a photo; the reader works out which. Under the calendar
+          since 2026-12-21, so the month comes first. */}
+      <div className="mt-4">
+        <CatchAllBox
+          aiOff={!!prefs.aiFreeMode}
+          onRead={text => setIntakeSeed({ text, n: Date.now() })}
+          onPhoto={photo => setIntakeSeed({ photo, n: Date.now() })}
+          // The claim's stub reader: cover-up (and Turn), then every paycheck on it to confirm.
+          onStub={files => navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles(files) } })}
+          onByHand={what => (what === 'shift' ? setIntakeSeed({ manual: true, n: Date.now() }) : what === 'hours' ? setQuickAddHoursOpen(true) : setQuickAddOpen(true))}
+        />
+      </div>
 
       {/* ── Week by week ──────────────────────────────────────────────────── */}
       {weekRows.some(w => w.shifts > 0) && (

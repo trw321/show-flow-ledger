@@ -100,12 +100,12 @@ export default function ClaimExcelPicker({ employers, hasStubs, onDownload, onCo
       <div className="flex gap-2">
         {onCopy && (
           <button type="button" disabled={!ready} onClick={() => onCopy(picks)} data-testid="excel-copy"
-            className="pixel-button pick-on flex flex-1 items-center justify-center gap-1.5 py-2 text-xs font-bold text-mono disabled:opacity-40">
+            className="pixel-button hot-pink flex flex-1 items-center justify-center gap-1.5 py-2 text-xs font-bold text-mono disabled:opacity-40">
             <Copy size={14} aria-hidden /> Copy for Google Sheets
           </button>
         )}
         <button type="button" disabled={!ready} onClick={() => onDownload(picks)} data-testid="excel-download"
-          className="pixel-button pick-off flex flex-1 items-center justify-center gap-1.5 py-2 text-xs font-bold text-mono disabled:opacity-40">
+          className="pixel-button hot-pink flex flex-1 items-center justify-center gap-1.5 py-2 text-xs font-bold text-mono disabled:opacity-40">
           <Download size={14} aria-hidden /> Download Excel
         </button>
       </div>

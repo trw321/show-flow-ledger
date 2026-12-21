@@ -854,6 +854,12 @@
 /* Big amounts go with the headings. */
 [data-scheme="round"] :is(p.text-2xl, p.text-3xl) { font-family: var(--font-display); font-weight: 800; letter-spacing: normal; }
 
+/* Highlighter pink, glowing, for the export buttons (owner, 2026-12-16, and
+   again 2026-12-21: glowing everywhere, the calm claim page too). The same in
+   every colour scheme. !important so a pixel or pick class can't grey it. */
+.hot-pink { background: hsl(318 100% 62%) !important; color: hsl(300 60% 8%) !important; box-shadow: 0 0 18px hsl(318 100% 62% / 0.7), 0 0 4px hsl(318 100% 75% / 0.9) !important; border-color: transparent !important; }
+.hot-pink:disabled { box-shadow: none !important; }
+
 /* ───────────────────────────────────────────────────────────────────────
    Neon: the shapes. Outside any layer, like Violet round's above. Lines and
    writing are lit tubes; what you tap is pink.
