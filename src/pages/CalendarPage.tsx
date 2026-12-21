@@ -93,6 +93,7 @@ import { markedPaidPayment } from '@/lib/markPaid';
 import { fittingNet, settledPaystub } from '@/lib/stubRead';
 import { isSavingsPlanPayout, LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import NewGigPage from '@/pages/NewGigPage';
+import RoundHome, { wantsRoundHome, type DayTone } from '@/components/RoundHome';
 import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
@@ -3922,6 +3923,26 @@ export default function CalendarPage() {
   };
   const daySwipe = useSwipe(() => navigateDay(-1), () => navigateDay(1));
 
+  // Violet round's calendar home (owner, 2026-12-09) in place of the grid,
+  // unless the lined calendar is picked in Settings.
+  const [roundHome] = useState(wantsRoundHome);
+  const roundUpNext = useMemo(() => {
+    const todayKey = localToday();
+    const ahead = data.jobs
+      .filter(j => j.status !== 'cancelled' && /^\d{4}-\d{2}-\d{2}$/.test(j.date ?? '') && j.date >= todayKey && !(netHoursWorked(j) > 0))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const next = ahead[0];
+    if (!next) return null;
+    const key = projectKeyOf.get(next.id) ?? next.id;
+    const project = ahead.filter(j => (projectKeyOf.get(j.id) ?? j.id) === key);
+    return { job: next, days: [...new Set(project.map(j => j.date))], pay: project.reduce((sum, j) => sum + (jobPay[j.id] ?? 0), 0) };
+  }, [data.jobs, projectKeyOf, jobPay]);
+  const roundToneOf = (jobs: Job[]): DayTone => {
+    const tone = moneyTone(jobs, paidJobIds, latePayIds);
+    return tone === 'text-dot-paid' ? 'paid' : tone === 'text-dot-late' ? 'late' : tone === 'text-dot-overdue' ? 'overdue' : tone === 'text-dot-pending' ? 'pending' : 'upcoming';
+  };
+  const roundColourOf = (j: Job) => employerColour(projectNameOf.get(projectKeyOf.get(j.id) ?? j.id) ?? j.client ?? '');
+
   return (
     <SpacePageWrapper
       bleed
@@ -4028,6 +4049,21 @@ export default function CalendarPage() {
       <MoneyRain active={rainActive} />
       <MoneyRain burst={partyBurst} party />
 
+      {roundHome ? (
+        <RoundHome
+          today={new Date()}
+          jobsByDate={jobsByDate}
+          colourOf={roundColourOf}
+          toneOf={roundToneOf}
+          monthPaid={monthStats.paid}
+          monthTotal={monthStats.total}
+          upNext={roundUpNext}
+          onDay={key => setSelectedDate(key)}
+          onJob={openShift}
+          shownMonth={currentDate}
+          onMonth={setCurrentDate}
+        />
+      ) : (<>
       <div className="flex items-center gap-1.5 mb-3" data-testid="calendar-buttons">
         <div className="flex flex-1 bg-secondary/30 rounded-lg p-0.5">
           <button onClick={() => {
@@ -4390,6 +4426,7 @@ export default function CalendarPage() {
           <ConferenceWatch conferences={conferences} onOpen={openConferences} />
         </>
       )}
+      </>)}
 
       {/* One open box for everything coming in: an offer, hours, pay, a plan,
           as text or a photo; the reader works out which. Under the calendar
