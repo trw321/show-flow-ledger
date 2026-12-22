@@ -229,8 +229,8 @@ const MAX_IDS_PER_DELETE = 100;
 
 // The generated types describe each table separately; the sync treats them
 // all alike, and they all have the columns it touches. Each list is stored
-// under its own name, but for crew shifts, whose table is crew_shifts.
-const DB_TABLE: Partial<Record<LedgerTable, string>> = { crewShifts: 'crew_shifts' };
+// under its own name, but for crew shifts and gear rentals.
+const DB_TABLE: Partial<Record<LedgerTable, string>> = { crewShifts: 'crew_shifts', gearRentals: 'gear_rentals' };
 const from = (table: LedgerTable) => supabase.from((DB_TABLE[table] ?? table) as 'jobs');
 
 async function pullTable(table: LedgerTable, userId: string, since?: string): Promise<Row[]> {

@@ -19,7 +19,7 @@ import { setAIOff } from '@/lib/aiSwitch';
 // Calendar and Pay are core to the app now, not something to hide. Down to
 // just the genuinely optional secondary features.
 // 'income' was the Money page, gone 2026-12-01: an old saved one is ignored.
-export type TabKey = 'expenses' | 'payouts' | 'crew' | 'invoices' | 'network' | 'benefits';
+export type TabKey = 'expenses' | 'payouts' | 'crew' | 'invoices' | 'gear' | 'network' | 'benefits';
 
 export type WorkerType = 'w2' | '1099' | 'boss' | 'custom';
 
@@ -78,14 +78,15 @@ export const TAB_LABELS: Record<TabKey, { label: string; description: string }> 
   payouts:  { label: 'Pay Outs', description: 'What you have paid your crew. On the Crew tab' },
   crew:     { label: 'Crew',     description: 'Your people and their schedules (boss)' },
   invoices: { label: 'Invoices', description: 'Bill clients for your shifts and your crew (1099, boss). On the Business tab' },
+  gear:     { label: 'Gear', description: 'Rent out your equipment (1099, boss). On the Business tab' },
   network:  { label: 'Network',  description: 'The people you know in the business, on a map' },
   benefits: { label: 'Benefits', description: 'Union health & welfare coverage, and Year of Service' },
 };
 
 export const WORKER_PRESETS: Record<'w2' | '1099' | 'boss', Record<TabKey, boolean>> = {
-  w2:     { expenses: false, payouts: false, crew: false, invoices: false, network: true, benefits: true },
-  '1099': { expenses: true,  payouts: false, crew: false, invoices: true, network: true, benefits: true },
-  boss:   { expenses: true,  payouts: true,  crew: true,  invoices: true, network: true, benefits: true },
+  w2:     { expenses: false, payouts: false, crew: false, invoices: false, gear: false, network: true, benefits: true },
+  '1099': { expenses: true,  payouts: false, crew: false, invoices: true, gear: true, network: true, benefits: true },
+  boss:   { expenses: true,  payouts: true,  crew: true,  invoices: true, gear: true, network: true, benefits: true },
 };
 
 const DEFAULT_PREFS: UserPrefs = { workerType: '1099', tabs: WORKER_PRESETS['1099'], payer: EMPTY_PROFILE, aiFreeMode: false, contacts: [], conferences: [], reminders: {}, claimStubs: [], claimEmployers: {}, claimChecked: [], claimLeftOut: [], taxPayments: [], crewAnswers: {} };

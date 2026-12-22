@@ -469,49 +469,58 @@ export type Database = {
           assigned_job_id: string | null
           category: string
           created_at: string
+          day_rate: number | null
           deleted_at: string | null
           id: string
           modified_at: string | null
           name: string
           notes: string
           purchase_date: string | null
+          quantity: number | null
           serial_number: string | null
           status: string
           updated_at: string
           user_id: string
           value: number | null
+          week_rate: number | null
         }
         Insert: {
           assigned_job_id?: string | null
           category?: string
           created_at?: string
+          day_rate?: number | null
           deleted_at?: string | null
           id?: string
           modified_at?: string | null
           name: string
           notes?: string
           purchase_date?: string | null
+          quantity?: number | null
           serial_number?: string | null
           status?: string
           updated_at?: string
           user_id: string
           value?: number | null
+          week_rate?: number | null
         }
         Update: {
           assigned_job_id?: string | null
           category?: string
           created_at?: string
+          day_rate?: number | null
           deleted_at?: string | null
           id?: string
           modified_at?: string | null
           name?: string
           notes?: string
           purchase_date?: string | null
+          quantity?: number | null
           serial_number?: string | null
           status?: string
           updated_at?: string
           user_id?: string
           value?: number | null
+          week_rate?: number | null
         }
         Relationships: [
           {
@@ -522,6 +531,66 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      gear_rentals: {
+        Row: {
+          back_on: string | null
+          client: string
+          created_at: string
+          deleted_at: string | null
+          deposit: number | null
+          deposit_back: boolean | null
+          end_date: string
+          id: string
+          items: Json
+          modified_at: string | null
+          notes: string | null
+          out_on: string | null
+          phone: string | null
+          price: number | null
+          start_date: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          back_on?: string | null
+          client: string
+          created_at?: string
+          deleted_at?: string | null
+          deposit?: number | null
+          deposit_back?: boolean | null
+          end_date: string
+          id: string
+          items?: Json
+          modified_at?: string | null
+          notes?: string | null
+          out_on?: string | null
+          phone?: string | null
+          price?: number | null
+          start_date: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          back_on?: string | null
+          client?: string
+          created_at?: string
+          deleted_at?: string | null
+          deposit?: number | null
+          deposit_back?: boolean | null
+          end_date?: string
+          id?: string
+          items?: Json
+          modified_at?: string | null
+          notes?: string | null
+          out_on?: string | null
+          phone?: string | null
+          price?: number | null
+          start_date?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       events: {
         Row: {

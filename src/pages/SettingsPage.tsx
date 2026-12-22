@@ -53,7 +53,7 @@ const WORKER_OPTIONS: { type: 'w2' | '1099' | 'boss'; label: string; subtitle: s
   },
 ];
 
-const TAB_ORDER: TabKey[] = ['expenses', 'invoices', 'crew', 'payouts', 'benefits', 'network'];
+const TAB_ORDER: TabKey[] = ['expenses', 'invoices', 'gear', 'crew', 'payouts', 'benefits', 'network'];
 
 // Signing in is optional and changes nothing about how the app works — it
 // adds sync. Until then everything lives in this browser, which is worth
@@ -542,7 +542,7 @@ export default function SettingsPage() {
           <div>
             <p className="text-sm font-medium">Clear All Data</p>
             <p className="text-[10px] text-muted-foreground mt-0.5">
-              Permanently delete all jobs, income, expenses, and equipment{user ? ' — on every device signed in to this account' : ''}
+              Permanently delete all jobs, income, expenses, equipment and gear rentals{user ? ' — on every device signed in to this account' : ''}
             </p>
           </div>
           <AlertDialog>
@@ -557,7 +557,7 @@ export default function SettingsPage() {
                 <AlertDialogDescription>
                   {user
                     ? 'This deletes everything from your account, and from every device signed in to it. This cannot be undone.'
-                    : 'This will permanently delete all jobs, expenses, income, and equipment. This cannot be undone.'}
+                    : 'This will permanently delete all jobs, expenses, income, equipment and gear rentals. This cannot be undone.'}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

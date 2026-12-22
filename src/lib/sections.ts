@@ -13,6 +13,7 @@ export const SECTION_GROUPS: SectionGroup[] = [
   { id: 'business', label: 'Business', pages: [
     { tab: 'invoices', to: '/invoices', label: 'Invoices' },
     { tab: 'expenses', to: '/expenses', label: 'Expenses' },
+    { tab: 'gear', to: '/gear', label: 'Gear' },
   ] },
   { id: 'crew', label: 'Crew', pages: [
     { tab: 'crew', to: '/crew', label: 'Crew' },

@@ -4,7 +4,7 @@ import type { AppData } from './store';
 
 const USER = 'user-1';
 
-const empty: AppData = { jobs: [], expenses: [], income: [], equipment: [], employers: [], events: [], payouts: [], crew: [], crewShifts: [], invoices: [] };
+const empty: AppData = { jobs: [], expenses: [], income: [], equipment: [], employers: [], events: [], payouts: [], crew: [], crewShifts: [], invoices: [], gearRentals: [] };
 
 const rowsFor = (data: Partial<AppData>, table: string) => {
   const all = buildRows({ ...empty, ...data }, USER);
@@ -147,7 +147,7 @@ describe('backup → restore round trip', () => {
                   dismissedSuggestions: [{ field: 'estimatedTaxPercent', skipsRemaining: 1, dismissedAt: '2026-09-16' }] }],
     events: [{ id: 'v1', title: 'Dentist', date: '2026-09-15', createdAt: '2026-01-01' }],
     payouts: [{ id: 'o1', workerName: 'Sam', amount: 450, date: '2026-09-12', jobRef: '2026-2956', method: 'venmo', notes: 'load out', createdAt: '2026-01-01' }],
-    crew: [], crewShifts: [], invoices: [],
+    crew: [], crewShifts: [], invoices: [], gearRentals: [],
   };
 
   const roundTrip = (data: AppData): AppData =>
@@ -338,12 +338,22 @@ describe('every field survives the trip to the database and back', () => {
     lines: [{ description: 'Oct 10 · Gala', quantity: 9, rate: 52, amount: 494, jobId: 'j1' }, { description: 'Jamie', quantity: 10, rate: 55, amount: 550, crewShiftId: 's1' }],
     status: 'paid', paidIncomeIds: ['i1'], createdAt: '2026-10-01T00:00:00.000Z', modifiedAt: '2026-10-02T00:00:00.000Z',
   };
-  const back = fromRows(Object.fromEntries(buildRows({ ...empty, jobs: [job], employers: [employer], income: [income], crew: [member], crewShifts: [booking], invoices: [invoice] }, USER)));
+  const gear: AppData['equipment'][number] = {
+    id: '9a000000-0000-4000-8000-000000000001', name: 'Wireless mic', category: 'Audio', status: 'available', notes: 'case 2',
+    serialNumber: 'S1', purchaseDate: '2025-02-01', value: 600, quantity: 4, dayRate: 40, weekRate: 120, createdAt: '2026-12-01T00:00:00.000Z',
+  };
+  const rental: AppData['gearRentals'][number] = {
+    id: '9a000000-0000-4000-8000-000000000002', client: 'Odeum', phone: '4155550100', startDate: '2026-12-23', endDate: '2026-12-25',
+    items: [{ equipmentId: gear.id, name: 'Wireless mic', quantity: 2, dayRate: 40, weekRate: 120 }], price: 200, deposit: 100, depositBack: true,
+    outOn: '2026-12-23', backOn: '2026-12-25', notes: 'one clip missing', createdAt: '2026-12-01T00:00:00.000Z',
+  };
+  const back = fromRows(Object.fromEntries(buildRows({ ...empty, equipment: [gear], gearRentals: [rental], jobs: [job], employers: [employer], income: [income], crew: [member], crewShifts: [booking], invoices: [invoice] }, USER)));
 
   it('keeps every field of a shift', () => expect(back.jobs[0]).toEqual(job));
   it('keeps every field of an employer', () => expect(back.employers[0]).toEqual(employer));
   it('keeps every field of a payment', () => expect(back.income[0]).toEqual(income));
   it('keeps every field of a crew member', () => expect(back.crew[0]).toEqual(member));
   it('keeps every field of a crew shift', () => expect(back.crewShifts[0]).toEqual(booking));
+  it('keeps every field of gear and of a rental', () => { expect(back.equipment[0]).toEqual(gear); expect(back.gearRentals[0]).toEqual(rental); });
   it('keeps every field of an invoice', () => expect(back.invoices[0]).toEqual(invoice));
 });

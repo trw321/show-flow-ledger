@@ -10,6 +10,7 @@ import ExpensesPage from '@/pages/ExpensesPage';
 import PayOutsPage from '@/pages/PayOutsPage';
 import CrewPage from '@/pages/CrewPage';
 import InvoicesPage from '@/pages/InvoicesPage';
+import GearPage from '@/pages/GearPage';
 import NetworkPage from '@/pages/NetworkPage';
 import BenefitsPage from '@/pages/BenefitsPage';
 import UnemploymentPage from '@/pages/UnemploymentPage';
@@ -49,6 +50,7 @@ export default function App() {
             <Route path="/income" element={<Navigate to="/" replace />} />
             <Route path="/payouts" element={<PayOutsPage />} />
             <Route path="/crew" element={<CrewPage />} />
+            <Route path="/gear" element={<GearPage />} />
             <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="/network" element={<NetworkPage />} />
             <Route path="/benefits" element={<BenefitsPage />} />

@@ -1,4 +1,4 @@
-import type { AppData, Job, Expense, Income, Equipment, Employer, CalendarEvent, PayOut, CrewMember, CrewShift, Invoice } from './store';
+import type { AppData, Job, Expense, Income, Equipment, Employer, CalendarEvent, PayOut, CrewMember, CrewShift, Invoice, GearRental } from './store';
 import type { LedgerTable } from './ledgerDiff';
 
 // The mapping between the ledger and the database, in both directions. Kept
@@ -99,7 +99,8 @@ const equipmentRow = (q: Equipment, userId: string) => ({
   id: q.id, user_id: userId, name: q.name, category: q.category,
   serial_number: orNull(q.serialNumber), purchase_date: orNull(q.purchaseDate),
   value: orNull(q.value), status: q.status, assigned_job_id: orNull(q.assignedJobId),
-  notes: orDefault(q.notes, ''), created_at: q.createdAt,
+  notes: orDefault(q.notes, ''), quantity: orNull(q.quantity),
+  day_rate: orNull(q.dayRate), week_rate: orNull(q.weekRate), created_at: q.createdAt,
   ...syncColumns(q),
 });
 
@@ -179,6 +180,14 @@ const crewShiftRow = (s: CrewShift, userId: string) => ({
   ...syncColumns(s),
 });
 
+const gearRentalRow = (r: GearRental, userId: string) => ({
+  id: r.id, user_id: userId, client: r.client, phone: orNull(r.phone),
+  start_date: r.startDate, end_date: r.endDate, items: r.items ?? [],
+  price: orNull(r.price), deposit: orNull(r.deposit), deposit_back: orNull(r.depositBack),
+  out_on: orNull(r.outOn), back_on: orNull(r.backOn), notes: orNull(r.notes), created_at: r.createdAt,
+  ...syncColumns(r),
+});
+
 const invoiceRow = (v: Invoice, userId: string) => ({
   id: v.id, user_id: userId, number: v.number, client: v.client,
   client_email: orNull(v.clientEmail), client_address: orNull(v.clientAddress),
@@ -204,6 +213,7 @@ export function buildRows(data: AppData, userId: string): [LedgerTable, Record<s
     ['crew', (data.crew ?? []).map(c => crewRow(c, userId))],
     ['crewShifts', (data.crewShifts ?? []).map(s => crewShiftRow(s, userId))],
     ['invoices', (data.invoices ?? []).map(v => invoiceRow(v, userId))],
+    ['gearRentals', (data.gearRentals ?? []).map(r => gearRentalRow(r, userId))],
   ];
 }
 
@@ -300,6 +310,17 @@ const toEquipment = (r: Row): Equipment => ({
   serialNumber: und(r.serial_number as string), purchaseDate: und(r.purchase_date as string),
   value: und(r.value as number), status: r.status as Equipment['status'],
   assignedJobId: und(r.assigned_job_id as string), notes: (r.notes as string) ?? '',
+  quantity: und(r.quantity as number), dayRate: und(r.day_rate as number), weekRate: und(r.week_rate as number),
+  createdAt: r.created_at as string,
+  modifiedAt: editedAt(r),
+});
+
+const toGearRental = (r: Row): GearRental => ({
+  id: r.id as string, client: r.client as string, phone: und(r.phone as string),
+  startDate: r.start_date as string, endDate: r.end_date as string,
+  items: (r.items as GearRental['items'] | null) ?? [],
+  price: und(r.price as number), deposit: und(r.deposit as number), depositBack: und(r.deposit_back as boolean),
+  outOn: und(r.out_on as string), backOn: und(r.back_on as string), notes: und(r.notes as string),
   createdAt: r.created_at as string,
   modifiedAt: editedAt(r),
 });
@@ -412,19 +433,20 @@ export function fromRows(raw: Record<string, Row[]>): AppData {
     crew: (raw.crew ?? []).map(toCrew),
     crewShifts: (raw.crewShifts ?? []).map(toCrewShift),
     invoices: (raw.invoices ?? []).map(toInvoice),
+    gearRentals: (raw.gearRentals ?? []).map(toGearRental),
   };
 }
 
 const BUILDERS: { [T in LedgerTable]: (record: never, userId: string) => Record<string, unknown> } = {
   jobs: jobRow, expenses: expenseRow, income: incomeRow, equipment: equipmentRow,
   employers: employerRow, events: eventRow, payouts: payoutRow,
-  crew: crewRow, crewShifts: crewShiftRow, invoices: invoiceRow,
+  crew: crewRow, crewShifts: crewShiftRow, invoices: invoiceRow, gearRentals: gearRentalRow,
 };
 
 const READERS: { [T in LedgerTable]: (row: Row) => unknown } = {
   jobs: toJob, expenses: toExpense, income: toIncome, equipment: toEquipment,
   employers: toEmployer, events: toEvent, payouts: toPayout,
-  crew: toCrew, crewShifts: toCrewShift, invoices: toInvoice,
+  crew: toCrew, crewShifts: toCrewShift, invoices: toInvoice, gearRentals: toGearRental,
 };
 
 /** One ledger record as the row that stores it. */

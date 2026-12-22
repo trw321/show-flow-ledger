@@ -19,6 +19,7 @@ export function describeLedger(data: AppData): string {
     data.crew?.length && plural(data.crew.length, 'crew member'),
     data.crewShifts?.length && plural(data.crewShifts.length, 'crew shift'),
     data.invoices?.length && plural(data.invoices.length, 'invoice'),
+    data.gearRentals?.length && plural(data.gearRentals.length, 'gear rental'),
   ].filter(Boolean) as string[];
   if (parts.length <= 1) return parts[0] ?? 'nothing';
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;

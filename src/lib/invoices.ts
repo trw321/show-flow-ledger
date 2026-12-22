@@ -1,8 +1,9 @@
 import { format, parseISO } from 'date-fns';
-import type { CrewMember, CrewShift, Employer, Invoice, InvoiceLine, Job } from './store';
+import type { CrewMember, CrewShift, Employer, GearRental, Invoice, InvoiceLine, Job } from './store';
 import { jobPayBreakdown, netHoursWorked } from './payCalc';
 import { EMPTY_PROFILE, type PayerProfile } from './payerProfile';
 import { projectKeysFor } from './projectGrouping';
+import { itemsText, rentalDates, rentalPrice } from './gearRental';
 import { crewShiftBillRate, crewShiftHours } from './crew';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -47,17 +48,19 @@ export function invoiceOfJob(invoices: Invoice[]): Map<string, Invoice> {
   return out;
 }
 
-export function alreadyInvoiced(invoices: Invoice[], except?: string): { jobs: Map<string, string>; crewShifts: Map<string, string> } {
+export function alreadyInvoiced(invoices: Invoice[], except?: string): { jobs: Map<string, string>; crewShifts: Map<string, string>; rentals: Map<string, string> } {
   const jobs = new Map<string, string>();
   const crewShifts = new Map<string, string>();
+  const rentals = new Map<string, string>();
   for (const v of invoices) {
     if (v.id === except) continue;
     for (const l of v.lines) {
       if (l.jobId) jobs.set(l.jobId, v.number);
       if (l.crewShiftId) crewShifts.set(l.crewShiftId, v.number);
+      if (l.rentalId) rentals.set(l.rentalId, v.number);
     }
   }
-  return { jobs, crewShifts };
+  return { jobs, crewShifts, rentals };
 }
 
 /**
@@ -92,6 +95,11 @@ export function lineForCrewShift(shift: CrewShift, member: CrewMember | undefine
   };
 }
 
+/** A gear rental as an invoice line: its days, what went out, and the price. */
+export function lineForRental(r: GearRental): InvoiceLine {
+  return { description: `${rentalDates(r)} · Gear rental: ${itemsText(r.items)}`, amount: rentalPrice(r), rentalId: r.id };
+}
+
 /**
  * A draft as it stands now: each line billing a shift of yours or a crew
  * shift worked out again from that shift, so changing the shift's hours,
@@ -106,13 +114,17 @@ export function liveInvoice<V extends Pick<Invoice, 'status' | 'lines'>>(invoice
   payer?: PayerProfile;
   crew?: CrewMember[];
   crewShifts?: CrewShift[];
+  gearRentals?: GearRental[];
 }): V {
   if (invoice.status !== 'draft') return invoice;
   let changed = false;
   const lines = invoice.lines.map(l => {
     if (l.byHand) return l;
     let fresh: InvoiceLine | undefined;
-    if (l.crewShiftId) {
+    if (l.rentalId) {
+      const r = ctx.gearRentals?.find(x => x.id === l.rentalId);
+      if (r) fresh = lineForRental(r);
+    } else if (l.crewShiftId) {
       const s = ctx.crewShifts?.find(x => x.id === l.crewShiftId);
       if (s) fresh = lineForCrewShift(s, ctx.crew?.find(m => m.id === s.crewId), s.jobId ? ctx.jobs.find(j => j.id === s.jobId) : undefined);
     } else if (l.jobId) {

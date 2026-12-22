@@ -17,7 +17,8 @@ import type { Invoice, InvoiceLine } from '@/lib/store';
 import { effectiveHoursWorked } from '@/lib/payCalc';
 import { nameSimilarity } from '@/lib/employerMatch';
 import { crewShiftWorked } from '@/lib/crew';
-import { alreadyInvoiced, invoiceDays, invoiceOverdue, invoiceTotal, lineForCrewShift, lineForShift, liveInvoice, nextInvoiceNumber, paymentsForInvoice } from '@/lib/invoices';
+import { itemsText, rentalDates, rentalPrice } from '@/lib/gearRental';
+import { alreadyInvoiced, invoiceDays, invoiceOverdue, invoiceTotal, lineForCrewShift, lineForRental, lineForShift, liveInvoice, nextInvoiceNumber, paymentsForInvoice } from '@/lib/invoices';
 import { localToday, showDay } from '@/lib/today';
 import { cn } from '@/lib/utils';
 import { roundHours } from '@/lib/hoursFormat';
@@ -101,11 +102,11 @@ function InvoiceForm({ initial, onSave, onCancel }: {
   const { prefs } = useUserPrefs();
   const [d, setD] = useState<Draft>(initial);
   const set = (patch: Partial<Draft>) => setD(prev => ({ ...prev, ...patch }));
-  const setLine = (i: number, patch: Partial<InvoiceLine>) => set({ lines: d.lines.map((l, j) => (j === i ? { ...l, ...patch, ...(l.jobId || l.crewShiftId ? { byHand: true } : {}) } : l)) });
+  const setLine = (i: number, patch: Partial<InvoiceLine>) => set({ lines: d.lines.map((l, j) => (j === i ? { ...l, ...patch, ...(l.jobId || l.crewShiftId || l.rentalId ? { byHand: true } : {}) } : l)) });
   /** A line typed over goes back to following its shift. */
   const followAgain = (i: number) => {
     const { byHand: _, ...l } = d.lines[i];
-    const fresh = liveInvoice({ status: 'draft' as const, lines: [l] }, { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts }).lines[0];
+    const fresh = liveInvoice({ status: 'draft' as const, lines: [l] }, { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts, gearRentals: data.gearRentals }).lines[0];
     set({ lines: d.lines.map((x, j) => (j === i ? fresh : x)) });
   };
   // Hours or rate changed by hand: the amount follows them.
@@ -116,7 +117,7 @@ function InvoiceForm({ initial, onSave, onCancel }: {
 
   const clients = useMemo(() => [...new Set([...data.employers.map(e => e.name), ...data.jobs.map(j => j.client)].filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [data.employers, data.jobs]);
   const billed = useMemo(() => alreadyInvoiced(data.invoices ?? [], initial.id), [data.invoices, initial.id]);
-  const onThis = new Set(d.lines.flatMap(l => [l.jobId, l.crewShiftId]).filter(Boolean) as string[]);
+  const onThis = new Set(d.lines.flatMap(l => [l.jobId, l.crewShiftId, l.rentalId]).filter(Boolean) as string[]);
   const today = localToday();
 
   // This client's worked shifts, not billed yet.
@@ -131,6 +132,10 @@ function InvoiceForm({ initial, onSave, onCancel }: {
       .filter(s => s.jobId && theirJobs.has(s.jobId) && crewShiftWorked(s, today) && !billed.crewShifts.has(s.id))
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [data.crewShifts, data.jobs, d.client, billed, today]);
+  // Gear this client rented, billable before it goes out too.
+  const rented = useMemo(() => !d.client.trim() ? [] : (data.gearRentals ?? [])
+    .filter(r => sameClient(r.client, d.client) && !billed.rentals.has(r.id))
+    .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? '')), [data.gearRentals, d.client, billed]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const pickDay = (ids: string[], on: boolean) => setPicked(prev => { const n = new Set(prev); for (const id of ids) { if (on) n.add(id); else n.delete(id); } return n; });
   const togglePick = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -141,10 +146,11 @@ function InvoiceForm({ initial, onSave, onCancel }: {
       if (!picked.has(s.id) || onThis.has(s.id)) continue;
       lines.push(lineForCrewShift(s, data.crew?.find(c => c.id === s.crewId), data.jobs.find(j => j.id === s.jobId)));
     }
+    for (const r of rented) if (picked.has(r.id) && !onThis.has(r.id)) lines.push(lineForRental(r));
     set({ lines: [...d.lines, ...lines] });
     setPicked(new Set());
   };
-  const notAdded = [...shifts.map(j => j.id), ...crewOn.map(s => s.id)].filter(id => !onThis.has(id));
+  const notAdded = [...shifts.map(j => j.id), ...crewOn.map(s => s.id), ...rented.map(r => r.id)].filter(id => !onThis.has(id));
 
   const dueIn = (days: number) => set({ dueDate: format(addDays(parseISO(d.issueDate || today), days), 'yyyy-MM-dd') });
   const total = invoiceTotal(d);
@@ -183,13 +189,13 @@ function InvoiceForm({ initial, onSave, onCancel }: {
         <div className="pixel-panel space-y-1.5 p-2.5">
           <p className="neon-label text-[hsl(var(--sc-label))]">Not billed yet · {d.client}</p>
           {notAdded.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground">No worked shifts for {d.client} left to bill.</p>
+            <p className="text-[11px] text-muted-foreground">Nothing for {d.client} left to bill.</p>
           ) : (
             <>
               <PickDays
                 items={[...shifts.filter(j => !onThis.has(j.id)), ...crewOn.filter(s => !onThis.has(s.id))].map(x => ({ id: x.id, date: x.date }))}
                 picked={picked} onDay={pickDay} />
-              <p className="text-[10px] text-muted-foreground">Tap days above, or tick them here:</p>
+              {(shifts.length > 0 || crewOn.length > 0) && <p className="text-[10px] text-muted-foreground">Tap days above, or tick them here:</p>}
               {shifts.filter(j => !onThis.has(j.id)).map(j => (
                 <label key={j.id} className="flex cursor-pointer items-center gap-2 text-xs">
                   <input type="checkbox" checked={picked.has(j.id)} onChange={() => togglePick(j.id)} />
@@ -201,6 +207,13 @@ function InvoiceForm({ initial, onSave, onCancel }: {
                 <label key={s.id} className="flex cursor-pointer items-center gap-2 text-xs">
                   <input type="checkbox" checked={picked.has(s.id)} onChange={() => togglePick(s.id)} />
                   <span className="min-w-0 flex-1 truncate">{format(parseISO(s.date), 'EEE MMM d')} · {data.crew?.find(c => c.id === s.crewId)?.name ?? 'Crew'} (crew)</span>
+                </label>
+              ))}
+              {rented.filter(r => !onThis.has(r.id)).map(r => (
+                <label key={r.id} className="flex cursor-pointer items-center gap-2 text-xs" data-testid="bill-rental">
+                  <input type="checkbox" checked={picked.has(r.id)} onChange={() => togglePick(r.id)} />
+                  <span className="min-w-0 flex-1 truncate">🎛️ {rentalDates(r)} · {itemsText(r.items)}</span>
+                  <span className="text-mono text-muted-foreground">{money(rentalPrice(r))}</span>
                 </label>
               ))}
               <div className="flex gap-1.5 pt-1">
@@ -222,11 +235,11 @@ function InvoiceForm({ initial, onSave, onCancel }: {
               <Input value={l.description} onChange={e => setLine(i, { description: e.target.value })} placeholder="What for" className="h-8 flex-1 text-xs" />
               <button type="button" aria-label="Remove line" onClick={() => set({ lines: d.lines.filter((_, j) => j !== i) })} className="p-1 text-muted-foreground hover:text-destructive"><X size={14} /></button>
             </div>
-            {(l.jobId || l.crewShiftId) && (d.status === 'draft' || l.byHand) && (
+            {(l.jobId || l.crewShiftId || l.rentalId) && (d.status === 'draft' || l.byHand) && (
               <p className="text-[10px] text-muted-foreground" data-testid="line-follows">
                 {l.byHand
-                  ? <>Typed by you: it stays as is. <button type="button" onClick={() => followAgain(i)} className="underline underline-offset-2">Follow the shift again</button></>
-                  : 'Follows its shift until the invoice is sent.'}
+                  ? <>Typed by you: it stays as is. <button type="button" onClick={() => followAgain(i)} className="underline underline-offset-2">Follow the {l.rentalId ? 'rental' : 'shift'} again</button></>
+                  : `Follows its ${l.rentalId ? 'rental' : 'shift'} until the invoice is sent.`}
               </p>
             )}
             <div className="grid grid-cols-3 gap-1.5">
@@ -295,10 +308,10 @@ export default function InvoicesPage() {
   const { prefs } = useUserPrefs();
   // Drafts as they stand now: their shift lines follow the shifts (see liveInvoice).
   const invoices = useMemo(() => {
-    const ctx = { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts };
+    const ctx = { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts, gearRentals: data.gearRentals };
     return [...(data.invoices ?? [])].map(v => liveInvoice(v, ctx))
       .sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.number.localeCompare(a.number));
-  }, [data.invoices, data.jobs, data.employers, data.crew, data.crewShifts, prefs.payer]);
+  }, [data.invoices, data.jobs, data.employers, data.crew, data.crewShifts, data.gearRentals, prefs.payer]);
   const today = localToday();
   const [editing, setEditing] = useState<(Draft & { id?: string }) | null>(null);
   const [fromOpen, setFromOpen] = useState(!prefs.invoiceFrom?.name && !prefs.invoiceFrom?.business);

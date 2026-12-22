@@ -169,6 +169,42 @@ export interface Equipment {
   status: 'available' | 'deployed' | 'maintenance' | 'retired';
   assignedJobId?: string;
   notes: string;
+  /** How many you own. Unset is one. */
+  quantity?: number;
+  /** What one rents for. */
+  dayRate?: number;
+  weekRate?: number;
+  createdAt: string;
+  /** Last edited — see Job.modifiedAt. */
+  modifiedAt?: string;
+}
+
+/** Gear on a rental, with the name and rates it was rented at. */
+export interface RentalItem {
+  equipmentId: string;
+  name: string;
+  quantity: number;
+  dayRate?: number;
+  weekRate?: number;
+}
+
+/** Your gear, rented out to someone. */
+export interface GearRental {
+  id: string;
+  client: string;
+  phone?: string;
+  startDate: string;
+  endDate: string;
+  items: RentalItem[];
+  /** The price you agreed, instead of the items at their rates. */
+  price?: number;
+  deposit?: number;
+  /** The deposit has been given back. */
+  depositBack?: boolean;
+  /** The day they took it, and the day it came back. */
+  outOn?: string;
+  backOn?: string;
+  notes?: string;
   createdAt: string;
   /** Last edited — see Job.modifiedAt. */
   modifiedAt?: string;
@@ -354,6 +390,8 @@ export interface InvoiceLine {
   jobId?: string;
   /** The crew shift it bills. */
   crewShiftId?: string;
+  /** The gear rental it bills. */
+  rentalId?: string;
   /** Changed by hand: it stays as typed instead of following its shift while the invoice is a draft. */
   byHand?: boolean;
 }
@@ -393,6 +431,8 @@ export interface AppData {
   crew: CrewMember[];
   crewShifts: CrewShift[];
   invoices: Invoice[];
+  /** Your gear, rented out. */
+  gearRentals: GearRental[];
 }
 
 // ── localStorage persistence ────────────────────────────────────────────────
@@ -443,7 +483,7 @@ export function syncMetaKeyFor(userId: string): string {
   return `showflow-sync:${userId}`;
 }
 
-export const EMPTY_LEDGER: AppData = { jobs: [], expenses: [], income: [], equipment: [], employers: [], events: [], payouts: [], crew: [], crewShifts: [], invoices: [] };
+export const EMPTY_LEDGER: AppData = { jobs: [], expenses: [], income: [], equipment: [], employers: [], events: [], payouts: [], crew: [], crewShifts: [], invoices: [], gearRentals: [] };
 
 /** Old crew payments already folded into the ledger once. */
 const ADOPTED_PAYOUTS_KEY = 'showflow-payouts-adopted';
@@ -804,6 +844,7 @@ export function useAppData(key: string | null, onLocalChange?: (changes: LedgerC
   const addEquipment = useCallback(async (equip: Omit<Equipment, 'id' | 'createdAt'>) => {
     const newEq: Equipment = { ...equip, id: uid(), createdAt: new Date().toISOString() };
     update(prev => ({ ...prev, equipment: [newEq, ...prev.equipment] }));
+    return newEq;
   }, [update]);
 
   const updateEquipment = useCallback(async (id: string, updates: Partial<Equipment>) => {
@@ -931,6 +972,22 @@ export function useAppData(key: string | null, onLocalChange?: (changes: LedgerC
     update(prev => ({ ...prev, invoices: (prev.invoices ?? []).filter(v => v.id !== id) }));
   }, [update]);
 
+  // ── Gear rentals ──────────────────────────────────────────────────────────
+
+  const addGearRental = useCallback(async (rental: Omit<GearRental, 'id' | 'createdAt'>) => {
+    const created: GearRental = { ...rental, id: uid(), createdAt: new Date().toISOString() };
+    update(prev => ({ ...prev, gearRentals: [created, ...(prev.gearRentals ?? [])] }));
+    return created;
+  }, [update]);
+
+  const updateGearRental = useCallback(async (id: string, updates: Partial<GearRental>) => {
+    update(prev => ({ ...prev, gearRentals: (prev.gearRentals ?? []).map(r => r.id === id ? { ...r, ...updates } : r) }));
+  }, [update]);
+
+  const deleteGearRental = useCallback(async (id: string) => {
+    update(prev => ({ ...prev, gearRentals: (prev.gearRentals ?? []).filter(r => r.id !== id) }));
+  }, [update]);
+
   // Replaces everything, through update() like any edit — so a replacement
   // that can't fit in storage fails the same visible way a save does, and
   // every record it drops reaches the sync as a deletion.
@@ -953,6 +1010,7 @@ export function useAppData(key: string | null, onLocalChange?: (changes: LedgerC
     addCrewMember, updateCrewMember, deleteCrewMember,
     addCrewShifts, updateCrewShift, deleteCrewShift,
     addInvoice, updateInvoice, deleteInvoice,
+    addGearRental, updateGearRental, deleteGearRental,
   }), [
     data, replaceAllData, applyRemote, readLedger,
     addJob, updateJob, deleteJob, restoreJob,
@@ -965,6 +1023,7 @@ export function useAppData(key: string | null, onLocalChange?: (changes: LedgerC
     addCrewMember, updateCrewMember, deleteCrewMember,
     addCrewShifts, updateCrewShift, deleteCrewShift,
     addInvoice, updateInvoice, deleteInvoice,
+    addGearRental, updateGearRental, deleteGearRental,
   ]);
 }
 

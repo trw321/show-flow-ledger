@@ -19,7 +19,7 @@ export default function InvoicePrintPage() {
   const { prefs } = useUserPrefs();
   // A draft prints as it stands now, its shift lines following the shifts.
   const saved = (data.invoices ?? []).find(v => v.id === id);
-  const invoice = saved && liveInvoice(saved, { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts });
+  const invoice = saved && liveInvoice(saved, { jobs: data.jobs, employers: data.employers, payer: prefs.payer, crew: data.crew, crewShifts: data.crewShifts, gearRentals: data.gearRentals });
   const from = prefs.invoiceFrom ?? {};
 
   if (!invoice) {
