@@ -6,13 +6,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Upload, Loader2, Check, X, FileImage } from 'lucide-react';
 import { toast } from 'sonner';
 import { asImage } from '@/lib/pdfImage';
+import { EXPENSE_CATEGORIES } from '@/lib/expenseKinds';
 import { aiFetch } from '@/lib/aiSwitch';
 
-const categories = [
-  'Travel', 'Gear Rental', 'Consumables', 'Fuel', 'Meals', 'Lodging',
-  'Labor', 'Insurance', 'Software', 'Tools', 'Entertainment', 'Medical',
-  'Rent', 'IATSE Union Dues', 'Other',
-];
+const categories = EXPENSE_CATEGORIES;
 
 interface ParsedExpense {
   description: string;

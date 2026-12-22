@@ -1,7 +1,7 @@
 import { jobPayBreakdown, netHoursWorked } from '@/lib/payCalc';
 import { resolveEmployer } from '@/lib/employerMatch';
 import { estimateYearFromEarnings, type TaxEstimate } from '@/lib/taxEstimate';
-import { withholdsNothing, type PayerProfile } from '@/lib/payerProfile';
+import { isTen99, withholdsNothing, type PayerProfile } from '@/lib/payerProfile';
 import type { Employer, Job } from '@/lib/store';
 
 export interface TaxSoFar {
@@ -47,7 +47,7 @@ export function taxSoFar(jobs: Job[], employers: Employer[], payer: PayerProfile
     const employerTax = employer?.taxProfiles?.find(profile => profile.taxYear === Number(year));
     stateOwed += earned * ((employerTax?.stateTaxPercent ?? payer.tax?.stateTaxPercent ?? 0) / 100);
     stateDisabilityOwed += earned * ((employerTax?.stateDisabilityPercent ?? payer.tax?.stateDisabilityPercent ?? 0) / 100);
-    if (employer?.workerStatus === '1099') {
+    if (isTen99(employer, payer)) {
       selfEmployed += earned;
     } else {
       w2 += earned;

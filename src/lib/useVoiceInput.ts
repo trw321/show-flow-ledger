@@ -75,10 +75,12 @@ export function parseIncomeSpeech(text: string): { amount?: number; client?: str
 }
 
 const CATEGORY_KEYWORDS: [string[], string][] = [
+  [['parking', 'toll'],                            'Parking & Tolls'],
+  [['phone', 'internet', 'wifi'],                  'Phone & Internet'],
   [['fuel', 'gas', 'petrol', 'diesel'],           'Fuel'],
   [['food', 'meal', 'lunch', 'dinner', 'breakfast', 'coffee', 'pizza', 'tacos', 'restaurant'], 'Meals'],
   [['hotel', 'motel', 'airbnb', 'lodging', 'stay', 'room'],  'Lodging'],
-  [['flight', 'uber', 'lyft', 'taxi', 'travel', 'train', 'bus', 'parking'],  'Travel'],
+  [['flight', 'uber', 'lyft', 'taxi', 'travel', 'train', 'bus'],  'Travel'],
   [['gear', 'equipment', 'rental', 'rent'],        'Gear Rental'],
   [['union', 'dues', 'iatse'],                     'IATSE Union Dues'],
   [['software', 'subscription', 'app', 'adobe'],   'Software'],

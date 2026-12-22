@@ -13,18 +13,11 @@ import type { Expense } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useVoiceInput, parseExpenseSpeech } from '@/lib/useVoiceInput';
+import { EXPENSE_CATEGORIES, expenseKind, mileageExpense, mileRate } from '@/lib/expenseKinds';
+import { localToday, showDay } from '@/lib/today';
+import QuarterlyTaxCard from '@/components/QuarterlyTaxCard';
 
-const categories = [
-  'Travel', 'Gear Rental', 'Consumables', 'Fuel', 'Meals', 'Lodging',
-  'Labor', 'Insurance', 'Software', 'Tools', 'Entertainment', 'Medical',
-  'Rent', 'IATSE Union Dues', 'Other',
-];
-
-const categoryEmojis: Record<string, string> = {
-  Travel: '✈️', 'Gear Rental': '🎛️', Consumables: '🛒', Fuel: '⛽', Meals: '🍔',
-  Lodging: '🏨', Labor: '👷', Insurance: '🛡️', Software: '💻', Tools: '🔧',
-  Entertainment: '🪩', Medical: '🩺', Rent: '🏢', 'IATSE Union Dues': '⚙️', Other: '📦',
-};
+const categories = EXPENSE_CATEGORIES;
 
 type DateFilter = 'all' | 'this-week' | 'this-month' | 'custom';
 
@@ -38,8 +31,8 @@ function ExpenseEditForm({ initial, jobs, onSubmit, onCancel }: {
 }) {
   const [description, setDescription] = useState(initial.description ?? '');
   const [amount, setAmount] = useState(initial.amount?.toString() ?? '');
-  const [category, setCategory] = useState(initial.category ?? categories[0]);
-  const [date, setDate] = useState(initial.date ?? new Date().toISOString().split('T')[0]);
+  const [category, setCategory] = useState(initial.category ?? 'Travel');
+  const [date, setDate] = useState(initial.date ?? localToday());
   const [jobId, setJobId] = useState(initial.jobId ?? '');
 
   return (
@@ -81,8 +74,8 @@ function ExpenseMadlib({ jobs, onAdd }: {
 }) {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState(categories[0]);
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [category, setCategory] = useState('Travel');
+  const [date, setDate] = useState(localToday());
 
   const { listening, supported, start, stop } = useVoiceInput((text) => {
     const parsed = parseExpenseSpeech(text);
@@ -92,12 +85,18 @@ function ExpenseMadlib({ jobs, onAdd }: {
     toast.success(`heard: "${text}"`);
   });
 
+  // Mileage takes miles, and works out the dollars at the IRS rate for that day.
+  const driving = category === 'Mileage';
+  const miles = driving ? parseFloat(amount) : 0;
+  const mile = mileRate(date);
+  const ready = driving ? miles > 0 && !!date : !!description.trim() && !!amount;
+
   const handleAdd = () => {
-    if (!description.trim() || !amount) return;
-    onAdd({ description: description.trim(), amount: parseFloat(amount), category, date });
+    if (!ready) return;
+    onAdd(driving ? mileageExpense(miles, description, date) : { description: description.trim(), amount: parseFloat(amount), category, date });
     setAmount(''); setDescription('');
-    setCategory(categories[0]);
-    setDate(new Date().toISOString().split('T')[0]);
+    setCategory('Travel');
+    setDate(localToday());
   };
 
   const inputCls = "h-8 rounded-lg border-0 border-b border-border bg-transparent px-1 text-sm text-mono focus:outline-none focus:border-primary transition-colors w-full";
@@ -123,15 +122,16 @@ function ExpenseMadlib({ jobs, onAdd }: {
 
       {/* Madlib sentence */}
       <div className="flex flex-wrap items-end gap-x-1.5 gap-y-2 text-sm">
-        <span className="text-muted-foreground">i spent</span>
+        <span className="text-muted-foreground">{driving ? 'i drove' : 'i spent'}</span>
         <div className="w-20">
-          <span className="text-[9px] text-muted-foreground block">amount</span>
+          <span className="text-[9px] text-muted-foreground block">{driving ? 'miles' : 'amount'}</span>
           <div className="flex items-center">
-            <span className="text-muted-foreground text-sm mr-0.5">$</span>
-            <input
+              {!driving && <span className="text-muted-foreground text-sm mr-0.5">$</span>}
+              <input
+              data-testid="expense-amount"
               value={amount}
               onChange={e => setAmount(e.target.value)}
-              placeholder="0.00"
+              placeholder={driving ? '0' : '0.00'}
               type="number"
               min="0"
               step="0.01"
@@ -145,7 +145,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
           <input
             value={description}
             onChange={e => setDescription(e.target.value)}
-            placeholder="describe it"
+            placeholder={driving ? 'shop to the venue and back' : 'describe it'}
             className={inputCls}
           />
         </div>
@@ -153,6 +153,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
         <div className="w-36">
           <span className="text-[9px] text-muted-foreground block">category</span>
           <select
+            data-testid="expense-category"
             value={category}
             onChange={e => setCategory(e.target.value)}
             className="h-8 w-full rounded-lg border-0 border-b border-border bg-transparent text-sm text-mono focus:outline-none"
@@ -172,8 +173,16 @@ function ExpenseMadlib({ jobs, onAdd }: {
         </div>
       </div>
 
+      {driving && (
+        <p className="text-[11px] text-muted-foreground" data-testid="mileage-note">
+          {miles > 0 ? `${miles} × ${mile.rate * 100 % 1 ? (mile.rate * 100).toFixed(1) : Math.round(mile.rate * 100)}¢ = $${mileageExpense(miles, '', date).amount.toFixed(2)}. ` : `${mile.rate * 100 % 1 ? (mile.rate * 100).toFixed(1) : Math.round(mile.rate * 100)}¢ a mile. `}
+          {!mile.known && 'The IRS rate for that year isn’t in the app yet, so this uses the closest one. '}
+          Driving from home to a regular workplace usually doesn’t count.
+        </p>
+      )}
+
       <div className="flex justify-end pt-1">
-        <Button size="sm" className="h-7 text-xs" disabled={!description.trim() || !amount} onClick={handleAdd}>
+        <Button size="sm" className="h-7 text-xs" disabled={!ready} onClick={handleAdd}>
           add
         </Button>
       </div>
@@ -229,8 +238,8 @@ export default function ExpensesPage() {
   // what the year has — the year being the figure that matters at tax time.
   const thisMonth = format(new Date(), 'yyyy-MM');
   const thisYear = format(new Date(), 'yyyy');
-  const monthSpent = data.expenses.filter(e => e.date.startsWith(thisMonth)).reduce((sum, e) => sum + e.amount, 0);
-  const yearSpent = data.expenses.filter(e => e.date.startsWith(thisYear)).reduce((sum, e) => sum + e.amount, 0);
+  const monthSpent = data.expenses.filter(e => e.date?.startsWith(thisMonth)).reduce((sum, e) => sum + e.amount, 0);
+  const yearSpent = data.expenses.filter(e => e.date?.startsWith(thisYear)).reduce((sum, e) => sum + e.amount, 0);
   const money = (n: number) => '$' + n.toLocaleString(undefined, { maximumFractionDigits: 0 });
   // The header counts everything, so changing the filter below does not
   // change what the page says has been logged.
@@ -272,6 +281,8 @@ export default function ExpensesPage() {
           <p className="text-[10px] text-mono text-muted-foreground mt-1">for tax time</p>
         </div>
       </div>
+
+      <QuarterlyTaxCard />
 
       {!addOpen ? (
         <Button onClick={() => setAddOpen(true)} className="pixel-button w-full mb-4 gap-1.5">
@@ -330,7 +341,7 @@ export default function ExpensesPage() {
               <Collapsible key={cat} open={openCategories.has(cat)} onOpenChange={() => toggleCategory(cat)}>
                 <CollapsibleTrigger className="flex items-center w-full gap-3 px-4 py-3 rounded-2xl bg-secondary/40 hover:bg-secondary/70 transition-colors">
                   <ChevronRight size={15} className={cn("text-muted-foreground transition-transform duration-200 shrink-0", openCategories.has(cat) && "rotate-90")} />
-                  <span className="text-lg leading-none shrink-0">{categoryEmojis[cat] ?? '📦'}</span>
+                  <span className="text-lg leading-none shrink-0">{expenseKind(cat).emoji}</span>
                   <span className="font-semibold text-sm flex-1 text-left lowercase">{cat}</span>
                   <span className="text-xs text-muted-foreground">{exps.length} item{exps.length !== 1 ? 's' : ''}</span>
                   <span className="text-sm font-bold text-destructive text-mono">-${catTotal.toLocaleString()}</span>
@@ -344,7 +355,7 @@ export default function ExpensesPage() {
                           <div className="flex-1 min-w-0">
                             <p className="font-medium text-sm truncate">{exp.description}</p>
                             <p className="text-[10px] text-mono text-muted-foreground mt-0.5">
-                              {format(new Date(exp.date + 'T12:00:00'), 'MMM d, yyyy')}
+                              {showDay(exp.date, 'MMM d, yyyy')}
                               {job && <span className="ml-1.5">· {job.name}</span>}
                             </p>
                           </div>

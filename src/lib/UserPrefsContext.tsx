@@ -1,3 +1,5 @@
+import { cleanTaxPayments, type TaxPayment } from '@/lib/quarterlyTax';
+import { cleanCrewAnswers, type CrewAnswer } from '@/lib/crewSchedule';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { EMPTY_PROFILE, type PayerProfile } from '@/lib/payerProfile';
 import type { NetworkContact } from '@/lib/network';
@@ -65,6 +67,10 @@ export interface UserPrefs {
   claimUseStubPay?: boolean;
   /** The month Local 16 health coverage started ('2026-04'): the dental and vision countdown runs from it. */
   hwCoverageStart?: string;
+  /** Estimated tax you've paid on 1099 work, for the quarterly card. */
+  taxPayments: TaxPayment[];
+  /** What each crew booking was answered, by the booking's id: asked, yes or no. */
+  crewAnswers: Record<string, CrewAnswer>;
 }
 
 export const TAB_LABELS: Record<TabKey, { label: string; description: string }> = {
@@ -82,7 +88,7 @@ export const WORKER_PRESETS: Record<'w2' | '1099' | 'boss', Record<TabKey, boole
   boss:   { expenses: true,  payouts: true,  crew: true,  invoices: true, network: true, benefits: true },
 };
 
-const DEFAULT_PREFS: UserPrefs = { workerType: '1099', tabs: WORKER_PRESETS['1099'], payer: EMPTY_PROFILE, aiFreeMode: false, contacts: [], conferences: [], reminders: {}, claimStubs: [], claimEmployers: {}, claimChecked: [], claimLeftOut: [] };
+const DEFAULT_PREFS: UserPrefs = { workerType: '1099', tabs: WORKER_PRESETS['1099'], payer: EMPTY_PROFILE, aiFreeMode: false, contacts: [], conferences: [], reminders: {}, claimStubs: [], claimEmployers: {}, claimChecked: [], claimLeftOut: [], taxPayments: [], crewAnswers: {} };
 
 function loadPrefs(uid?: string | null): UserPrefs {
   try {
@@ -112,6 +118,8 @@ function loadPrefs(uid?: string | null): UserPrefs {
       claimRange: cleanClaimRange(parsed.claimRange),
       claimUseStubPay: parsed.claimUseStubPay === true,
       hwCoverageStart: cleanCoverageStart(parsed.hwCoverageStart),
+      taxPayments: cleanTaxPayments(parsed.taxPayments),
+      crewAnswers: cleanCrewAnswers(parsed.crewAnswers),
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts.filter((c: unknown) => !!c && typeof (c as NetworkContact).id === 'string' && typeof (c as NetworkContact).name === 'string') : [],
     };
   } catch {
@@ -156,6 +164,8 @@ interface UserPrefsContextValue {
   setClaimRange: (range: { from: string; through: string; weekEnd: number }) => void;
   setClaimUseStubPay: (on: boolean) => void;
   setHwCoverageStart: (month: string) => void;
+  setTaxPayments: (payments: TaxPayment[]) => void;
+  setCrewAnswers: (answers: Record<string, CrewAnswer>) => void;
   setClaimShiftSkipped: (keys: string[]) => void;
   /**
    * Several claim settings in one save. Two setters called together each
@@ -225,6 +235,8 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   const setClaimRange = (claimRange: { from: string; through: string; weekEnd: number }) => update({ ...prefs, claimRange });
   const setClaimUseStubPay = (claimUseStubPay: boolean) => update({ ...prefs, claimUseStubPay });
   const setHwCoverageStart = (hwCoverageStart: string) => update({ ...prefs, hwCoverageStart });
+  const setTaxPayments = (taxPayments: TaxPayment[]) => update({ ...prefs, taxPayments });
+  const setCrewAnswers = (crewAnswers: Record<string, CrewAnswer>) => update({ ...prefs, crewAnswers });
   const setReminder = (kind: ReminderKind, on: boolean) => update({ ...prefs, reminders: { ...prefs.reminders, [kind]: on } });
   const setCertify = (certify: CertifySchedule | undefined, remind?: boolean) =>
     update({ ...prefs, certify, reminders: remind === undefined ? prefs.reminders : { ...prefs.reminders, certify: remind } });
@@ -237,7 +249,7 @@ export function UserPrefsProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <UserPrefsContext.Provider value={{ prefs, prefsLoaded, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimShiftSkipped, setClaimPrefs, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay, setHwCoverageStart }}>
+    <UserPrefsContext.Provider value={{ prefs, prefsLoaded, setWorkerType, setTabEnabled, setPayer, setInvoiceFrom, setCalendarPay, setAIFreeMode, setContacts, setConferences, setReminder, setCertify, setClaimShiftSkipped, setClaimPrefs, setClaimStubs, setClaimEmployers, setClaimChecked, setClaimLeftOut, setClaimRange, setClaimUseStubPay, setHwCoverageStart, setTaxPayments, setCrewAnswers }}>
       {children}
     </UserPrefsContext.Provider>
   );

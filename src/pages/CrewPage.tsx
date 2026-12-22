@@ -15,6 +15,8 @@ import type { CrewMember, CrewShift, PayOutMethod } from '@/lib/store';
 import { crewShiftHours, crewShiftOwed, crewShiftPay, crewShiftWorked } from '@/lib/crew';
 import { parseCrewSpeech, planCrewSpeech, type CrewPlan, type CrewSpeech } from '@/lib/crewVoice';
 import { localToday } from '@/lib/today';
+import { useUserPrefs } from '@/lib/UserPrefsContext';
+import { ANSWER_EMOJI, askText, clashingShifts, shiftsClash, smsLink, type CrewAnswer } from '@/lib/crewSchedule';
 import { cn } from '@/lib/utils';
 import { roundHours } from '@/lib/hoursFormat';
 
@@ -97,8 +99,10 @@ function PersonForm({ initial, onSave, onDelete, onCancel }: {
 
 // ── Booking someone, for one day or several ───────────────────────────────
 
-function ScheduleForm({ crew, jobs, firstDay, personId, said, onSave, onCancel }: {
+function ScheduleForm({ crew, shifts, jobs, firstDay, personId, said, onSave, onCancel }: {
   crew: CrewMember[];
+  /** Everyone's bookings, to catch a day they're already on. */
+  shifts: CrewShift[];
   jobs: { id: string; date: string; name: string; venue?: string; startTime?: string }[];
   firstDay?: string;
   personId?: string;
@@ -123,6 +127,8 @@ function ScheduleForm({ crew, jobs, firstDay, personId, said, onSave, onCancel }
     const hi = format(addDays(parseISO(around), 30), 'yyyy-MM-dd');
     return jobs.filter(j => j.date >= lo && j.date <= hi).sort((a, b) => a.date.localeCompare(b.date));
   }, [jobs, days]);
+
+  const clashDays = days.filter(date => shifts.some(s => s.crewId === crewId && shiftsClash(s, { date, startTime, endTime })));
 
   const pickJob = (id: string) => {
     setJobId(id);
@@ -169,6 +175,9 @@ function ScheduleForm({ crew, jobs, firstDay, personId, said, onSave, onCancel }
         <Input value={place} onChange={e => setPlace(e.target.value)} placeholder="Venue" className={FIELD} /></label>
       <label className="flex flex-col gap-1"><span className={LABEL}>Notes</span>
         <Input value={notes} onChange={e => setNotes(e.target.value)} className={FIELD} /></label>
+      {clashDays.length > 0 && (
+        <p className="text-xs text-warning" data-testid="book-clash">⚠️ {crew.find(c => c.id === crewId)?.name} is already booked then: {clashDays.map(d => format(parseISO(d), 'EEE MMM d')).join(', ')}.</p>
+      )}
       <div className="flex gap-2 justify-end pt-1">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
         <Button
@@ -188,10 +197,12 @@ function ScheduleForm({ crew, jobs, firstDay, personId, said, onSave, onCancel }
 
 // ── One booking, after the fact ────────────────────────────────────────────
 
-function ShiftForm({ shift, member, jobs, onSave, onDelete, onPay, onUnpay, onCancel }: {
+function ShiftForm({ shift, member, jobs, answer, onAnswer, onSave, onDelete, onPay, onUnpay, onCancel }: {
   shift: CrewShift;
   member?: CrewMember;
   jobs: { id: string; date: string; name: string }[];
+  answer?: CrewAnswer;
+  onAnswer: (answer: CrewAnswer | undefined) => void;
   onSave: (updates: Partial<CrewShift>) => void;
   onDelete: () => void;
   /** Saves what is in the form, then pays the shift as saved. */
@@ -244,6 +255,17 @@ function ShiftForm({ shift, member, jobs, onSave, onDelete, onPay, onUnpay, onCa
       <label className="flex flex-col gap-1"><span className={LABEL}>Notes</span>
         <Input value={notes} onChange={e => setNotes(e.target.value)} className={FIELD} /></label>
 
+      {/* Whether they can work it. */}
+      <div className="flex flex-col gap-1">
+        <span className={LABEL}>Can they work it?</span>
+        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Can they work it?">
+          {([[undefined, 'Not asked'], ['asked', '⏳ Asked'], ['yes', '✅ Yes'], ['no', '❌ No']] as const).map(([value, label]) => (
+            <button key={label} type="button" role="radio" aria-checked={answer === value} onClick={() => onAnswer(value)} data-testid={`crew-answer-${value ?? 'none'}`}
+              className={cn('pixel-button min-h-[44px] px-1 text-[11px] font-bold', answer === value ? 'pick-on' : 'pick-off')}>{label}</button>
+          ))}
+        </div>
+      </div>
+
       {/* What it comes to, and paying it. */}
       <div className="pixel-panel flex items-center gap-2 p-2.5">
         <div className="min-w-0 flex-1">
@@ -281,6 +303,17 @@ export default function CrewPage() {
   const today = localToday();
   const byId = useMemo(() => new Map(crew.map(c => [c.id, c])), [crew]);
   const jobsLite = useMemo(() => data.jobs.map(j => ({ id: j.id, date: j.date, name: j.name, venue: j.venue, startTime: j.startTime })), [data.jobs]);
+
+  const { prefs, setCrewAnswers } = useUserPrefs();
+  const answers = prefs.crewAnswers;
+  const clashes = useMemo(() => clashingShifts(data.crewShifts ?? []), [data.crewShifts]);
+  /** Sets answers, and drops those of bookings that are gone. */
+  const setAnswers = (ids: string[], answer: CrewAnswer | undefined) => {
+    const here = new Set(shifts.map(s => s.id));
+    const next = Object.fromEntries(Object.entries(answers).filter(([id]) => here.has(id)));
+    for (const id of ids) if (answer) next[id] = answer; else delete next[id];
+    setCrewAnswers(next);
+  };
 
   const [weekOf, setWeekOf] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }));
   const week = Array.from({ length: 7 }, (_, i) => format(addDays(weekOf, i), 'yyyy-MM-dd'));
@@ -433,6 +466,16 @@ export default function CrewPage() {
             <p className="text-xs text-mono font-bold">{format(parseISO(week[0]), 'MMM d')} – {format(parseISO(week[6]), 'MMM d')}</p>
             <button type="button" aria-label="Next week" onClick={() => setWeekOf(w => addDays(w, 7))} className="p-1 text-muted-foreground hover:text-foreground"><ChevronRight size={16} /></button>
           </div>
+          {(() => {
+            const ahead = weekShifts.filter(s => s.date >= today);
+            const bits = [
+              [ahead.filter(s => answers[s.id] === 'no').length, '❌ said no'],
+              [ahead.filter(s => answers[s.id] === 'asked').length, '⏳ waiting'],
+              [ahead.filter(s => !answers[s.id]).length, 'not asked'],
+              [weekShifts.filter(s => clashes.has(s.id)).length, '⚠️ double-booked'],
+            ].filter(([n]) => n as number > 0);
+            return bits.length > 0 && <p className="mb-1 text-center text-[11px] text-muted-foreground" data-testid="crew-week-status">{bits.map(([n, what]) => `${n} ${what}`).join(' · ')}</p>;
+          })()}
           <div className="divide-y divide-border/50">
             {week.map(day => {
               const onDay = weekShifts.filter(s => s.date === day);
@@ -445,7 +488,7 @@ export default function CrewPage() {
                       return (
                         <button key={s.id} type="button" onClick={() => setEditingShift(s)}
                           className={cn('max-w-full truncate border px-1.5 py-0.5 text-[11px] text-mono', shiftTone(s))}>
-                          {who?.name ?? '—'}{s.startTime ? ` ${s.startTime}` : ''}{s.endTime ? `–${s.endTime}` : ''}
+                          {clashes.has(s.id) && '⚠️ '}{answers[s.id] && s.date >= today && `${ANSWER_EMOJI[answers[s.id]]} `}{who?.name ?? '—'}{s.startTime ? ` ${s.startTime}` : ''}{s.endTime ? `–${s.endTime}` : ''}
                         </button>
                       );
                     })}
@@ -506,13 +549,31 @@ export default function CrewPage() {
                           <span className="inline-flex items-center gap-1"><Wallet size={12} /> Pay {owedToThem > 0 ? money(owedToThem) : 'owed'}</span>
                         </button>
                       </div>
+                      {upcoming.length > 0 && (() => {
+                        const unasked = upcoming.filter(s => !answers[s.id]);
+                        const waiting = upcoming.filter(s => answers[s.id] === 'asked');
+                        const ask = unasked.length > 0 ? unasked : waiting;
+                        if (ask.length === 0) return null;
+                        const text = askText(member, ask, jobsLite);
+                        const label = `💬 Ask ${member.name.split(' ')[0]}${unasked.length > 0 ? '' : ' again'} about ${ask.length} booking${ask.length === 1 ? '' : 's'}`;
+                        const asked = () => setAnswers(ask.map(s => s.id), 'asked');
+                        const cls = 'pixel-button pick-off flex min-h-[44px] w-full items-center justify-center text-[11px] font-bold';
+                        return member.phone
+                          ? <a href={smsLink(member.phone, text)} onClick={asked} className={cls} data-testid="crew-ask">{label}</a>
+                          : <button type="button" className={cls} data-testid="crew-ask" onClick={() => {
+                              navigator.clipboard.writeText(text).then(
+                                () => { asked(); toast.success('Message copied. Paste it to them. Add their phone and it opens as a text.'); },
+                                () => toast.error('Couldn’t copy it. Add their phone number and it opens as a text.'),
+                              );
+                            }}>{label}</button>;
+                      })()}
                       {[...upcoming, ...past].map(s => {
                         const job = s.jobId ? data.jobs.find(j => j.id === s.jobId) : undefined;
                         return (
                           <button key={s.id} type="button" onClick={() => setEditingShift(s)}
                             className={cn('flex w-full items-center gap-2 border px-3 py-2 text-left', shiftTone(s))}>
                             <span className="min-w-0 flex-1">
-                              <span className="block text-xs text-mono font-semibold">{shortDay(s.date)}{s.startTime ? ` · ${s.startTime}` : ''}{s.endTime ? `–${s.endTime}` : ''}</span>
+                              <span className="block text-xs text-mono font-semibold">{clashes.has(s.id) && '⚠️ '}{answers[s.id] && s.date >= today && `${ANSWER_EMOJI[answers[s.id]]} `}{shortDay(s.date)}{s.startTime ? ` · ${s.startTime}` : ''}{s.endTime ? `–${s.endTime}` : ''}</span>
                               <span className="block truncate text-[10px] text-muted-foreground">{job?.name ?? s.place ?? '—'}{s.notes ? ` · ${s.notes}` : ''}</span>
                             </span>
                             <span className="shrink-0 text-right text-[11px] text-mono">
@@ -575,6 +636,7 @@ export default function CrewPage() {
             {scheduling && (
               <ScheduleForm
                 crew={crew}
+                shifts={shifts}
                 jobs={jobsLite}
                 firstDay={scheduling.day}
                 personId={scheduling.personId}
@@ -605,8 +667,19 @@ export default function CrewPage() {
                 shift={shifts.find(s => s.id === editingShift.id) ?? editingShift}
                 member={byId.get(editingShift.crewId)}
                 jobs={jobsLite}
+                answer={answers[editingShift.id]}
+                onAnswer={a => setAnswers([editingShift.id], a)}
                 onCancel={() => setEditingShift(null)}
-                onSave={async u => { await updateCrewShift(editingShift.id, u); setEditingShift(null); }}
+                onSave={async u => {
+                  const was = shifts.find(s => s.id === editingShift.id) ?? editingShift;
+                  await updateCrewShift(was.id, u);
+                  // They said yes to the old day and times, not these.
+                  if (answers[was.id] && was.date >= today && (u.date !== was.date || u.startTime !== was.startTime || u.endTime !== was.endTime)) {
+                    setAnswers([was.id], undefined);
+                    toast('The day or time changed, so ask them again');
+                  }
+                  setEditingShift(null);
+                }}
                 onDelete={() => {
                   const gone = editingShift;
                   void deleteCrewShift(gone.id);
