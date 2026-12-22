@@ -1,6 +1,6 @@
 // Shared color math for the "lamp heating up" visual — LED color runs dim
 // red → orange → blue (no white) as progress climbs from 0 to 100. Used by
-// both the one-time boot LoadingScreen and the looping LampBulb background.
+// the bulb logo (BulbLogo), on the loading screen and in the header.
 export function getLampColor(p: number): string {
   if (p < 30) return `hsl(0, 85%, ${8 + p * 0.8}%)`;
   if (p < 65) return `hsl(${(p - 30) * 0.86}, 95%, ${32 + (p - 30) * 0.86}%)`;

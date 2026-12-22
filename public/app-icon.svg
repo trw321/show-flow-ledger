@@ -1,8 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#101311"/>
-  <path d="M124 132h264v44H124z" fill="#f2f1e8"/>
-  <path d="M145 104v74m222-74v74" stroke="#f2f1e8" stroke-width="24" stroke-linecap="round"/>
-  <rect x="124" y="196" width="264" height="220" rx="16" fill="#19231f" stroke="#f2f1e8" stroke-width="12"/>
-  <path d="M170 256h52v52h-52zm74 0h52v52h-52zm74 0h24v52h-24zM170 330h52v52h-52zm74 0h52v52h-52z" fill="#7bcfa5"/>
-  <path d="M330 364l24 24 48-57" fill="none" stroke="#f2f1e8" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#35205f"/><stop offset="1" stop-color="#150a2b"/></radialGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="46%"><stop offset="0" stop-color="#ffd23d" stop-opacity=".75"/><stop offset=".45" stop-color="#ffb02e" stop-opacity=".28"/><stop offset="1" stop-color="#ffb02e" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <!-- The same bulb as src/components/BulbLogo.tsx, on its 36-unit grid. -->
+  <g transform="translate(58 53) scale(11)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 4c-6 0-9.6 4.6-9.6 9.5 0 3.6 2.2 5.8 3.8 7.7 1.2 1.4 1.7 2.7 1.7 4.3h8.2c0-1.6.5-2.9 1.7-4.3 1.6-1.9 3.8-4.1 3.8-7.7C27.6 8.6 24 4 18 4z" fill="#241345" fill-opacity=".55" stroke="#cbb5f8" stroke-width="1.6"/>
+    <path d="M14.5 29h7M15.5 32h5" stroke="#cbb5f8" stroke-width="1.8"/>
+    <path d="M14.8 23.5l-.8-8 2 2.4L18 13l2 4.9 2-2.4-.8 8" stroke="#ffe24d" stroke-width="1.9"/>
+  </g>
 </svg>

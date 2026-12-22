@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getLampColor } from '@/lib/lampVisuals';
-import LampBulb from '@/components/LampBulb';
+import BulbLogo from '@/components/BulbLogo';
 
 export default function LoadingScreen({ onComplete }: { onComplete: () => void }) {
   const [progress, setProgress] = useState(0);
@@ -21,7 +21,10 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
     return () => clearInterval(interval);
   }, [onComplete]);
 
-  const color = getLampColor(progress);
+  // The same bulb as the header's logo, warming from cold to the level that one
+  // starts breathing at, so one hands over to the other (owner, 2026-12-22).
+  const heat = progress * 0.75;
+  const color = getLampColor(heat);
 
   return (
     <AnimatePresence>
@@ -31,20 +34,10 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
         className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-background"
       >
         <div className="relative flex flex-col items-center">
-          <LampBulb progress={progress} />
-
-          {/* Brand */}
-          <motion.p
-            className="mt-10 text-xs text-mono tracking-[0.3em] uppercase"
-            style={{ color }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 0.4 + progress * 0.006 }}
-          >
-            Show Flow
-          </motion.p>
+          <span role="img" aria-label="Show Flow is loading"><BulbLogo progress={heat} size={140} /></span>
 
           {/* Progress bar */}
-          <div className="mt-4 w-40 h-0.5 rounded-full bg-secondary overflow-hidden">
+          <div className="mt-12 w-40 h-0.5 rounded-full bg-secondary overflow-hidden">
             <motion.div
               className="h-full rounded-full"
               style={{ width: `${progress}%`, background: color }}
