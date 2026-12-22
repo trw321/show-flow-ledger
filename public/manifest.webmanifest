@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Show Flow",
-  "short_name": "Show Flow",
+  "name": "show flow",
+  "short_name": "show flow",
   "description": "Work calendar, hours, and pay estimates",
   "start_url": "/",
   "scope": "/",

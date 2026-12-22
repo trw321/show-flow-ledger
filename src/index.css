@@ -929,14 +929,16 @@
 .soft-grid .day-cell { border: 1.5px solid transparent; background-clip: padding-box; border-radius: 16px; }
 .soft-grid .day-worked { background-color: hsl(var(--sc-head) / 0.13); }
 
-/* Current up the right side of the loading lamp (owner, 2026-12-22). Lengths are in the
-   lamp's own 140-unit grid: about 78 to the end of the middle stub and 98 to
-   the end of the top one, so each spark's delay is when the pulse gets there. */
-.lamp-current { stroke-dasharray: 16 400; stroke-dashoffset: 18; animation: lamp-current 0.8s linear 0.35s infinite; }
-@keyframes lamp-current { 0% { stroke-dashoffset: 18; } 55%, 100% { stroke-dashoffset: -122; } }
-.lamp-spark { stroke-dasharray: 0.45 2; stroke-dashoffset: 0.45; opacity: 0; animation: lamp-spark 0.8s ease-out infinite; }
-.lamp-flash { opacity: 0; animation: lamp-flash 0.8s ease-out infinite; }
-.lamp-spark-middle { animation-delay: 0.6s; }
-.lamp-spark-top { animation-delay: 0.67s; }
+/* The loading lamp (owner, 2026-12-22): one pulse up both sides of the coil
+   (about 105 long on its 140-unit grid), then the letters pop out, then sparks. */
+.lamp-current { stroke-dasharray: 18 400; stroke-dashoffset: 20; animation: lamp-current 0.65s ease-in both; }
+@keyframes lamp-current { from { stroke-dashoffset: 20; } to { stroke-dashoffset: -112; } }
+.lamp-letters { opacity: 0; transform: scale(0.9); transform-origin: 70px 50px; }
+.lamp-letters-lit { opacity: 1; transform: none; animation: lamp-letters 0.35s ease-out; }
+@keyframes lamp-letters { 0% { opacity: 0; transform: scale(0.9); } 60% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
+.lamp-spark { stroke-dasharray: 0.45 2; stroke-dashoffset: 0.45; opacity: 0; animation: lamp-spark 0.5s ease-out infinite; }
+.lamp-flash { opacity: 0; animation: lamp-flash 0.5s ease-out infinite; }
+.lamp-spark-middle { animation-delay: 0.12s; }
+.lamp-spark-top { animation-delay: 0s; }
 @keyframes lamp-spark { 0% { opacity: 1; stroke-dashoffset: 0.35; } 40% { opacity: 1; stroke-dashoffset: -0.5; } 60%, 100% { opacity: 0; stroke-dashoffset: -0.95; } }
 @keyframes lamp-flash { 0% { opacity: 0.95; } 35%, 100% { opacity: 0; } }

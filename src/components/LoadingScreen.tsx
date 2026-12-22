@@ -12,7 +12,8 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
       setProgress(p => {
         if (p >= 100) {
           clearInterval(interval);
-          setTimeout(onComplete, 500);
+          // Long enough to see the F spark.
+          setTimeout(onComplete, 800);
           return 100;
         }
         const step = p < 30 ? 1.5 : p < 60 ? 2.5 : p < 85 ? 3 : 5;
