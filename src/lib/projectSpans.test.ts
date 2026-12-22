@@ -36,10 +36,10 @@ describe('the employer over a project\'s days', () => {
     expect(levels).toBe(2);
   });
 
-  it('draws a past pay stub behind the work: neither pushes the other down', () => {
+  it('puts a past pay stub under the work, even when the stub starts first', () => {
     const stub: DayProject = { key: 'stub:1', name: 'Encore', under: true };
     const { spans } = weekSpans(week(none, [stub], [stub, odeum], [stub, odeum], [stub], none, none, none, none));
-    expect(spans.map(s => [s.name, s.level])).toEqual([['Odeum', 0], ['Encore', 0]]);
+    expect(spans.map(s => [s.name, s.level])).toEqual([['Odeum', 0], ['Encore', 1]]);
   });
 
   it('is nothing on a week with no work', () => {

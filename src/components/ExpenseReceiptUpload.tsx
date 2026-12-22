@@ -3,7 +3,7 @@ import { useData } from '@/lib/DataContext';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Upload, Loader2, Check, X, FileImage } from 'lucide-react';
+import { Loader2, Check, X, FileImage } from 'lucide-react';
 import { toast } from 'sonner';
 import { asImage } from '@/lib/pdfImage';
 import { EXPENSE_CATEGORIES } from '@/lib/expenseKinds';
@@ -117,8 +117,8 @@ export default function ExpenseReceiptUpload({ externalOpen, onExternalOpenChang
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setTransactions([]); setPreview(null); setOverrides({}); } }}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="gap-1.5">
-          <Upload size={16} /> Upload Receipt
+        <Button className="pixel-button min-h-[48px] w-full text-sm" data-testid="scan-receipt">
+          📸 Scan a receipt
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">

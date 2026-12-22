@@ -96,7 +96,6 @@ import NewGigPage from '@/pages/NewGigPage';
 import { invoiceOfJob } from '@/lib/invoices';
 import RoundHome, { calendarStyle, type DayTone } from '@/components/RoundHome';
 import { MonthMoney, UpNext } from '@/components/HomeCards';
-import { clearRun, cloudBackground } from '@/lib/stubCloud';
 import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
@@ -4223,17 +4222,6 @@ export default function CalendarPage() {
                 {/* Each project: a bar in its employer's colour across its
                     days, its name on every bar. Tapped, it
                     lists the project's days. */}
-                {/* Past pay stubs: fog behind the dates and titles. The part to tap is the span below. */}
-                {spans.filter(s => s.under).map(s => (
-                  <span key={'cloud' + s.key + s.from} aria-hidden="true" data-testid="stub-cloud" className="pointer-events-none absolute z-0"
-                    style={{
-                      left: `calc(${(s.from / 7) * 100}% - ${s.openLeft ? 0 : 10}px)`,
-                      width: `calc(${((s.to - s.from + 1) / 7) * 100}% + ${(s.openLeft ? 0 : 10) + (s.openRight ? 0 : 10)}px)`,
-                      top: banner + s.level * SPAN_ROW - 8,
-                      height: 76,
-                      background: cloudBackground(s.to - s.from + 1, a => faded(employerColour(s.name), a)),
-                    }} />
-                ))}
                 {spans.map(span => {
                   const multi = span.to > span.from;
                   const isStub = span.key.startsWith('stub:');
@@ -4263,18 +4251,19 @@ export default function CalendarPage() {
                         height: SPAN_ROW,
                       }}>
                       {isStub ? (
-                        // Its name, on its days with no title over them; the fog itself is drawn behind.
-                        (() => {
-                          const clear = clearRun(span.from, span.to, spans.filter(o => !o.under));
-                          const days = span.to - span.from + 1;
-                          return clear && (
-                            <span data-testid="stub-span-bar"
-                              className="absolute block h-[14px] overflow-hidden whitespace-nowrap text-ellipsis px-1 text-center font-body text-[9px] font-semibold leading-[14px]"
-                              style={{ left: `${((clear.from - span.from) / days) * 100}%`, width: `${((clear.to - clear.from + 1) / days) * 100}%`, color: 'hsl(var(--foreground) / 0.9)' }}>
-                              {span.name} stub
-                            </span>
-                          );
-                        })()
+                        // A past pay stub: a soft haze of its employer's colour with no
+                        // hard edge, always under the work, never over it or between
+                        // two jobs (owner, 2026-12-17: "i love the haze").
+                        <span data-testid="stub-span-bar"
+                          className={cn('block h-[12px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-body text-[9px] font-semibold leading-[12px]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
+                          style={{
+                            // Light writing, so a dark employer colour still reads.
+                            background: faded(colour, 0.28),
+                            boxShadow: `0 0 8px 2px ${faded(colour, 0.32)}`,
+                            color: 'hsl(var(--foreground) / 0.85)',
+                          }}>
+                          {span.name} stub
+                        </span>
                       ) : (
                         // Every bar the same: the neon line, thick enough to hold its name, spaced out to read.
                         <span data-testid="project-span-name" data-ahead={ahead || undefined}

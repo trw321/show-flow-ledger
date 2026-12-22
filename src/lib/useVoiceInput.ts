@@ -1,4 +1,6 @@
 import { useState, useRef } from 'react';
+import { takeSpokenDate } from './spokenDate';
+import { localToday } from './today';
 
 export function useVoiceInput(onResult: (text: string) => void) {
   const [listening, setListening] = useState(false);
@@ -88,8 +90,15 @@ const CATEGORY_KEYWORDS: [string[], string][] = [
   [['insurance'],                                  'Insurance'],
 ];
 
-export function parseExpenseSpeech(text: string): { amount?: number; description?: string; category?: string } {
-  const t = text.toLowerCase();
+export function parseExpenseSpeech(text: string, today = localToday()): { amount?: number; description?: string; category?: string; date?: string } {
+  // The day comes out first, so its number isn't taken for the amount.
+  const { date, rest } = takeSpokenDate(text, today);
+  const t = rest.toLowerCase();
+  const drove = t.match(/(\d+(?:\.\d+)?)\s*miles?\b/);
+  if (drove) {
+    const where = t.match(/\b(?:to|for)\s+([a-z][^,\n]*)$/);
+    return { amount: parseFloat(drove[1]), description: where?.[1].trim(), category: 'Mileage', date };
+  }
   const amtMatch = t.match(/\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|bucks?)/);
   const amount = amtMatch
     ? parseFloat(amtMatch[1] ?? amtMatch[2])
@@ -106,5 +115,5 @@ export function parseExpenseSpeech(text: string): { amount?: number; description
     if (keywords.some(k => search.includes(k))) { category = cat; break; }
   }
 
-  return { amount, description, category };
+  return { amount, description, category, date };
 }

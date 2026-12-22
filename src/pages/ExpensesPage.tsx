@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Receipt, Mic, MicOff, Trash2, Pencil, ChevronRight, Filter, Plus } from 'lucide-react';
+import { Receipt, Mic, MicOff, Trash2, Pencil, ChevronRight, Filter } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, isWithinInterval } from 'date-fns';
 import type { Expense } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -82,6 +82,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
     if (parsed.amount) setAmount(parsed.amount.toString());
     if (parsed.description) setDescription(parsed.description);
     if (parsed.category) setCategory(parsed.category);
+    if (parsed.date) setDate(parsed.date);
     toast.success(`heard: "${text}"`);
   });
 
@@ -106,17 +107,19 @@ function ExpenseMadlib({ jobs, onAdd }: {
       <div className="flex items-center gap-2">
         {supported && (
           <button
+            type="button"
+            aria-label={listening ? 'Stop listening' : 'Say it'}
             onClick={listening ? stop : start}
             className={cn(
-              "rounded-full p-1.5 transition-colors shrink-0",
+              "flex h-11 w-11 items-center justify-center rounded-full transition-colors shrink-0",
               listening ? "bg-destructive/15 text-destructive animate-pulse" : "bg-secondary text-muted-foreground hover:text-primary"
             )}
           >
-            {listening ? <MicOff size={14} /> : <Mic size={14} />}
+            {listening ? <MicOff size={18} /> : <Mic size={18} />}
           </button>
         )}
-        <span className="text-[10px] text-mono text-muted-foreground uppercase tracking-widest">
-          {listening ? 'listening...' : 'quick add'}
+        <span className="text-xs text-muted-foreground">
+          {listening ? 'listening...' : supported ? 'say it: “$40 on lunch yesterday”' : 'type it in'}
         </span>
       </div>
 
@@ -166,6 +169,7 @@ function ExpenseMadlib({ jobs, onAdd }: {
           <span className="text-[9px] text-muted-foreground block">date</span>
           <input
             type="date"
+            data-testid="expense-date"
             value={date}
             onChange={e => setDate(e.target.value)}
             className={inputCls}
@@ -284,22 +288,18 @@ export default function ExpensesPage() {
 
       <QuarterlyTaxCard />
 
-      {!addOpen ? (
-        <Button onClick={() => setAddOpen(true)} className="pixel-button w-full mb-4 gap-1.5">
-          <Plus size={15} /> Add expense
+      {/* One button for each way in (owner, 2026-12-22). */}
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        <ExpenseReceiptUpload />
+        <Button variant="outline" aria-expanded={addOpen} onClick={() => setAddOpen(o => !o)} className="pixel-button min-h-[48px] w-full text-sm" data-testid="type-expense">
+          {addOpen ? 'Close' : '✏️ Say or type it'}
         </Button>
-      ) : (
-        <div className="pixel-panel mb-4 p-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-[10px] font-body uppercase tracking-widest text-muted-foreground">Add expense</p>
-            <button type="button" onClick={() => setAddOpen(false)} className="text-[11px] text-muted-foreground hover:text-foreground">Close</button>
-          </div>
-          <ExpenseReceiptUpload />
-          <ExpenseMadlib
-            jobs={jobs}
-            onAdd={(exp) => { addExpense(exp); toast.success('Expense added'); setAddOpen(false); }}
-          />
-        </div>
+      </div>
+      {addOpen && (
+        <ExpenseMadlib
+          jobs={jobs}
+          onAdd={(exp) => { addExpense(exp); toast.success('Expense added'); setAddOpen(false); }}
+        />
       )}
 
       {/* Date Filter Bar */}
@@ -329,7 +329,7 @@ export default function ExpensesPage() {
         <div className="neon-well p-8 text-center">
           <Receipt size={28} className="text-muted-foreground/30 mx-auto mb-3" />
           <p className="text-sm text-muted-foreground">No expenses yet</p>
-          <p className="text-xs text-muted-foreground mt-1">Tap Add expense to scan a receipt or type one in.</p>
+          <p className="text-xs text-muted-foreground mt-1">Scan a receipt, or say or type one in.</p>
         </div>
       ) : grouped.length === 0 ? (
         <p className="text-center text-muted-foreground py-8 text-sm">Nothing in that range.</p>
