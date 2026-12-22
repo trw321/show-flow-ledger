@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import type { Employer, Expense, Income, Job } from '@/lib/store';
@@ -28,10 +28,11 @@ const HEAD = 'text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--sc-
  * payments, which dates, which employers, which columns. It says how many rows
  * that comes to before you download. Picks are remembered on this phone.
  */
-export default function LedgerExport({ jobs, expenses, income, employers, payer }: {
+export default function LedgerExport({ open, jobs, expenses, income, employers, payer }: {
+  /** Its button is in the row under the calendar's entry box. */
+  open: boolean;
   jobs: Job[]; expenses: Expense[]; income: Income[]; employers: Employer[]; payer: PayerProfile;
 }) {
-  const [open, setOpen] = useState(false);
   const [picks, setPicks] = useState<LedgerPicks>(() => {
     try { return readLedgerPicks(localStorage.getItem(PICKS_KEY)); } catch { return readLedgerPicks(null); }
   });
@@ -63,13 +64,7 @@ export default function LedgerExport({ jobs, expenses, income, employers, payer 
   };
 
   return (
-    <div className="mt-4 w-full" data-testid="ledger-export">
-      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="ledger-export-open"
-        className="hot-pink flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-bold transition-transform active:scale-[0.98]">
-        <span aria-hidden>📊</span> Export to Excel
-        <ChevronDown size={14} className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
-      </button>
-
+    <div className="w-full" data-testid="ledger-export">
       {open && (
         <div className="mt-2 space-y-4 rounded-2xl border-2 border-[hsl(var(--sc-head)/0.45)] bg-[hsl(var(--sc-well)/0.85)] p-3 shadow-[0_0_18px_hsl(var(--sc-head)/0.25)]">
           <p className="text-[12px] text-muted-foreground">Tap the boxes for what you want in it. Pick as many as you like ✨</p>

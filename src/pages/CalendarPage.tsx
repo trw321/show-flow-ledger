@@ -3177,6 +3177,8 @@ export default function CalendarPage() {
   const fromProject = useRef<string | null>(null);
   const [addingEventDate, setAddingEventDate] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  // The Excel picks, opened from the button beside the entry box.
+  const [excelOpen, setExcelOpen] = useState(false);
   // What the catch-all box was given, read in the add dialog. n keeps two
   // pastes of the same text apart.
   const [intakeSeed, setIntakeSeed] = useState<{ text?: string; photo?: File; manual?: boolean; n: number } | null>(null);
@@ -4447,12 +4449,14 @@ export default function CalendarPage() {
           onPhoto={photo => setIntakeSeed({ photo, n: Date.now() })}
           // The claim's stub reader: cover-up (and Turn), then every paycheck on it to confirm.
           onStub={files => navigate('/benefits/unemployment', { state: { stubFiles: handStubFiles(files) } })}
+          excelOpen={excelOpen}
+          onExcel={() => setExcelOpen(o => !o)}
           onByHand={what => (what === 'shift' ? setIntakeSeed({ manual: true, n: Date.now() }) : what === 'hours' ? setQuickAddHoursOpen(true) : setQuickAddOpen(true))}
         />
       </div>
 
       {/* ── Export ─────────────────────────────────────────────────────────── */}
-      <LedgerExport jobs={data.jobs} expenses={data.expenses} income={data.income} employers={data.employers} payer={prefs.payer} />
+      <LedgerExport open={excelOpen} jobs={data.jobs} expenses={data.expenses} income={data.income} employers={data.employers} payer={prefs.payer} />
 
       {/* ── The month's money ──────────────────────────────────────────────── */}
       {weekRows.some(w => w.shifts > 0) && (

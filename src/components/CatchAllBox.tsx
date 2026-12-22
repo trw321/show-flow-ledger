@@ -2,6 +2,26 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
+/** The big square buttons under the box: twice the old icons (owner, 2026-12-22). */
+const BIG = 'flex h-20 min-w-0 items-center justify-center rounded-3xl bg-[hsl(var(--sc-head)/0.10)] text-[38px] leading-none transition-transform active:scale-95 aria-pressed:bg-[hsl(var(--sc-head)/0.28)]';
+
+/** There is no typewriter emoji, so this one is drawn, in emoji colours. */
+function Typewriter() {
+  return (
+    <svg viewBox="0 0 40 40" className="h-11 w-11" aria-hidden="true">
+      <path d="M11 3h18v15H11z" fill="#fffdf5" />
+      <path d="M14 7.5h12M14 11.5h8" stroke="#9aa3b5" strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="4" y="14" width="32" height="5" rx="2.5" fill="#3b4054" />
+      <circle cx="4.5" cy="16.5" r="2.5" fill="#ff7a59" /><circle cx="35.5" cy="16.5" r="2.5" fill="#ff7a59" />
+      <path d="M8 18h24l4 15a3 3 0 0 1-3 4H7a3 3 0 0 1-3-4z" fill="#2fb7a3" />
+      <path d="M10 21h20l2.2 10H7.8z" fill="#1d7f77" />
+      {[12, 17.3, 22.7, 28].map(x => <circle key={x} cx={x} cy="24" r="1.6" fill="#fffdf5" />)}
+      {[11, 17, 23, 29].map(x => <circle key={x} cx={x} cy="28.2" r="1.6" fill="#fffdf5" />)}
+      <rect x="13" y="32.4" width="14" height="2.4" rx="1.2" fill="#fffdf5" />
+    </svg>
+  );
+}
+
 /**
  * The Calendar's one way in: paste or type anything (an offer, hours worked,
  * a plan), or give it a photo or PDF, and the reader sorts out which it is.
@@ -9,7 +29,7 @@ import { cn } from '@/lib/utils';
  * Entering by hand is on the calendar's days; only with AI off, when there is
  * no box, do its links show here (owner, 2026-12-16).
  */
-export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }: {
+export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand, excelOpen, onExcel }: {
   /** AI is off in Settings: nothing can read a paste, so only by hand. */
   aiOff?: boolean;
   onRead: (text: string) => void;
@@ -21,6 +41,9 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
    */
   onStub?: (files: File[]) => void;
   onByHand: (what: 'shift' | 'hours' | 'plan') => void;
+  /** The Excel download shares the button row; its picks open underneath. */
+  excelOpen: boolean;
+  onExcel: () => void;
 }) {
   const [text, setText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -63,8 +86,7 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
   return (
     <div className="w-full" data-testid="catch-all">
       {!aiOff && (
-        // One slim row: the writing, then 📎 🎙️, and ✨ to read once there is
-        // something to read (2026-12-21: no outline, no empty second line).
+        // The writing, and ✨ to read once there is something to read.
         <div
           className="flex items-end gap-1 rounded-[26px] bg-[hsl(var(--sc-head)/0.10)] p-1 pl-3 transition-colors focus-within:bg-[hsl(var(--sc-head)/0.16)]"
         >
@@ -83,25 +105,6 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
             className="block min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-snug text-foreground placeholder:text-muted-foreground/80 placeholder:text-[13px] scrollbar-none focus:outline-none md:text-[13px]"
             data-testid="catch-all-text"
           />
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-lg transition-transform active:scale-90"
-            aria-label="Upload a screenshot, photo, PDF or pay stub"
-            data-testid="catch-all-photo"
-          >
-            📎
-          </button>
-          <button
-            type="button"
-            onClick={talk}
-            aria-pressed={listening}
-            aria-label={listening ? 'Listening' : 'Talk instead of typing'}
-            className={cn('flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-lg transition-transform active:scale-90', listening && 'animate-pulse')}
-            data-testid="catch-all-voice"
-          >
-            🎙️
-          </button>
           {text.trim() && (
             <button
               type="button"
@@ -132,6 +135,21 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand }
           />
         </div>
       )}
+      {/* 🎙️ 📎 typewriter and Excel on one line. The typewriter opens the keyboard. */}
+      <div className={cn('grid gap-2', aiOff ? 'grid-cols-2' : 'mt-2 grid-cols-[repeat(3,minmax(0,1fr))_minmax(92px,1.2fr)]')} data-testid="catch-all-buttons">
+        {!aiOff && <>
+          <button type="button" onClick={talk} aria-pressed={listening} aria-label={listening ? 'Listening' : 'Talk instead of typing'}
+            className={cn(BIG, listening && 'animate-pulse')} data-testid="catch-all-voice">🎙️</button>
+          <button type="button" onClick={() => fileRef.current?.click()} aria-label="Upload a screenshot, photo, PDF or pay stub"
+            className={BIG} data-testid="catch-all-photo">📎</button>
+          <button type="button" onClick={() => textRef.current?.focus()} aria-label="Type it in"
+            className={BIG} data-testid="catch-all-type"><Typewriter /></button>
+        </>}
+        <button type="button" onClick={onExcel} aria-expanded={excelOpen} aria-label="Export to Excel" data-testid="ledger-export-open"
+          className="hot-pink flex h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-3xl text-sm font-bold transition-transform active:scale-95">
+          <span aria-hidden className="text-[30px] leading-none">📊</span> Excel
+        </button>
+      </div>
       {aiOff && <p className="mt-1.5 px-1 text-[11px] text-muted-foreground" data-testid="catch-all-by-hand">
         {'Add by hand: '}
         <button type="button" className="underline-offset-2 hover:underline" onClick={() => onByHand('shift')}>shift</button>
