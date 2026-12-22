@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import BulbLogo from '@/components/BulbLogo';
+import LampBulb from '@/components/LampBulb';
 import { onBackgroundTick } from '@/lib/backgroundClock';
 
 // The app's mark, its filament breathing forever: the phone header's and the
@@ -58,7 +58,7 @@ export default function BreathingLamp({ size = 78, hot = false }: { size?: numbe
 
   return (
     <div className="shrink-0 pointer-events-none">
-      <BulbLogo progress={progress} size={size} hot={hot} />
+      <LampBulb progress={progress} size={size} ambient={false} hot={hot} />
     </div>
   );
 }

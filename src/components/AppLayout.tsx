@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import PreampLamp from '@/components/PreampLamp';
-import BulbLogo from '@/components/BulbLogo';
+import LampBulb from '@/components/LampBulb';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   CalendarDays,
@@ -147,7 +147,7 @@ export default function AppLayout() {
       <aside className="hidden md:flex flex-col w-56 shrink-0 border-r border-border bg-card">
         <div className="px-4 py-5 border-b border-border">
           {/* The lamp is the logo, no words (owner, 2026-12-22). */}
-          <PreampLamp size={40} on="wide" />
+          <PreampLamp size={36} on="wide" />
         </div>
         <SidebarNav />
         <div className="mt-auto p-3"><ReportProblem withLabel /></div>
@@ -161,7 +161,7 @@ export default function AppLayout() {
         {/* The lamp is the logo, in place of the words, at the left where a
             name goes (owner, 2026-12-22, on the home builder). It still runs
             red hot and opens the to-dos when something needs you. */}
-        <div data-testid="header-lamp"><PreampLamp size={38} on="phone" /></div>
+        <div data-testid="header-lamp"><PreampLamp size={34} on="phone" /></div>
         <div className="flex items-center justify-end gap-1">
           <ReportProblem />
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -172,7 +172,7 @@ export default function AppLayout() {
             </SheetTrigger>
             <SheetContent side="left" className="w-64 p-0">
               <div className="px-4 py-5 border-b border-border">
-                <span role="img" aria-label="Show Flow"><BulbLogo size={36} /></span>
+                <span role="img" aria-label="Show Flow"><LampBulb progress={75} size={34} ambient={false} /></span>
               </div>
               <SidebarNav onNavigate={() => setMobileOpen(false)} />
             </SheetContent>

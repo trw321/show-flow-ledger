@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getLampColor } from '@/lib/lampVisuals';
-import BulbLogo from '@/components/BulbLogo';
+import LampBulb from '@/components/LampBulb';
+import WrittenName from '@/components/WrittenName';
 
 export default function LoadingScreen({ onComplete }: { onComplete: () => void }) {
   const [progress, setProgress] = useState(0);
@@ -21,10 +22,7 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
     return () => clearInterval(interval);
   }, [onComplete]);
 
-  // The same bulb as the header's logo, warming from cold to the level that one
-  // starts breathing at, so one hands over to the other (owner, 2026-12-22).
-  const heat = progress * 0.75;
-  const color = getLampColor(heat);
+  const color = getLampColor(progress);
 
   return (
     <AnimatePresence>
@@ -34,10 +32,13 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
         className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-background"
       >
         <div className="relative flex flex-col items-center">
-          <span role="img" aria-label="Show Flow is loading"><BulbLogo progress={heat} size={140} /></span>
+          <span role="img" aria-label="Show Flow is loading"><LampBulb progress={progress} /></span>
+
+          {/* The name, written over the foot of the lamp while it warms up, and done before it. */}
+          <div className="relative -mt-7"><WrittenName written={progress / 80} colour={color} /></div>
 
           {/* Progress bar */}
-          <div className="mt-12 w-40 h-0.5 rounded-full bg-secondary overflow-hidden">
+          <div className="mt-6 w-40 h-0.5 rounded-full bg-secondary overflow-hidden">
             <motion.div
               className="h-full rounded-full"
               style={{ width: `${progress}%`, background: color }}
