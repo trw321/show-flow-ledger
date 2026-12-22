@@ -1,4 +1,4 @@
-const CACHE_NAME = 'show-flow-shell-v4';
+const CACHE_NAME = 'show-flow-shell-v5';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/app-icon.svg', '/app-icon-180.png'];
 
 self.addEventListener('install', event => {

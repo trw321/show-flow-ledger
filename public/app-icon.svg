@@ -13,11 +13,12 @@
   <g transform="translate(88 88) scale(2.4)" fill="none" stroke-linecap="round">
     <circle cx="70" cy="70" r="69" fill="url(#glass)" stroke="#ffcf5c" stroke-opacity=".75" stroke-width="2.5"/>
     <ellipse cx="42" cy="24" rx="17" ry="9" fill="#fff" opacity=".16" transform="rotate(-28 42 24)"/>
-    <ellipse cx="72" cy="58" rx="50" ry="50" fill="url(#core)"/>
-    <path d="M57 120 C56 110 53 102 51 92 M84 120 C84 110 83 102 82 92" stroke="#ffd95e" stroke-width="3"/>
-    <path d="M37 80 C38 96 64 97 63 78 C62 62 39 64 40 46 C41 29 60 27 64 40 M82 92 C79 74 85 54 82 31 C90 26 98 32 107 27 M82.5 58 C89 54 95 60 102 56" stroke="#ffc83d" stroke-width="13" opacity=".28" stroke-linejoin="round"/>
-    <path d="M37 80 C38 96 64 97 63 78 C62 62 39 64 40 46 C41 29 60 27 64 40 M82 92 C79 74 85 54 82 31 C90 26 98 32 107 27 M82.5 58 C89 54 95 60 102 56" stroke="#fff0a8" stroke-width="6" stroke-linejoin="round"/>
-    <g stroke="#fff" stroke-width="2.6"><path d="M112 23L119 18M113 28L122 29M109 21L111 13M107 53L114 49M108 58L116 61M105 61L109 68"/></g>
+    <ellipse cx="70" cy="46" rx="30" ry="42" fill="url(#core)"/>
+    <path d="M55 120 L59 76 M85 120 L80 75" stroke="#ffd95e" stroke-width="3"/>
+    <path d="M79 29 C82 27 84 28.5 86.5 27.5 M79 48 C82 46.5 83 47.5 85.5 47" stroke="#ffd95e" stroke-width="3"/>
+    <path d="M59 76 C64 69 65 60 61 50 C56 41 56 31 62 25 C65 22 68 20 70 18 C74 20 79 23 79 29 C78 42 81 58 80 75" stroke="#fff0a8" stroke-width="5"/>
+    <path d="M65 70 C69 64 69 57 66 49 C62 41 62 32 66 27 C68 24 70 23 70 22 C71 24 75 26 75 31 C74 42 76 56 75 70" stroke="#ffd23d" stroke-width="3"/>
+    <g stroke="#fff" stroke-width="1.8" opacity=".85"><path d="M91 25L96 21M92 28.500L98 29.500M90 44.500L95 41.500M91 48L97 49.500"/></g>
     <rect x="45" y="118" width="50" height="22" rx="4" fill="url(#cap)" clip-path="url(#round)"/>
   </g>
 </svg>

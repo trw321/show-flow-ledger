@@ -929,14 +929,14 @@
 .soft-grid .day-cell { border: 1.5px solid transparent; background-clip: padding-box; border-radius: 16px; }
 .soft-grid .day-worked { background-color: hsl(var(--sc-head) / 0.13); }
 
-/* Current up the loading lamp's F (owner, 2026-12-22). Lengths are in the
-   lamp's own 140-unit grid: about 85 to the end of the middle arm and 118 to
+/* Current up the right side of the loading lamp (owner, 2026-12-22). Lengths are in the
+   lamp's own 140-unit grid: about 78 to the end of the middle stub and 98 to
    the end of the top one, so each spark's delay is when the pulse gets there. */
 .lamp-current { stroke-dasharray: 16 400; stroke-dashoffset: 18; animation: lamp-current 0.8s linear 0.35s infinite; }
 @keyframes lamp-current { 0% { stroke-dashoffset: 18; } 55%, 100% { stroke-dashoffset: -122; } }
 .lamp-spark { stroke-dasharray: 0.45 2; stroke-dashoffset: 0.45; opacity: 0; animation: lamp-spark 0.8s ease-out infinite; }
 .lamp-flash { opacity: 0; animation: lamp-flash 0.8s ease-out infinite; }
-.lamp-spark-middle { animation-delay: 0.64s; }
-.lamp-spark-top { animation-delay: 0.74s; }
+.lamp-spark-middle { animation-delay: 0.6s; }
+.lamp-spark-top { animation-delay: 0.67s; }
 @keyframes lamp-spark { 0% { opacity: 1; stroke-dashoffset: 0.35; } 40% { opacity: 1; stroke-dashoffset: -0.5; } 60%, 100% { opacity: 0; stroke-dashoffset: -0.95; } }
 @keyframes lamp-flash { 0% { opacity: 0.95; } 35%, 100% { opacity: 0; } }

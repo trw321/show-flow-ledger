@@ -12,31 +12,34 @@ interface Props {
   ambient?: boolean;
   /** Something needs you: the glass and filament run red hot. */
   hot?: boolean;
-  /** Current runs up the F and sparks off its arms. For the loading screen only: left running, it would keep the page redrawing. */
+  /** Current runs up the right side and sparks off its two stubs. For the loading screen only: left running, it would keep the page redrawing. */
   current?: boolean;
 }
 
-const LEADS = 'M57 120 C56 110 53 102 51 92 M84 120 C84 110 83 102 82 92';
-/** The S, then the F's stem with its top arm, then its middle arm. */
-const LETTERS = 'M37 80 C38 96 64 97 63 78 C62 62 39 64 40 46 C41 29 60 27 64 40 M82 92 C79 74 85 54 82 31 C90 26 98 32 107 27 M82.5 58 C89 54 95 60 102 56';
-/** Up the F from the foot of the lamp, and out along each arm. */
-const TO_TOP_ARM = 'M84 120 C84 110 83 102 82 92 C79 74 85 54 82 31 C90 26 98 32 107 27';
-const TO_MIDDLE_ARM = 'M84 120 C84 110 83 102 82 92 C80 80 82 69 82.5 58 C89 54 95 60 102 56';
+const LEADS = 'M55 120 L59 76 M85 120 L80 75';
+/** The coil: its left side sways like a loose S, its right stands like an F's stem. Only a hint of either (owner, 2026-12-22: "waaay more subtle"). */
+const OUTER = 'M59 76 C64 69 65 60 61 50 C56 41 56 31 62 25 C65 22 68 20 70 18 C74 20 79 23 79 29 C78 42 81 58 80 75';
+const INNER = 'M65 70 C69 64 69 57 66 49 C62 41 62 32 66 27 C68 24 70 23 70 22 C71 24 75 26 75 31 C74 42 76 56 75 70';
+/** Two short stubs where an F's arms would be. The sparks leave from them. */
+const STUBS = 'M79 29 C82 27 84 28.5 86.5 27.5 M79 48 C82 46.5 83 47.5 85.5 47';
+/** Up the right side from the foot of the lamp, and out of each stub. */
+const TO_TOP_ARM = 'M85 120 L80 75 C81 58 78 42 79 29 C82 27 84 28.5 86.5 27.5';
+const TO_MIDDLE_ARM = 'M85 120 L80 75 C80.6 65 79.6 56 79 48 C82 46.5 83 47.5 85.5 47';
 /** Sparks flying off an arm's end, from its tip. */
 const SPARKS = ['M3 -1 L14 -6', 'M3 1 L16 3', 'M2 -3 L7 -14', 'M2 3 L9 12', 'M3 0 L20 -2'];
 
-/** A pulse climbs the F, splits where the arms leave it, and sparks off each end as it gets there. See lamp-current in index.css. */
+/** A pulse climbs the right side, splits where the stubs leave it, and sparks off each end as it gets there. See lamp-current in index.css. */
 function Current({ colour }: { colour: string }) {
   return (
     <g data-testid="lamp-current" className="motion-reduce:hidden">
       {[TO_TOP_ARM, TO_MIDDLE_ARM].map(d => (
         <g key={d}>
-          <path d={d} className="lamp-current" stroke={colour} strokeWidth="10" opacity="0.45" />
-          <path d={d} className="lamp-current" stroke="#fff" strokeWidth="4" />
+          <path d={d} className="lamp-current" stroke={colour} strokeWidth="7" opacity="0.4" />
+          <path d={d} className="lamp-current" stroke="#fff" strokeWidth="2.6" />
         </g>
       ))}
-      {([[107, 27, 'lamp-spark-top'], [102, 56, 'lamp-spark-middle']] as const).map(([x, y, when]) => (
-        <g key={when} transform={`translate(${x} ${y})`}>
+      {([[86.5, 27.5, 'lamp-spark-top'], [85.5, 47, 'lamp-spark-middle']] as const).map(([x, y, when]) => (
+        <g key={when} transform={`translate(${x} ${y}) scale(0.7)`}>
           <circle r="4.5" fill="#fff" className={`lamp-flash ${when}`} />
           {SPARKS.map((d, n) => (
             <path key={d} d={d} pathLength={1} className={`lamp-spark ${when}`} stroke={n % 2 ? '#fff' : '#ffe27a'} strokeWidth="1.8" />
@@ -105,16 +108,15 @@ export default function LampBulb({ progress, size = 140, ambient = true, hot = f
         {progress > 15 && (
           <div
             className="absolute left-1/2 -translate-x-1/2"
-            style={{ top: '4%', width: '78%', height: '78%', opacity: 0.12 + progress * 0.0045, background: `radial-gradient(closest-side, ${filColor}, transparent)` }}
+            style={{ top: '0%', width: '52%', height: '68%', opacity: 0.12 + progress * 0.0045, background: `radial-gradient(closest-side, ${filColor}, transparent)` }}
           />
         )}
 
-        {/* The filament: its left side bends into a loose S, its right into an F (owner, 2026-12-22). */}
         <svg viewBox="0 0 140 140" className="absolute inset-0 w-full h-full overflow-visible" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d={LEADS} stroke={filColor} strokeWidth="1.8" opacity={0.3 + progress * 0.005} />
-          {/* A wide faint line under each for its glow: every browser draws it, and it's cheaper than a filter. */}
-          <path d={LETTERS} stroke={filColor} strokeWidth={8 + progress * 0.05} opacity={progress * 0.0028} />
-          <path d={LETTERS} stroke={filColor} strokeWidth={3 + progress * 0.02} opacity={0.5 + progress * 0.005} />
+          <path d={LEADS} stroke={filColor} strokeWidth="1.5" opacity={0.3 + progress * 0.004} />
+          <path d={STUBS} stroke={filColor} strokeWidth="2" opacity={0.3 + progress * 0.005} />
+          <path d={OUTER} stroke={filColor} strokeWidth={2.5 + progress * 0.02} opacity={0.5 + progress * 0.005} />
+          <path d={INNER} stroke={filColor} strokeWidth={1.5 + progress * 0.015} opacity={0.3 + progress * 0.007} />
           {current && <Current colour={filColor} />}
         </svg>
 
