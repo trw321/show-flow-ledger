@@ -1,5 +1,4 @@
 import VortexCanvas from '@/components/VortexCanvas';
-import PreampLamp from '@/components/PreampLamp';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -24,8 +23,6 @@ export default function SpacePageWrapper({ title, description, action, children,
       </div>
       <div className="absolute inset-0 haze-fog" />
       <div className={cn('relative z-10 px-4 pb-6 pt-[calc(4.25rem+env(safe-area-inset-top))] md:px-8 md:pt-5', bleed && 'px-3')}>
-        {/* Header row always renders so the lamp has reserved space even on
-            pages that supply their own <h1> (Income, Settings). */}
         <div className={cn('flex items-start justify-between gap-3', title ? 'mb-4 md:mb-6' : 'mb-2')}>
           <div className="min-w-0 flex-1">
             {typeof title === 'string'
@@ -34,8 +31,6 @@ export default function SpacePageWrapper({ title, description, action, children,
             {description && <p className="text-[11px] text-muted-foreground font-body mt-0.5">{description}</p>}
             {action && <div className="mt-2 flex flex-wrap gap-2">{action}</div>}
           </div>
-          {/* On a phone the lamp is in the top header instead. */}
-          <div className="hidden md:block"><PreampLamp on="wide" /></div>
         </div>
         {children}
       </div>

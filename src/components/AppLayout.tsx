@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import PreampLamp from '@/components/PreampLamp';
+import BulbLogo from '@/components/BulbLogo';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   CalendarDays,
@@ -145,7 +146,8 @@ export default function AppLayout() {
       {/* Desktop sidebar */}
       <aside className="hidden md:flex flex-col w-56 shrink-0 border-r border-border bg-card">
         <div className="px-4 py-5 border-b border-border">
-          <span className="text-2xl font-display text-foreground">Show Flow</span>
+          {/* The lamp is the logo, no words (owner, 2026-12-22). */}
+          <PreampLamp size={40} on="wide" />
         </div>
         <SidebarNav />
         <div className="mt-auto p-3"><ReportProblem withLabel /></div>
@@ -155,12 +157,11 @@ export default function AppLayout() {
           scrolls away with the page, has the page's own colour and no edge
           line, and leaves 18px over the lamp, more than its glow reaches. pt-
           includes the safe-area inset so it clears the notch/status bar. */}
-      <div className="absolute top-0 left-0 right-0 z-40 grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-1 pt-[calc(1.125rem+env(safe-area-inset-top))] md:hidden" data-testid="mobile-header">
-        <span className="text-xl font-display">Show Flow</span>
-        {/* The filament, the app's mark, centred on the header line. On a
-            phone it lives here, not in each page's header, so pages start
-            with their own controls. */}
-        <div className="flex justify-center pt-1" data-testid="header-lamp"><PreampLamp size={36} on="phone" /></div>
+      <div className="absolute top-0 left-0 right-0 z-40 flex items-center justify-between px-3 pb-1 pt-[calc(1.125rem+env(safe-area-inset-top))] md:hidden" data-testid="mobile-header">
+        {/* The lamp is the logo, in place of the words, at the left where a
+            name goes (owner, 2026-12-22, on the home builder). It still runs
+            red hot and opens the to-dos when something needs you. */}
+        <div data-testid="header-lamp"><PreampLamp size={38} on="phone" /></div>
         <div className="flex items-center justify-end gap-1">
           <ReportProblem />
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -171,7 +172,7 @@ export default function AppLayout() {
             </SheetTrigger>
             <SheetContent side="left" className="w-64 p-0">
               <div className="px-4 py-5 border-b border-border">
-                <span className="text-2xl font-display">Show Flow</span>
+                <span role="img" aria-label="Show Flow"><BulbLogo size={36} /></span>
               </div>
               <SidebarNav onNavigate={() => setMobileOpen(false)} />
             </SheetContent>

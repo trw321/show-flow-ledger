@@ -922,3 +922,9 @@
 [data-scheme="meadow"] .haze-fog { background: radial-gradient(ellipse 60% 40% at 20% 15%, hsl(205 70% 45% / 0.26), transparent 60%), radial-gradient(ellipse 55% 35% at 85% 80%, hsl(140 55% 40% / 0.22), transparent 60%); }
 [data-scheme="meadow"] .hot-pink { background: hsl(50 100% 58%) !important; color: hsl(215 60% 9%) !important; box-shadow: 0 0 18px hsl(50 100% 58% / 0.7), 0 0 4px hsl(50 100% 78% / 0.9) !important; }
 [data-scheme="meadow"] .hot-pink:disabled { box-shadow: none !important; }
+
+/* Soft boxes (owner, 2026-12-22, on the home builder): no lines on the month,
+   and a day with work is a soft rounded patch. */
+.soft-grid::after, .soft-grid .neon-week::before, .soft-grid .neon-day::before { display: none; }
+.soft-grid .day-cell { border: 1.5px solid transparent; background-clip: padding-box; border-radius: 16px; }
+.soft-grid .day-worked { background-color: hsl(var(--sc-head) / 0.13); }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { CALENDAR_STYLE_KEY } from '@/components/RoundHome';
+import { CALENDAR_STYLE_KEY, calendarStyle, type CalendarStyle } from '@/components/RoundHome';
 
 /**
  * The colour schemes. Each is a block in index.css that sets the page
@@ -58,13 +58,9 @@ export function applyTheme(id: string) {
 
 export default function ThemePicker() {
   const [theme, setTheme] = useState(loadTheme);
-  // Violet round's calendar: the round home (default) or the lined grid
-  // (owner, 2026-12-09: "giving me an option to keep the calendar sleek with
-  // the lining"). Kept on this device, like the scheme.
-  const [calStyle, setCalStyle] = useState(() => {
-    try { return localStorage.getItem(CALENDAR_STYLE_KEY) === 'round' ? 'round' : 'lined'; } catch { return 'lined'; }
-  });
-  const pickCalStyle = (next: 'round' | 'lined') => {
+  // The calendar's boxes, kept on this device like the colours.
+  const [calStyle, setCalStyle] = useState<CalendarStyle>(calendarStyle);
+  const pickCalStyle = (next: CalendarStyle) => {
     setCalStyle(next);
     try { localStorage.setItem(CALENDAR_STYLE_KEY, next); } catch { /* storage blocked */ }
   };
@@ -111,20 +107,20 @@ export default function ThemePicker() {
           );
         })}
       </div>
-      {theme === 'round' && (
-        <div className="mt-3" data-testid="calendar-style">
-          <p className="mb-1.5 text-xs font-bold">Calendar</p>
-          <div className="grid grid-cols-2 gap-1 rounded-full bg-secondary p-1" role="radiogroup" aria-label="Calendar style">
-            {([['round', '◯ Round'], ['lined', '▦ Lined']] as const).map(([id, label]) => (
-              <button key={id} type="button" role="radio" aria-checked={calStyle === id} onClick={() => pickCalStyle(id)} data-testid={`calendar-style-${id}`}
-                className={cn('min-h-[44px] rounded-full text-[13px] font-bold', calStyle === id ? 'bg-[hsl(var(--sc-head))] text-[hsl(var(--sc-on-head))]' : 'text-muted-foreground')}>
+      <div className="mt-3" data-testid="calendar-style">
+        <p className="mb-1.5 text-xs font-bold">Calendar</p>
+        <div className="flex gap-1 rounded-full bg-secondary p-1" role="radiogroup" aria-label="Calendar style">
+          {([['soft', 'Soft boxes'], ['lines', 'Faint lines'], ['round', 'Round']] as const).filter(([id]) => id !== 'round' || theme === 'round').map(([id, label]) => {
+            const on = (calStyle === 'round' && theme !== 'round' ? 'soft' : calStyle) === id;
+            return (
+              <button key={id} type="button" role="radio" aria-checked={on} onClick={() => pickCalStyle(id)} data-testid={`calendar-style-${id}`}
+                className={cn('min-h-[44px] flex-1 rounded-full text-[13px] font-bold', on ? 'bg-[hsl(var(--sc-head))] text-[hsl(var(--sc-on-head))]' : 'text-muted-foreground')}>
                 {label}
               </button>
-            ))}
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">Round: today big, a week that folds open to the month. Lined: the full grid with names and money.</p>
+            );
+          })}
         </div>
-      )}
+      </div>
     </section>
   );
 }

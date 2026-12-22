@@ -94,7 +94,9 @@ import { fittingNet, settledPaystub } from '@/lib/stubRead';
 import { isSavingsPlanPayout, LOCAL8_BENEFITS } from '@/lib/local8Benefits';
 import NewGigPage from '@/pages/NewGigPage';
 import { invoiceOfJob } from '@/lib/invoices';
-import RoundHome, { wantsRoundHome, type DayTone } from '@/components/RoundHome';
+import RoundHome, { calendarStyle, type DayTone } from '@/components/RoundHome';
+import { MonthMoney, UpNext } from '@/components/HomeCards';
+import { clearRun, cloudBackground } from '@/lib/stubCloud';
 import { localToday, showDay } from '@/lib/today';
 import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
@@ -3924,9 +3926,9 @@ export default function CalendarPage() {
   };
   const daySwipe = useSwipe(() => navigateDay(-1), () => navigateDay(1));
 
-  // Violet round's calendar home (owner, 2026-12-09) in place of the grid,
-  // unless the lined calendar is picked in Settings.
-  const [roundHome] = useState(wantsRoundHome);
+  // Soft boxes, faint lines or the round home, as picked in Settings.
+  const [calStyle] = useState(calendarStyle);
+  const roundHome = calStyle === 'round';
   const roundUpNext = useMemo(() => {
     const todayKey = localToday();
     const ahead = data.jobs
@@ -3949,8 +3951,8 @@ export default function CalendarPage() {
   return (
     <SpacePageWrapper
       bleed
-      title="Calendar"
-      description="your work and play page"
+      // No title on screen: the calendar says what it is (owner, 2026-12-22).
+      title={<h1 className="sr-only">Calendar</h1>}
     >
         <LiveWorkPay />
 
@@ -4067,6 +4069,14 @@ export default function CalendarPage() {
           onMonth={setCurrentDate}
         />
       ) : (<>
+      {/* What the colours mean, over the calendar (owner, 2026-12-22). The year has its own key. */}
+      {viewMode !== 'year' && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1" data-testid="money-key">
+          {SHIFT_STATES.map(({ text, label }) => (
+            <span key={label} className={cn('text-[10px] text-mono font-semibold uppercase tracking-wider', text)}>{label}</span>
+          ))}
+        </div>
+      )}
       <div className="flex items-center gap-1.5 mb-3" data-testid="calendar-buttons">
         <div className="flex flex-1 bg-secondary/30 rounded-lg p-0.5">
           <button onClick={() => {
@@ -4197,7 +4207,7 @@ export default function CalendarPage() {
               ))}
             </div>
           </div>
-          <div className="neon-grid" data-testid="month-grid">
+          <div className={cn('neon-grid', calStyle === 'soft' && 'soft-grid')} data-testid="month-grid">
           {weeks.map((week, wi) => {
             // Each project's employer, once across its days in this row.
             const { spans, levels } = monthSpans[wi];
@@ -4213,6 +4223,17 @@ export default function CalendarPage() {
                 {/* Each project: a bar in its employer's colour across its
                     days, its name on every bar. Tapped, it
                     lists the project's days. */}
+                {/* Past pay stubs: fog behind the dates and titles. The part to tap is the span below. */}
+                {spans.filter(s => s.under).map(s => (
+                  <span key={'cloud' + s.key + s.from} aria-hidden="true" data-testid="stub-cloud" className="pointer-events-none absolute z-0"
+                    style={{
+                      left: `calc(${(s.from / 7) * 100}% - ${s.openLeft ? 0 : 10}px)`,
+                      width: `calc(${((s.to - s.from + 1) / 7) * 100}% + ${(s.openLeft ? 0 : 10) + (s.openRight ? 0 : 10)}px)`,
+                      top: banner + s.level * SPAN_ROW - 8,
+                      height: 76,
+                      background: cloudBackground(s.to - s.from + 1, a => faded(employerColour(s.name), a)),
+                    }} />
+                ))}
                 {spans.map(span => {
                   const multi = span.to > span.from;
                   const isStub = span.key.startsWith('stub:');
@@ -4242,19 +4263,18 @@ export default function CalendarPage() {
                         height: SPAN_ROW,
                       }}>
                       {isStub ? (
-                        // A past pay stub: a soft haze of its employer's colour with no
-                        // hard edge, always under the work, never over it or between
-                        // two jobs (owner, 2026-12-17: "i love the haze").
-                        <span data-testid="stub-span-bar"
-                          className={cn('block h-[12px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-body text-[9px] font-semibold leading-[12px]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
-                          style={{
-                            // Light writing, so a dark employer colour still reads.
-                            background: faded(colour, 0.28),
-                            boxShadow: `0 0 8px 2px ${faded(colour, 0.32)}`,
-                            color: 'hsl(var(--foreground) / 0.85)',
-                          }}>
-                          {span.name} stub
-                        </span>
+                        // Its name, on its days with no title over them; the fog itself is drawn behind.
+                        (() => {
+                          const clear = clearRun(span.from, span.to, spans.filter(o => !o.under));
+                          const days = span.to - span.from + 1;
+                          return clear && (
+                            <span data-testid="stub-span-bar"
+                              className="absolute block h-[14px] overflow-hidden whitespace-nowrap text-ellipsis px-1 text-center font-body text-[9px] font-semibold leading-[14px]"
+                              style={{ left: `${((clear.from - span.from) / days) * 100}%`, width: `${((clear.to - clear.from + 1) / days) * 100}%`, color: 'hsl(var(--foreground) / 0.9)' }}>
+                              {span.name} stub
+                            </span>
+                          );
+                        })()
                       ) : (
                         // Every bar the same: the neon line, thick enough to hold its name, spaced out to read.
                         <span data-testid="project-span-name" data-ahead={ahead || undefined}
@@ -4290,8 +4310,10 @@ export default function CalendarPage() {
                         // While linking a payment, the days with a shift to take it are lit.
                         linking && liveJobs.length > 0 && 'bg-yellow-300/10 ring-1 ring-inset ring-yellow-300/60',
                         i > 0 && 'neon-day',
+                        'day-cell', liveJobs.length > 0 && 'day-worked',
                         !isCurrentMonth && 'opacity-60',
-                        todayFlag && 'bg-primary/10',
+                        // In soft boxes the star alone marks today.
+                        todayFlag && calStyle !== 'soft' && 'bg-primary/10',
                         // A sheen and a lit edge, not a fill: the date and money keep their colours.
                         sixthSeventhStreak && (sixthSeventhStreak.day >= 7 ? 'sheen-7' : 'sheen-6')
                       )}
@@ -4345,11 +4367,6 @@ export default function CalendarPage() {
             </div>
             );
           })}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1" data-testid="money-key">
-            {SHIFT_STATES.map(({ text, label }) => (
-              <span key={label} className={cn('text-[10px] text-mono font-semibold uppercase tracking-wider', text)}>{label}</span>
-            ))}
           </div>
         </>
       )}
@@ -4445,49 +4462,25 @@ export default function CalendarPage() {
         />
       </div>
 
+      {/* ── Export ─────────────────────────────────────────────────────────── */}
+      <LedgerExport jobs={data.jobs} expenses={data.expenses} income={data.income} employers={data.employers} payer={prefs.payer} />
+
+      {/* ── The month's money ──────────────────────────────────────────────── */}
+      {weekRows.some(w => w.shifts > 0) && (
+        <MonthMoney month={format(currentDate, 'MMMM')} basis={payView === 'gross' ? 'gross' : 'net'} total={monthStats.total} paid={monthStats.paid} hours={monthStats.hours} />
+      )}
+
       {/* ── Week by week ──────────────────────────────────────────────────── */}
       {weekRows.some(w => w.shifts > 0) && (
-        <div className="mt-4 rounded-md border border-border/40 bg-secondary/10 p-3" data-testid="week-by-week">
+        <div className="mt-4 rounded-3xl bg-card px-4 py-1.5" data-testid="week-by-week">
           {/* Folds under its heading, like Projects this month; the phone remembers which way. */}
           <h2>
             <button type="button" onClick={toggleWeeks} aria-expanded={weeksOpen} data-testid="week-by-week-toggle"
-              className="neon-heading flex w-full items-center justify-between gap-2 text-left text-[hsl(var(--sc-head))]">
-              <span>Week by week · {format(currentDate, 'MMMM')} · {payView === 'gross' ? 'gross' : 'net'}, est. till paid</span>
+              className="neon-heading flex min-h-[44px] w-full items-center justify-between gap-2 text-left text-[hsl(var(--sc-head))]">
+              <span>Week by week</span>
               <ChevronDown size={14} className={cn('shrink-0 transition-transform', weeksOpen && 'rotate-180')} aria-hidden />
             </button>
           </h2>
-          {(() => {
-            const total = monthStats.total;
-            const owed = Math.max(0, total - monthStats.paid);
-            return (
-              <div className="mt-2 grid grid-cols-[1fr_auto] items-baseline gap-x-3 border-b border-border/40 pb-1.5" data-testid="month-total">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold">{format(currentDate, 'MMMM')} total</p>
-                  <p className="text-[10px] text-mono text-muted-foreground">{roundHours(monthStats.hours)}h</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-bold text-mono">{total > 0 ? '$' + total.toLocaleString(undefined, { maximumFractionDigits: 0 }) : '—'}</p>
-                  {total > 0 && (
-                    <p className={cn('text-[10px] text-mono', owed > 0.5 ? 'text-dot-pending' : 'text-dot-paid')}>
-                      {owed > 0.5 ? (monthStats.paid > 0 ? <><span className="text-dot-paid">${Math.round(monthStats.paid).toLocaleString()} paid</span> · ${Math.round(owed).toLocaleString()} to come</> : 'not paid yet') : 'paid'}
-                    </p>
-                  )}
-                </div>
-                {/* How much of the month's estimate has come in, at a glance. */}
-                {total > 0 && (() => {
-                  const share = Math.min(1, monthStats.paid / total);
-                  return (
-                    <div className="col-span-2 mt-1.5 flex items-center gap-2" data-testid="month-paid-meter">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-dot-pending/80 shadow-[0_0_8px_hsl(var(--dot-pending)/0.45)]" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label="Paid of the month's estimate">
-                        <div className="h-full rounded-full bg-dot-paid shadow-[0_0_8px_hsl(var(--dot-paid)/0.7)] transition-[width] duration-500" style={{ width: `${share * 100}%` }} />
-                      </div>
-                      <span className="shrink-0 text-[10px] text-mono text-dot-paid">{Math.round(share * 100)}% paid</span>
-                    </div>
-                  );
-                })()}
-              </div>
-            );
-          })()}
           {weeksOpen && <div className="mt-1 divide-y divide-border/30">
             {weekRows.map(w => {
               const owed = Math.max(0, w.estimate - w.paid);
@@ -4517,14 +4510,14 @@ export default function CalendarPage() {
         </div>
       )}
 
+      {/* ── Up next ────────────────────────────────────────────────────────── */}
+      {!roundHome && roundUpNext && <UpNext job={roundUpNext.job} days={roundUpNext.days} onOpen={() => openShift(roundUpNext.job)} />}
+
       {/* A bank statement, check or stub with several payments on it: each is
           read and linked to the project it paid. One payment for one shift is
           the shift's own Add pay. (This was on the Money page, which is gone.) */}
       {/* No button of its own any more: the one box at the top hands a statement over (owner, 2026-12-08). */}
       <IncomeStatementUpload hideTrigger seed={statementSeed} />
-
-      {/* ── Export ─────────────────────────────────────────────────────────── */}
-      <LedgerExport jobs={data.jobs} expenses={data.expenses} income={data.income} employers={data.employers} payer={prefs.payer} />
 
       {/* Mark paid: today, or another day. Every Mark paid on the page asks with this. */}
       <MarkPaidDate ask={paidAsk} onClose={() => setPaidAsk(null)}

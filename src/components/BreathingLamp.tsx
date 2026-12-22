@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import LampBulb from '@/components/LampBulb';
+import BulbLogo from '@/components/BulbLogo';
 import { onBackgroundTick } from '@/lib/backgroundClock';
 
-// The boot screen's bulb, looping forever instead of tracking load progress.
-// Shared by both page wrappers so the filament reads as the app's mark on
-// every page rather than a Dashboard-only flourish.
+// The app's mark, its filament breathing forever: the phone header's and the
+// laptop sidebar's logo.
 const BREATHE_PERIOD_MS = 7000;
 /** Running hot, it breathes a little quicker than at rest, still slow. */
 const HOT_BREATHE_MS = 4500;
@@ -58,8 +57,8 @@ export default function BreathingLamp({ size = 78, hot = false }: { size?: numbe
   }, [hot]);
 
   return (
-    <div className="shrink-0 -mt-1 pointer-events-none">
-      <LampBulb progress={progress} size={size} ambient={false} hot={hot} />
+    <div className="shrink-0 pointer-events-none">
+      <BulbLogo progress={progress} size={size} hot={hot} />
     </div>
   );
 }

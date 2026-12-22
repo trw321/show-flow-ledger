@@ -63,7 +63,7 @@ export default function LedgerExport({ jobs, expenses, income, employers, payer 
   };
 
   return (
-    <div className="mt-2 w-full" data-testid="ledger-export">
+    <div className="mt-4 w-full" data-testid="ledger-export">
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="ledger-export-open"
         className="hot-pink flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-bold transition-transform active:scale-[0.98]">
         <span aria-hidden>📊</span> Export to Excel

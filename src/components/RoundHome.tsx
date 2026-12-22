@@ -215,11 +215,20 @@ export default function RoundHome({ today, jobsByDate, colourOf, toneOf, monthPa
 
 export const CALENDAR_STYLE_KEY = 'showflow-calendar-style';
 
-/** True when the round home should show: Violet round, and the round calendar picked. */
-export function wantsRoundHome(): boolean {
-  if (typeof document === 'undefined') return false;
-  if (document.documentElement.dataset.scheme !== 'round') return false;
-  try { return localStorage.getItem(CALENDAR_STYLE_KEY) === 'round'; } catch { return false; }
+export type CalendarStyle = 'soft' | 'lines' | 'round';
+
+/**
+ * How this device shows the calendar: soft boxes unless another was picked.
+ * An older 'lined' was from before soft boxes were a choice, so it opens in
+ * them too. The round home only goes with the Woodsy look.
+ */
+export function calendarStyle(): CalendarStyle {
+  try {
+    const saved = localStorage.getItem(CALENDAR_STYLE_KEY);
+    if (saved === 'lines') return 'lines';
+    if (saved === 'round' && document.documentElement.dataset.scheme === 'round') return 'round';
+  } catch { /* storage blocked */ }
+  return 'soft';
 }
 
 
