@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Sora:wght@400..800&family=Quicksand:wght@400..700&family=Fredoka:wght@400..700&family=DynaPuff:wght@400..700&family=Creepster&family=Press+Start+2P&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Space+Grotesk:wght@400..700&family=Sora:wght@400..800&family=Quicksand:wght@400..700&family=Fredoka:wght@400..700&family=DynaPuff:wght@400..700&family=Creepster&family=Press+Start+2P&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -251,7 +251,8 @@
      pink"). Woodsy's round shapes and fonts, on deep blue, with sunny yellow
      for today and the buttons, and greens and blues for work. No violet, no
      pink anywhere: plans are greens, waiting-on-pay is blue. */
-  [data-scheme="meadow"] {
+  /* custom: My look starts from these and puts its own over them (lib/customLook.ts). */
+  [data-scheme="meadow"], [data-scheme="custom"] {
     --base-h: 214; --base-s: 55; --base-l: 20;
     --background: 215 60% 8.5%; --foreground: 200 60% 96%;
     --card: 214 50% 14.5%; --card-foreground: 200 60% 96%;
@@ -816,73 +817,73 @@
 /* ───────────────────────────────────────────────────────────────────────
    Violet round: the shapes. Outside any layer on purpose, so it beats the
    pixel and neon classes and the pop-ups' own corner and edge classes; only
-   under :is([data-scheme="round"], [data-scheme="meadow"]), so the other schemes keep their look.
+   under :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]), so the other schemes keep their look.
    Boxes are told apart by fill, not by a drawn line.
    ─────────────────────────────────────────────────────────────────────── */
-:is([data-scheme="round"], [data-scheme="meadow"]) h1, :is([data-scheme="round"], [data-scheme="meadow"]) h2, :is([data-scheme="round"], [data-scheme="meadow"]) h3,
-:is([data-scheme="round"], [data-scheme="meadow"]) h4, :is([data-scheme="round"], [data-scheme="meadow"]) h5, :is([data-scheme="round"], [data-scheme="meadow"]) h6 { letter-spacing: 0.02em; text-transform: none; font-weight: 800; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .pixel-panel { background: hsl(var(--card)); box-shadow: none; border-color: transparent; border-radius: 1.5rem; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .pixel-well { background: hsl(var(--secondary)); box-shadow: none; border-color: transparent; border-radius: 1rem; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .pixel-button { border-color: transparent; box-shadow: none; border-radius: 9999px; transition: transform 0.12s ease; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .pixel-button:active { transform: scale(0.95); }
-:is([data-scheme="round"], [data-scheme="meadow"]) .neon-well { background: hsl(var(--card)); box-shadow: none; border-radius: 1.25rem; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .neon-soft { text-shadow: none; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) h1, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) h2, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) h3,
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) h4, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) h5, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) h6 { letter-spacing: 0.02em; text-transform: none; font-weight: 800; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .pixel-panel { background: hsl(var(--card)); box-shadow: none; border-color: transparent; border-radius: 1.5rem; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .pixel-well { background: hsl(var(--secondary)); box-shadow: none; border-color: transparent; border-radius: 1rem; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .pixel-button { border-color: transparent; box-shadow: none; border-radius: 9999px; transition: transform 0.12s ease; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .pixel-button:active { transform: scale(0.95); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .neon-well { background: hsl(var(--card)); box-shadow: none; border-radius: 1.25rem; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .neon-soft { text-shadow: none; }
 /* The glow, as set in the look lab: headings, money, filled buttons and today.
    The bars glow in their own colour where they're drawn (--bar-glow). */
-:is([data-scheme="round"], [data-scheme="meadow"]) h1, :is([data-scheme="round"], [data-scheme="meadow"]) .neon-title { color: hsl(var(--sc-head)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
-:is([data-scheme="round"], [data-scheme="meadow"]) .text-dot-paid { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
-:is([data-scheme="round"], [data-scheme="meadow"]) .text-dot-pending { color: hsl(var(--dot-pending-ink)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
-:is([data-scheme="round"], [data-scheme="meadow"]) .text-dot-late { color: hsl(var(--dot-late-ink)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
-:is([data-scheme="round"], [data-scheme="meadow"]) .text-dot-overdue { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
-:is([data-scheme="round"], [data-scheme="meadow"]) .text-dot-upcoming { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
-:is([data-scheme="round"], [data-scheme="meadow"]) button.bg-primary:not(:disabled),
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-testid="catch-all-read"]:not(:disabled) { box-shadow: 0 0 var(--glow-spread) var(--glow-one); }
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-testid="catch-all-read"] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) h1, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .neon-title { color: hsl(var(--sc-head)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .text-dot-paid { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .text-dot-pending { color: hsl(var(--dot-pending-ink)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .text-dot-late { color: hsl(var(--dot-late-ink)); text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .text-dot-overdue { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .text-dot-upcoming { text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) button.bg-primary:not(:disabled),
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="catch-all-read"]:not(:disabled) { box-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="catch-all-read"] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
 /* The arrows either side of the month: round, no outline. */
-:is([data-scheme="round"], [data-scheme="meadow"]) .period-step { border-color: transparent; border-radius: 9999px; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .period-step { border-color: transparent; border-radius: 9999px; }
 /* No drawn outline on the Benefits cards either: the fill tells them apart. */
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-testid="benefits-headline"] > div,
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-testid="dental-vision-countdown"],
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-testid="health-welfare-16"] { border-color: transparent; background-color: hsl(var(--card)); }
-:is([data-scheme="round"], [data-scheme="meadow"]) .neon-label { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; text-transform: none; text-shadow: none; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .neon-heading { font-size: 15px; font-weight: 800; text-transform: none; text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="benefits-headline"] > div,
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="dental-vision-countdown"],
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="health-welfare-16"] { border-color: transparent; background-color: hsl(var(--card)); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .neon-label { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; text-transform: none; text-shadow: none; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .neon-heading { font-size: 15px; font-weight: 800; text-transform: none; text-shadow: 0 0 var(--glow-spread) var(--glow-one); }
 /* The unemployment claim stays calm: no glow. */
-:is([data-scheme="round"], [data-scheme="meadow"]) .claim-calm :is(h1, .neon-title, .neon-heading, [class*="text-dot-"]) { text-shadow: none; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .neon-grid { --grid-line: hsl(var(--sc-head) / 0.14); --grid-glow: transparent; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .claim-calm :is(h1, .neon-title, .neon-heading, [class*="text-dot-"]) { text-shadow: none; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .neon-grid { --grid-line: hsl(var(--sc-head) / 0.14); --grid-glow: transparent; }
 /* Buttons are pills; an outlined one is a soft fill instead. */
-:is([data-scheme="round"], [data-scheme="meadow"]) .btn-bounce { border-radius: 9999px; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .btn-bounce.border-input { border-color: transparent; background-color: hsl(var(--secondary)); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .btn-bounce { border-radius: 9999px; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .btn-bounce.border-input { border-color: transparent; background-color: hsl(var(--secondary)); }
 /* Fields: a lighter patch, no outline. */
-:is([data-scheme="round"], [data-scheme="meadow"]) input.border-input, :is([data-scheme="round"], [data-scheme="meadow"]) textarea.border-input,
-:is([data-scheme="round"], [data-scheme="meadow"]) button.border-input[role="combobox"] { border-color: transparent; background-color: hsl(var(--secondary)); border-radius: 1rem; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) input.border-input, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) textarea.border-input,
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) button.border-input[role="combobox"] { border-color: transparent; background-color: hsl(var(--secondary)); border-radius: 1rem; }
 /* Pop-ups: round, filled, no edge. A centred one is a card; a bottom sheet
    rounds its top; menus and dropdowns round too. */
-:is([data-scheme="round"], [data-scheme="meadow"]) [role="dialog"][class*="left-[50%]"],
-:is([data-scheme="round"], [data-scheme="meadow"]) [role="alertdialog"] { border-color: transparent; border-radius: 1.75rem; background-color: hsl(var(--card)); }
-:is([data-scheme="round"], [data-scheme="meadow"]) [role="dialog"].bottom-0.inset-x-0 { border-color: transparent; border-radius: 1.75rem 1.75rem 0 0; }
-:is([data-scheme="round"], [data-scheme="meadow"]) [role="dialog"].inset-y-0 { border-color: transparent; }
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-radix-popper-content-wrapper] > * { border-color: transparent; border-radius: 1.25rem; }
-:is([data-scheme="round"], [data-scheme="meadow"]) .rounded-lg.border.bg-card { border-color: transparent; border-radius: 1.5rem; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [role="dialog"][class*="left-[50%]"],
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [role="alertdialog"] { border-color: transparent; border-radius: 1.75rem; background-color: hsl(var(--card)); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [role="dialog"].bottom-0.inset-x-0 { border-color: transparent; border-radius: 1.75rem 1.75rem 0 0; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [role="dialog"].inset-y-0 { border-color: transparent; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-radix-popper-content-wrapper] > * { border-color: transparent; border-radius: 1.25rem; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .rounded-lg.border.bg-card { border-color: transparent; border-radius: 1.5rem; }
 /* The haze drifts in the violet, not the lime. */
-:is([data-scheme="round"], [data-scheme="meadow"]) .haze-fog { background: radial-gradient(ellipse 60% 40% at 20% 15%, hsl(206 60% 49% / 0.27), transparent 60%), radial-gradient(ellipse 55% 35% at 85% 80%, hsl(255 65% 52% / 0.27), transparent 60%); }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .haze-fog { background: radial-gradient(ellipse 60% 40% at 20% 15%, hsl(206 60% 49% / 0.27), transparent 60%), radial-gradient(ellipse 55% 35% at 85% 80%, hsl(255 65% 52% / 0.27), transparent 60%); }
 /* Two typefaces: headings in the display font, all other writing, the mono and 8-bit kinds too, in the body font; digits stay even-width so money still lines up. */
-:is([data-scheme="round"], [data-scheme="meadow"]) .font-mono, :is([data-scheme="round"], [data-scheme="meadow"]) .text-mono, :is([data-scheme="round"], [data-scheme="meadow"]) .font-8bit, :is([data-scheme="round"], [data-scheme="meadow"]) .font-body { font-family: var(--font-body); letter-spacing: normal; font-variant-numeric: tabular-nums; }
-:is([data-scheme="round"], [data-scheme="meadow"]) :is(h1, h2, h3, h4, h5, h6, .neon-title, .neon-heading, .font-display) { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.02em; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .font-mono, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .text-mono, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .font-8bit, :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) .font-body { font-family: var(--font-body); letter-spacing: normal; font-variant-numeric: tabular-nums; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) :is(h1, h2, h3, h4, h5, h6, .neon-title, .neon-heading, .font-display) { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.02em; }
 /* Quicksand runs wide: closer letters and edges keep a name like KEYNOTE whole on a one-day bar. */
-:is([data-scheme="round"], [data-scheme="meadow"]) :is([data-testid="project-span-name"], [data-testid="stub-span-bar"]) { letter-spacing: -0.01em; padding-left: 3px; padding-right: 3px; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) :is([data-testid="project-span-name"], [data-testid="stub-span-bar"]) { letter-spacing: -0.01em; padding-left: 3px; padding-right: 3px; }
 /* The calendar's KEY button matches WK, MTH and YR beside it. */
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-testid="calendar-buttons"] .font-8bit { font-size: 14px; font-weight: 700; }
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-testid="calendar-buttons"] button { border-radius: 9999px; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="calendar-buttons"] .font-8bit { font-size: 14px; font-weight: 700; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="calendar-buttons"] button { border-radius: 9999px; }
 /* Project titles are see-through: a tint of the employer's colour fading out
    to the right, light writing, and a bright line of the colour underneath
    (owner, 2026-12-16: less like every other calendar app). */
-:is([data-scheme="round"], [data-scheme="meadow"]) [data-testid="project-span-name"] {
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="project-span-name"] {
   color: hsl(var(--foreground)) !important;
   background: linear-gradient(90deg, var(--bar-tint), var(--bar-faint)) !important;
   box-shadow: inset 0 -2px 0 var(--bar), 0 3px 8px -2px var(--glow-one) !important;
 }
 /* Big amounts go with the headings. */
-:is([data-scheme="round"], [data-scheme="meadow"]) :is(p.text-2xl, p.text-3xl) { font-family: var(--font-display); font-weight: 800; letter-spacing: normal; }
+:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) :is(p.text-2xl, p.text-3xl) { font-family: var(--font-display); font-weight: 800; letter-spacing: normal; }
 
 /* Highlighter pink, glowing, for the export buttons (owner, 2026-12-16, and
    again 2026-12-21: glowing everywhere, the calm claim page too). The same in
@@ -942,3 +943,17 @@
 .lamp-spark-top { animation-delay: 0s; }
 @keyframes lamp-spark { 0% { opacity: 1; stroke-dashoffset: 0.35; } 40% { opacity: 1; stroke-dashoffset: -0.5; } 60%, 100% { opacity: 0; stroke-dashoffset: -0.95; } }
 @keyframes lamp-flash { 0% { opacity: 0.95; } 35%, 100% { opacity: 0; } }
+
+/* ───────────────────────────────────────────────────────────────────────
+   My look: what Settings can change beyond colours (owner, 2026-12-22).
+   ─────────────────────────────────────────────────────────────────────── */
+[data-scheme="custom"] .haze-fog { background: radial-gradient(ellipse 60% 40% at 20% 15%, hsl(var(--sc-head) / 0.1), transparent 60%), radial-gradient(ellipse 55% 35% at 85% 80%, hsl(var(--primary) / 0.05), transparent 60%); }
+/* The thin soft glow round the cards. */
+[data-scheme="custom"] :is(.pixel-panel, .rounded-3xl.bg-card) { box-shadow: 0 0 var(--glow-spread) hsl(var(--sc-head) / 0.18); }
+[data-scheme="custom"] .claim-calm .pixel-panel { box-shadow: none; }
+/* The calendar's corners, and its numbers in the heading font. */
+[data-scheme="custom"] .soft-grid .day-cell { border-radius: var(--cal-r); }
+[data-scheme="custom"] :is([data-testid="project-span-name"], [data-testid="stub-span-bar"]).rounded-l-full { border-top-left-radius: var(--cal-r); border-bottom-left-radius: var(--cal-r); }
+[data-scheme="custom"] :is([data-testid="project-span-name"], [data-testid="stub-span-bar"]).rounded-r-full { border-top-right-radius: var(--cal-r); border-bottom-right-radius: var(--cal-r); }
+[data-scheme="custom"] [data-testid="month-grid"] .text-mono { font-family: var(--font-display); }
+.bare-grid::after, .bare-grid .neon-week::before, .bare-grid .neon-day::before { display: none; }

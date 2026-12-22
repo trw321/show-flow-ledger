@@ -1,3 +1,4 @@
+import { loadLook } from '@/lib/customLook';
 import { useState } from 'react';
 import { addDays, addMonths, format, getDaysInMonth, isSameMonth, parseISO, startOfMonth, startOfWeek } from 'date-fns';
 import type { Job } from '@/lib/store';
@@ -215,7 +216,7 @@ export default function RoundHome({ today, jobsByDate, colourOf, toneOf, monthPa
 
 export const CALENDAR_STYLE_KEY = 'showflow-calendar-style';
 
-export type CalendarStyle = 'soft' | 'lines' | 'round';
+export type CalendarStyle = 'soft' | 'lines' | 'round' | 'none';
 
 /**
  * How this device shows the calendar: soft boxes unless another was picked.
@@ -223,6 +224,8 @@ export type CalendarStyle = 'soft' | 'lines' | 'round';
  * them too. The round home only goes with the Woodsy look.
  */
 export function calendarStyle(): CalendarStyle {
+  // My look has its own, picked with its colours.
+  if (document.documentElement.dataset.scheme === 'custom') return loadLook().cell;
   try {
     const saved = localStorage.getItem(CALENDAR_STYLE_KEY);
     if (saved === 'lines') return 'lines';

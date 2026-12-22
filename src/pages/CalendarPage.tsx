@@ -101,6 +101,7 @@ import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, certifyText, reminderOn } from '@/lib/reminders';
 import { planColours } from '@/lib/planColours';
+import { nextPlanTheme, ownEmoji, planEmoji, planThemeName, themeSample } from '@/lib/planEmoji';
 import { barGlow, EMPLOYER_COLOURS, employerColours, employerId, employerInk, faded } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
@@ -3138,7 +3139,7 @@ function EventForm({ initial, onSave, onCancel }: {
 
 export default function CalendarPage() {
   const { data, authReady, updateJob, deleteJob, restoreJob, addEvent, updateEvent, deleteEvent, addJob, addIncome, updateIncome, deleteIncome } = useData();
-  const { prefs, setCalendarPay, setClaimLeftOut, setClaimStubs } = useUserPrefs();
+  const { prefs, setCalendarPay, setPlanTheme, setClaimLeftOut, setClaimStubs } = useUserPrefs();
   const navigate = useNavigate();
   // Which estimate the calendar and the project boxes lead with.
   const payView = prefs.calendarPay ?? 'net';
@@ -3236,6 +3237,9 @@ export default function CalendarPage() {
     const to = format(addDays(endOfMonth(currentDate), 7), 'yyyy-MM-dd');
     return planColours(data.events, data.events.filter(ev => ev.date >= from && ev.date <= to).map(ev => ev.title));
   }, [data.events, currentDate]);
+
+  /** A plan's emoji to put before its name: '' when the name has its own, nothing when plans are lines. */
+  const besideName = (ev: { title: string; date: string }) => (prefs.planTheme !== 'lines' && ownEmoji(ev.title) ? '' : planEmoji(ev, prefs.planTheme));
 
   // Which project each shift is on — one answer, shared with the pay matcher.
   const projectKeyOf = useMemo(() => projectKeysFor(data.jobs, data.employers), [data.jobs, data.employers]);
@@ -3525,8 +3529,8 @@ export default function CalendarPage() {
       if (!ev.date?.startsWith(prefix)) continue;
       days.set(ev.title, (days.get(ev.title) ?? new Set()).add(Number(ev.date.slice(8))));
     }
-    return [...days].map(([title, on]) => ({ title, color: planColor(title), days: [...on].sort((a, b) => a - b) }));
-  }, [data.events, currentDate, planColor]);
+    return [...days].map(([title, on]) => ({ title, color: planColor(title), emoji: prefs.planTheme !== 'lines' && ownEmoji(title) ? '' : planEmoji({ title, date: `${prefix}-01` }, prefs.planTheme), days: [...on].sort((a, b) => a - b) }));
+  }, [data.events, currentDate, planColor, prefs.planTheme]);
 
   const [employerForCard, setEmployerForCard] = useState<{ client: string } | null>(null);
 
@@ -4190,7 +4194,7 @@ export default function CalendarPage() {
           }))}
           marksOn={date => [
             ...(stubsByDate.get(date) ?? []).map(s => ({ key: `stub:${s.id}`, title: `Pay stub · ${s.employer}`, colour: employerColour(s.employer), open: () => setStubShown(s.id) })),
-            ...(eventsByDate[date] ?? []).map(ev => ({ key: ev.id, title: [shortCall(ev.startTime), ev.title].filter(Boolean).join(' '), colour: planColor(ev.title), open: () => setSelectedDate(date) })),
+            ...(eventsByDate[date] ?? []).map(ev => ({ key: ev.id, title: [shortCall(ev.startTime), ev.title].filter(Boolean).join(' '), colour: planColor(ev.title), emoji: besideName(ev), open: () => setSelectedDate(date) })),
           ]}
           premiumOn={date => sixthSeventhDayDates[date]}
           linking={!!linking}
@@ -4208,7 +4212,7 @@ export default function CalendarPage() {
               ))}
             </div>
           </div>
-          <div className={cn('neon-grid', calStyle === 'soft' && 'soft-grid')} data-testid="month-grid">
+          <div className={cn('neon-grid', calStyle === 'soft' && 'soft-grid', calStyle === 'none' && 'bare-grid')} data-testid="month-grid">
           {weeks.map((week, wi) => {
             // Each project's employer, once across its days in this row.
             const { spans, levels } = monthSpans[wi];
@@ -4218,6 +4222,12 @@ export default function CalendarPage() {
             // dates line up down the month.
             const banner = week.some(d => sixthSeventhDayDates[format(d, 'yyyy-MM-dd')]) ? BANNER_ROW : 0;
             const nameRows = Math.max(levels, 1);
+            // A plan's emoji sits on the money's row, or under the money in a week that has both on one day.
+            const emojiPlans = prefs.planTheme !== 'lines';
+            const under = emojiPlans && week.some(d => {
+              const key = format(d, 'yyyy-MM-dd');
+              return eventsByDate[key]?.length && (jobsByDate[key] ?? []).some(j => j.status !== 'cancelled');
+            });
             return (
             // A faint line between weeks, and between days, so each square reads as one.
             <div key={wi} className="neon-week relative grid grid-cols-7">
@@ -4297,7 +4307,8 @@ export default function CalendarPage() {
                       onClick={() => (linking ? linkToDay(dateKey) : setSelectedDate(dateKey))}
                       title={sixthSeventhStreak ? `${ordinal(sixthSeventhStreak.day)} day in a row` : "Tap to add a plan or view this day"}
                       className={cn(
-                        "relative flex flex-col items-center pb-2.5 pt-1.5 transition-colors cursor-pointer active:bg-secondary/60 hover:bg-secondary/30",
+                        "relative flex flex-col items-center pt-1.5 transition-colors cursor-pointer active:bg-secondary/60 hover:bg-secondary/30",
+                        under ? 'pb-6' : 'pb-2.5',
                         // While linking a payment, the days with a shift to take it are lit.
                         linking && liveJobs.length > 0 && 'bg-yellow-300/10 ring-1 ring-inset ring-yellow-300/60',
                         i > 0 && 'neon-day',
@@ -4342,10 +4353,16 @@ export default function CalendarPage() {
                           {hasPay ? shortDollars(payByDate[dateKey]) : shortCall(liveJobs[0].startTime) || 'call'}
                         </span>
                       ) : <span aria-hidden="true" className="mt-0.5 block h-3 shrink-0" />}
-                      {/* A plan is a short lit dash under the money, up to three a
-                          day: lines the width of the day crowded the month, and
+                      {/* A plan is its emoji, up to three a day (owner, 2026-12-22), or
+                          with Color lines a short lit dash under the money: lines the width of the day crowded the month, and
                           dots didn't look right (owner, 2026-12-16 and 17). */}
-                      {hasEvents && (
+                      {hasEvents && emojiPlans && (
+                        <span aria-hidden="true" data-testid="plan-marks"
+                          className={cn('absolute inset-x-0 bottom-[3px] flex justify-center overflow-hidden whitespace-nowrap leading-[20px]', dayEvents.length > 2 ? 'text-[12px]' : dayEvents.length > 1 ? 'text-[15px]' : 'text-[18px]')}>
+                          {dayEvents.slice(0, 3).map((ev, j) => <span key={j}>{planEmoji(ev, prefs.planTheme)}</span>)}
+                        </span>
+                      )}
+                      {hasEvents && !emojiPlans && (
                         <span className="absolute inset-x-0 bottom-[3px] flex justify-center gap-[3px]" aria-hidden="true" data-testid="plan-marks">
                           {dayEvents.slice(0, 3).map((ev, j) => (
                             <span key={j} className={cn('h-[3px] rounded-full', dayEvents.length > 1 ? 'w-2.5' : 'w-4')} style={{ background: planColor(ev.title), boxShadow: `0 0 6px ${planColor(ev.title)}` }} />
@@ -4359,6 +4376,15 @@ export default function CalendarPage() {
             );
           })}
           </div>
+          {monthPlans.length > 0 && (
+            <button type="button" onClick={() => setPlanTheme(nextPlanTheme(prefs.planTheme))} data-testid="plan-theme-next"
+              aria-label={`Plan emoji: ${planThemeName(prefs.planTheme)}. Tap for the next set`}
+              className="ml-auto mt-2 flex min-h-[44px] items-center gap-2 rounded-full bg-secondary px-4 text-[13px] font-bold transition-transform active:scale-95">
+              <span aria-hidden className="text-base">{themeSample(prefs.planTheme, format(currentDate, 'yyyy-MM-dd')).join('')}</span>
+              {planThemeName(prefs.planTheme)}
+              <ChevronRight size={14} aria-hidden />
+            </button>
+          )}
         </>
       )}
 
@@ -4793,7 +4819,7 @@ export default function CalendarPage() {
                       ) : (
                         <div key={ev.id} className="rounded-md border border-info/30 bg-info/5 p-3 space-y-1">
                           <div className="flex items-start justify-between gap-2">
-                            <p className="font-medium text-sm">{ev.title}</p>
+                            <p className="font-medium text-sm">{besideName(ev) ? `${besideName(ev)} ` : ''}{ev.title}</p>
                             <div className="flex items-center gap-1 shrink-0">
                               <button onClick={() => setEditingEventId(ev.id)} className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors" aria-label="Edit event">
                                 <Pencil size={12} />

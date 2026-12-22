@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
@@ -51,9 +51,20 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand, 
   // Talking instead of typing (owner, 2026-12-08): the browser's own speech
   // to text where it has one, else the keyboard's mic.
   const [listening, setListening] = useState(false);
+  type Rec = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; abort: () => void;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error?: string }) => void) | null };
+  const recRef = useRef<Rec | null>(null);
+  // Leaving the page turns the mic off too.
+  useEffect(() => () => recRef.current?.abort(), []);
   const talk = () => {
-    type Rec = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void;
-      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+    // A second tap stops it, keeping what was heard (owner, 2026-12-22).
+    if (recRef.current) {
+      const rec = recRef.current;
+      recRef.current = null;
+      setListening(false);
+      rec.stop();
+      return;
+    }
     const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
     const Speech = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Speech) {
@@ -61,20 +72,27 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand, 
       toast.info('Tap the 🎙️ on your keyboard to talk');
       return;
     }
-    if (listening) return;
     const rec = new Speech();
     rec.lang = navigator.language || 'en-US';
-    rec.interimResults = false;
+    // The words show as they're said, so stopping early loses none of them.
+    rec.interimResults = true;
     rec.continuous = false;
     const before = text;
     rec.onresult = e => {
-      const said = Array.from(e.results).filter(r => r.isFinal).map(r => r[0].transcript).join(' ').trim();
+      const said = Array.from(e.results).map(r => r[0].transcript.trim()).join(' ').trim();
       if (said) setText(before ? `${before} ${said}` : said);
     };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => { setListening(false); toast.error("Couldn't hear that. Try again, or use the keyboard's mic."); };
+    // Only while it's still the one running: a new recording may have started since.
+    const done = () => { if (recRef.current === rec) { recRef.current = null; setListening(false); } };
+    rec.onend = done;
+    rec.onerror = e => {
+      const mine = recRef.current === rec;
+      done();
+      if (mine && e?.error !== 'aborted') toast.error("Couldn't hear that. Try again, or use the keyboard's mic.");
+    };
+    recRef.current = rec;
     setListening(true);
-    try { rec.start(); } catch { setListening(false); textRef.current?.focus(); }
+    try { rec.start(); } catch { done(); textRef.current?.focus(); }
   };
   const read = () => {
     const t = text.trim();
@@ -138,8 +156,8 @@ export default function CatchAllBox({ aiOff, onRead, onPhoto, onStub, onByHand, 
       {/* 🎙️ 📎 typewriter and Excel on one line. The typewriter opens the keyboard. */}
       <div className={cn('grid gap-2', aiOff ? 'grid-cols-2' : 'mt-2 grid-cols-[repeat(3,minmax(0,1fr))_minmax(92px,1.2fr)]')} data-testid="catch-all-buttons">
         {!aiOff && <>
-          <button type="button" onClick={talk} aria-pressed={listening} aria-label={listening ? 'Listening' : 'Talk instead of typing'}
-            className={cn(BIG, listening && 'animate-pulse')} data-testid="catch-all-voice">🎙️</button>
+          <button type="button" onClick={talk} aria-pressed={listening} aria-label={listening ? 'Stop listening' : 'Talk instead of typing'}
+            className={cn(BIG, listening && 'animate-pulse ring-2 ring-destructive')} data-testid="catch-all-voice">{listening ? '⏹️' : '🎙️'}</button>
           <button type="button" onClick={() => fileRef.current?.click()} aria-label="Upload a screenshot, photo, PDF or pay stub"
             className={BIG} data-testid="catch-all-photo">📎</button>
           <button type="button" onClick={() => textRef.current?.focus()} aria-label="Type it in"

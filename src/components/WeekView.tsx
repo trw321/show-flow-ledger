@@ -25,6 +25,8 @@ export interface WeekMark {
   key: string;
   title: string;
   colour: string;
+  /** A plan's emoji, in place of the dot; '' when its name already has one. */
+  emoji?: string;
   open: () => void;
 }
 
@@ -114,7 +116,9 @@ export default function WeekView({ days, todayKey, summary, shiftsOn, marksOn, p
                     {marks.map(m => (
                       <button key={m.key} type="button" data-testid="week-mark" onClick={e => { e.stopPropagation(); m.open(); }}
                         className="flex max-w-full items-center gap-1.5 py-0.5 text-left text-[11px] text-muted-foreground">
-                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: m.colour }} aria-hidden />
+                        {m.emoji === undefined
+                          ? <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: m.colour }} aria-hidden />
+                          : m.emoji && <span className="shrink-0 text-base leading-none" aria-hidden>{m.emoji}</span>}
                         <span className="truncate">{m.title}</span>
                       </button>
                     ))}

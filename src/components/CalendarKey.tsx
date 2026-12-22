@@ -4,6 +4,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 export interface KeyPlan {
   title: string;
   color: string;
+  /** A plan's emoji, in place of the line; '' when its name already has one. */
+  emoji?: string;
   /** Days of the month it falls on. */
   days: number[];
 }
@@ -55,7 +57,7 @@ export default function CalendarKey({ month, employers, plans }: {
           <ul className="mt-1.5 space-y-1.5">
             {plans.map(p => (
               <li key={p.title} className="flex items-center gap-2 text-[11px] text-mono text-white">
-                <span className="mx-1 h-[3px] w-4 shrink-0 rounded-full" style={{ background: p.color, boxShadow: `0 0 6px ${p.color}` }} aria-hidden />
+                {p.emoji !== undefined ? p.emoji && <span className="w-6 shrink-0 text-center text-base leading-none" aria-hidden>{p.emoji}</span> : <span className="mx-1 h-[3px] w-4 shrink-0 rounded-full" style={{ background: p.color, boxShadow: `0 0 6px ${p.color}` }} aria-hidden />}
                 <span className="min-w-0 flex-1 truncate">{p.title}</span>
               </li>
             ))}

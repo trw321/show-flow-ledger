@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import TaxAndLocalsSettings from '@/components/TaxAndLocalsSettings';
 import ThemePicker from '@/components/ThemePicker';
+import PlanThemePicker from '@/components/PlanThemePicker';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/AuthContext';
@@ -305,6 +306,8 @@ export default function SettingsPage() {
       <AccountSection />
 
       <ThemePicker />
+
+      <PlanThemePicker />
 
       <TaxAndLocalsSettings />
 

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
+import LookEditor from '@/components/LookEditor';
+import { LOOK_KEY, loadLook, lookFontsUrl, lookSky, lookVars, type CustomLook } from '@/lib/customLook';
 import { CALENDAR_STYLE_KEY, calendarStyle, type CalendarStyle } from '@/components/RoundHome';
 
 /**
@@ -12,6 +14,7 @@ import { CALENDAR_STYLE_KEY, calendarStyle, type CalendarStyle } from '@/compone
  * the real colours come from index.css.
  */
 export const THEMES = [
+  { id: 'custom', name: 'My look', note: 'Pick your own', swatches: ['#ffdd33', '#15cb2e', '#3926c9', '#a31505'] },
   { id: 'round', name: 'Woodsy', note: 'Violet and moss', swatches: ['#d4ff3a', '#23e130', '#552bee', '#d30909'] },
   { id: 'meadow', name: 'Meadow', note: 'Blue, yellow and green', swatches: ['#ffdd33', '#2fdc45', '#3373f0', '#ef2e1f'] },
   { id: 'neon', name: 'Neon', note: 'Hot pink and cyan', swatches: ['#ff52cc', '#0aff5a', '#c180ff', '#ff3d42'] },
@@ -24,8 +27,9 @@ export const THEMES = [
 // A new key with the redesign (2026-12-09), so every device opens in Violet
 // round (called Woodsy since 2026-12-17) once, whatever scheme it had saved before; any scheme can still be
 // picked again here.
-const STORAGE_KEY = 'showflow-look';
-const DEFAULT = 'round';
+// And a newer one with My look (2026-12-22): every device opens in it once.
+const STORAGE_KEY = 'showflow-look-2';
+const DEFAULT = 'custom';
 
 /** The saved scheme, or the default when nothing has been chosen or storage is unreadable. */
 export function loadTheme(): string {
@@ -42,9 +46,20 @@ export function loadTheme(): string {
  * app never flashes another colour on the way to the chosen one. The old
  * colour gels (data-theme) are gone; one left from before is cleared.
  */
-export function applyTheme(id: string) {
-  document.documentElement.removeAttribute('data-theme');
-  document.documentElement.setAttribute('data-scheme', THEMES.some(t => t.id === id) ? id : DEFAULT);
+export function applyTheme(id: string, look: CustomLook = loadLook()) {
+  const root = document.documentElement;
+  const scheme = THEMES.some(t => t.id === id) ? id : DEFAULT;
+  root.removeAttribute('data-theme');
+  root.setAttribute('data-scheme', scheme);
+  // My look's colours go straight on <html>; any other scheme takes them off again.
+  for (const [name, value] of Object.entries(lookVars(look))) {
+    if (scheme === 'custom') root.style.setProperty(name, value); else root.style.removeProperty(name);
+  }
+  root.dataset.sky = lookSky(look).join('|');
+  const fonts = scheme === 'custom' ? lookFontsUrl(look) : undefined;
+  if (fonts && !document.querySelector(`link[href="${fonts}"]`)) {
+    document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: fonts }));
+  }
   // The phone's top bar takes the page's own colour, not a fixed near-black
   // that showed as a strip above the app.
   try {
@@ -58,6 +73,11 @@ export function applyTheme(id: string) {
 
 export default function ThemePicker() {
   const [theme, setTheme] = useState(loadTheme);
+  const [look, setLook] = useState(loadLook);
+  const changeLook = (next: CustomLook) => {
+    setLook(next);
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify(next)); } catch { /* storage blocked: it still shows for now */ }
+  };
   // The calendar's boxes, kept on this device like the colours.
   const [calStyle, setCalStyle] = useState<CalendarStyle>(calendarStyle);
   const pickCalStyle = (next: CalendarStyle) => {
@@ -66,13 +86,13 @@ export default function ThemePicker() {
   };
 
   useEffect(() => {
-    applyTheme(theme);
+    applyTheme(theme, look);
     try {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch {
       // Private window or storage blocked: the colours still apply for now.
     }
-  }, [theme]);
+  }, [theme, look]);
 
   return (
     <section>
@@ -107,7 +127,7 @@ export default function ThemePicker() {
           );
         })}
       </div>
-      <div className="mt-3" data-testid="calendar-style">
+      {theme === 'custom' ? <LookEditor look={look} onChange={changeLook} /> : <div className="mt-3" data-testid="calendar-style">
         <p className="mb-1.5 text-xs font-bold">Calendar</p>
         <div className="flex gap-1 rounded-full bg-secondary p-1" role="radiogroup" aria-label="Calendar style">
           {([['soft', 'Soft boxes'], ['lines', 'Faint lines'], ['round', 'Round']] as const).filter(([id]) => id !== 'round' || theme === 'round').map(([id, label]) => {
@@ -120,7 +140,7 @@ export default function ThemePicker() {
             );
           })}
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

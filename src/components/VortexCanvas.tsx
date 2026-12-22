@@ -128,8 +128,10 @@ export default function VortexCanvas({ phase, className, starCount: starCountOve
       const violet = ['round', 'neon'].includes(scheme);
       // Meadow's page is deep blue.
       const blue = scheme === 'meadow';
-      bg.addColorStop(0, blue ? 'rgba(10, 30, 56, 0.95)' : violet ? 'rgba(30, 17, 58, 0.95)' : 'rgba(20, 14, 8, 0.95)');
-      bg.addColorStop(1, blue ? 'rgba(6, 16, 34, 0.98)' : violet ? 'rgba(18, 10, 36, 0.98)' : 'rgba(8, 6, 4, 0.98)');
+      // My look brings its own (applyTheme).
+      const own = scheme === 'custom' ? document.documentElement.dataset.sky?.split('|') : undefined;
+      bg.addColorStop(0, own?.[0] ?? (blue ? 'rgba(10, 30, 56, 0.95)' : violet ? 'rgba(30, 17, 58, 0.95)' : 'rgba(20, 14, 8, 0.95)'));
+      bg.addColorStop(1, own?.[1] ?? (blue ? 'rgba(6, 16, 34, 0.98)' : violet ? 'rgba(18, 10, 36, 0.98)' : 'rgba(8, 6, 4, 0.98)'));
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
