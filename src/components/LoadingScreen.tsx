@@ -32,7 +32,7 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
         className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-background"
       >
         <div className="relative flex flex-col items-center">
-          <span role="img" aria-label="Show Flow is loading"><LampBulb progress={progress} /></span>
+          <span role="img" aria-label="Show Flow is loading"><LampBulb progress={progress} current /></span>
 
           {/* The name, written over the foot of the lamp while it warms up, and done before it. */}
           <div className="relative -mt-7"><WrittenName written={progress / 80} colour={color} /></div>
