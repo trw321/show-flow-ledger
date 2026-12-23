@@ -102,7 +102,7 @@ import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, certifyText, reminderOn } from '@/lib/reminders';
 import { planColours } from '@/lib/planColours';
 import { nextPlanTheme, ownEmoji, planEmojis, planThemeName, themeSample } from '@/lib/planEmoji';
-import { barGlow, EMPLOYER_COLOURS, employerColours, employerId, employerInk, faded } from '@/lib/employerColours';
+import { EMPLOYER_COLOURS, employerColours, employerId, employerInk, faded } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
 import { roundHours } from '@/lib/hoursFormat';
@@ -121,7 +121,7 @@ export const SHIFT_STATES = [
 const shortDollars = (n: number) => (n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : `$${n.toFixed(0)}`);
 
 /** One row of project bars across the top of a week's days, in px: also how tall a bar is to tap. */
-const SPAN_ROW = 18;
+const SPAN_ROW = 25;
 /** The row over the calendar: WK, MTH, YR, NET, GROSS. A full thumb tall. */
 const TOP_BUTTON = 'min-h-[44px] rounded-md px-2 text-sm font-bold text-mono transition-colors';
 /** The 6th/7th-day banner at the very top of a square, in px. */
@@ -4280,14 +4280,13 @@ export default function CalendarPage() {
                           {span.name} stub
                         </span>
                       ) : (
-                        // Every bar the same: the neon line, thick enough to hold its name, spaced out to read.
+                        // Every bar the same: one solid colour with its glow behind, and a name big
+                        // enough to read (owner, 2026-12-22). Only a stub is a haze.
                         <span data-testid="project-span-name" data-ahead={ahead || undefined}
-                          className={cn('block h-[14px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1.5 text-center font-mono text-[8.5px] font-extrabold uppercase leading-[14px] tracking-[0.12em]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
+                          className={cn('block h-[21px] w-full overflow-hidden whitespace-nowrap text-ellipsis px-1 text-center font-body text-[12.5px] font-bold leading-[21px]', !span.openLeft && 'rounded-l-full', !span.openRight && 'rounded-r-full')}
                           style={{
-                            background: colour, color: ahead ? 'hsl(var(--sc-page))' : employerInk(colour), boxShadow: barGlow(colour),
-                            // For a scheme that draws its titles see-through (index.css).
-                            '--bar': colour, '--bar-tint': faded(colour, 0.36), '--bar-faint': faded(colour, 0.06),
-                          } as React.CSSProperties}>
+                            background: colour, color: ahead ? 'hsl(var(--sc-page))' : employerInk(colour), boxShadow: `0 1px 9px -1px ${faded(colour, 0.7)}`,
+                          }}>
                           {title}
                         </span>
                       )}
@@ -4340,22 +4339,22 @@ export default function CalendarPage() {
                       {/* Room for the project bars drawn across the top. */}
                       <span aria-hidden="true" className="block shrink-0" style={{ height: nameRows * SPAN_ROW + 1 }} />
                       {todayFlag ? (
-                        <span className="relative w-6 h-6 flex items-center justify-center">
-                          <Star size={24} className="absolute text-primary fill-primary drop-shadow-[0_0_5px_var(--glow-one,hsl(var(--primary)))]" />
-                          <span className="relative text-xs text-mono leading-none text-primary-foreground font-bold">{format(day, 'd')}</span>
+                        <span className="relative w-9 h-9 flex items-center justify-center">
+                          <Star size={38} className="absolute text-primary fill-primary drop-shadow-[0_0_5px_var(--glow-one,hsl(var(--primary)))]" />
+                          <span className="relative text-[16px] text-mono leading-none text-primary-foreground font-bold">{format(day, 'd')}</span>
                         </span>
                       ) : (
-                        <span className="text-xs text-mono leading-none w-6 h-6 flex items-center justify-center text-foreground">{format(day, 'd')}</span>
+                        <span className="text-[23px] text-mono leading-none w-9 h-9 flex items-center justify-center text-foreground">{format(day, 'd')}</span>
                       )}
                       {/* At the bottom, the day's money, in the colour that
                           says where it stands. Before there's pay to show,
                           the call time, in the same colours. The row is kept
                           on an empty day so the dates stay in line. */}
                       {liveJobs.length > 0 ? (
-                        <span data-testid="day-money" className={cn("mt-0.5 h-3 text-[10px] text-mono font-semibold leading-3", moneyTone(liveJobs, paidJobIds, latePayIds))}>
+                        <span data-testid="day-money" className={cn("h-4 text-[13px] text-mono font-bold leading-4", moneyTone(liveJobs, paidJobIds, latePayIds))}>
                           {hasPay ? shortDollars(payByDate[dateKey]) : shortCall(liveJobs[0].startTime) || 'call'}
                         </span>
-                      ) : <span aria-hidden="true" className="mt-0.5 block h-3 shrink-0" />}
+                      ) : <span aria-hidden="true" className="block h-4 shrink-0" />}
                       {/* A plan is its emoji, up to three a day (owner, 2026-12-22), or
                           with Color lines a short lit dash under the money: lines the width of the day crowded the month, and
                           dots didn't look right (owner, 2026-12-16 and 17). */}

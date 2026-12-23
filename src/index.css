@@ -874,14 +874,6 @@
 /* The calendar's KEY button matches WK, MTH and YR beside it. */
 :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="calendar-buttons"] .font-8bit { font-size: 14px; font-weight: 700; }
 :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="calendar-buttons"] button { border-radius: 9999px; }
-/* Project titles are see-through: a tint of the employer's colour fading out
-   to the right, light writing, and a bright line of the colour underneath
-   (owner, 2026-12-16: less like every other calendar app). */
-:is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) [data-testid="project-span-name"] {
-  color: hsl(var(--foreground)) !important;
-  background: linear-gradient(90deg, var(--bar-tint), var(--bar-faint)) !important;
-  box-shadow: inset 0 -2px 0 var(--bar), 0 3px 8px -2px var(--glow-one) !important;
-}
 /* Big amounts go with the headings. */
 :is([data-scheme="round"], [data-scheme="meadow"], [data-scheme="custom"]) :is(p.text-2xl, p.text-3xl) { font-family: var(--font-display); font-weight: 800; letter-spacing: normal; }
 
