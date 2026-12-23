@@ -101,7 +101,7 @@ import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, certifyText, reminderOn } from '@/lib/reminders';
 import { planColours } from '@/lib/planColours';
-import { nextPlanTheme, ownEmoji, planEmoji, planThemeName, themeSample } from '@/lib/planEmoji';
+import { nextPlanTheme, ownEmoji, planEmojis, planThemeName, themeSample } from '@/lib/planEmoji';
 import { barGlow, EMPLOYER_COLOURS, employerColours, employerId, employerInk, faded } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
@@ -3232,14 +3232,17 @@ export default function CalendarPage() {
     return map;
   }, [data.events]);
   // Each plan's shade, kept apart from the others on this month's squares.
-  const planColor = useMemo(() => {
+  const plansInView = useMemo(() => {
     const from = format(addDays(startOfMonth(currentDate), -7), 'yyyy-MM-dd');
     const to = format(addDays(endOfMonth(currentDate), 7), 'yyyy-MM-dd');
-    return planColours(data.events, data.events.filter(ev => ev.date >= from && ev.date <= to).map(ev => ev.title));
+    return data.events.filter(ev => ev.date >= from && ev.date <= to);
   }, [data.events, currentDate]);
+  const planColor = useMemo(() => planColours(data.events, plansInView.map(ev => ev.title)), [data.events, plansInView]);
+  // And its emoji: a different one for every plan in view.
+  const emojiOf = useMemo(() => planEmojis(plansInView, prefs.planTheme, format(currentDate, 'yyyy-MM-dd')), [plansInView, prefs.planTheme, currentDate]);
 
   /** A plan's emoji to put before its name: '' when the name has its own, nothing when plans are lines. */
-  const besideName = (ev: { title: string; date: string }) => (prefs.planTheme !== 'lines' && ownEmoji(ev.title) ? '' : planEmoji(ev, prefs.planTheme));
+  const besideName = (title: string) => (prefs.planTheme !== 'lines' && ownEmoji(title) ? '' : emojiOf(title));
 
   // Which project each shift is on — one answer, shared with the pay matcher.
   const projectKeyOf = useMemo(() => projectKeysFor(data.jobs, data.employers), [data.jobs, data.employers]);
@@ -3529,8 +3532,8 @@ export default function CalendarPage() {
       if (!ev.date?.startsWith(prefix)) continue;
       days.set(ev.title, (days.get(ev.title) ?? new Set()).add(Number(ev.date.slice(8))));
     }
-    return [...days].map(([title, on]) => ({ title, color: planColor(title), emoji: prefs.planTheme !== 'lines' && ownEmoji(title) ? '' : planEmoji({ title, date: `${prefix}-01` }, prefs.planTheme), days: [...on].sort((a, b) => a - b) }));
-  }, [data.events, currentDate, planColor, prefs.planTheme]);
+    return [...days].map(([title, on]) => ({ title, color: planColor(title), emoji: prefs.planTheme !== 'lines' && ownEmoji(title) ? '' : emojiOf(title), days: [...on].sort((a, b) => a - b) }));
+  }, [data.events, currentDate, planColor, emojiOf, prefs.planTheme]);
 
   const [employerForCard, setEmployerForCard] = useState<{ client: string } | null>(null);
 
@@ -4194,7 +4197,7 @@ export default function CalendarPage() {
           }))}
           marksOn={date => [
             ...(stubsByDate.get(date) ?? []).map(s => ({ key: `stub:${s.id}`, title: `Pay stub · ${s.employer}`, colour: employerColour(s.employer), open: () => setStubShown(s.id) })),
-            ...(eventsByDate[date] ?? []).map(ev => ({ key: ev.id, title: [shortCall(ev.startTime), ev.title].filter(Boolean).join(' '), colour: planColor(ev.title), emoji: besideName(ev), open: () => setSelectedDate(date) })),
+            ...(eventsByDate[date] ?? []).map(ev => ({ key: ev.id, title: [shortCall(ev.startTime), ev.title].filter(Boolean).join(' '), colour: planColor(ev.title), emoji: besideName(ev.title), open: () => setSelectedDate(date) })),
           ]}
           premiumOn={date => sixthSeventhDayDates[date]}
           linking={!!linking}
@@ -4359,7 +4362,7 @@ export default function CalendarPage() {
                       {hasEvents && emojiPlans && (
                         <span aria-hidden="true" data-testid="plan-marks"
                           className={cn('absolute inset-x-0 bottom-[3px] flex justify-center overflow-hidden whitespace-nowrap leading-[20px]', dayEvents.length > 2 ? 'text-[12px]' : dayEvents.length > 1 ? 'text-[15px]' : 'text-[18px]')}>
-                          {dayEvents.slice(0, 3).map((ev, j) => <span key={j}>{planEmoji(ev, prefs.planTheme)}</span>)}
+                          {dayEvents.slice(0, 3).map((ev, j) => <span key={j}>{emojiOf(ev.title)}</span>)}
                         </span>
                       )}
                       {hasEvents && !emojiPlans && (
@@ -4819,7 +4822,7 @@ export default function CalendarPage() {
                       ) : (
                         <div key={ev.id} className="rounded-md border border-info/30 bg-info/5 p-3 space-y-1">
                           <div className="flex items-start justify-between gap-2">
-                            <p className="font-medium text-sm">{besideName(ev) ? `${besideName(ev)} ` : ''}{ev.title}</p>
+                            <p className="font-medium text-sm">{besideName(ev.title) ? `${besideName(ev.title)} ` : ''}{ev.title}</p>
                             <div className="flex items-center gap-1 shrink-0">
                               <button onClick={() => setEditingEventId(ev.id)} className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors" aria-label="Edit event">
                                 <Pencil size={12} />

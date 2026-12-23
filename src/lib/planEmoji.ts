@@ -1,3 +1,5 @@
+import { employerId } from '@/lib/employerColours';
+
 /**
  * Plans as little emoji, in themes to flip through (owner, 2026-12-22: "cute
  * themes the user can cycle thru, true to category"). What a plan is comes
@@ -9,19 +11,22 @@
 export const PLAN_KINDS = ['dentist', 'health', 'fitness', 'food', 'travel', 'birthday', 'show', 'music', 'love', 'family', 'pets', 'work', 'errand', 'party', 'outdoors', 'other'] as const;
 export type PlanKind = typeof PLAN_KINDS[number];
 
+// After the bar, spares for when two plans in view are the same kind. No emoji
+// is in two themes, or is one of the calendar's own marks (owner, 2026-12-22:
+// "you can't reuse symbols"); the tests hold it to that.
 const THEMES = {
-  critters: ['Critters', '🐊 🐨 🦍 🐹 🦋 🐻 🦉 🦗 🐧 🦆 🐶 🐝 🐿️ 🐸 🦌 🦊'],
-  real: ['What it is', '🦷 🩺 🏋️ 🍝 ✈️ 🎂 🎬 🎵 💘 🏡 🐾 📋 🛒 🥳 🏕️ 📌'],
-  snacks: ['Snacks', '🍭 🍎 🍌 🍜 🥥 🧁 🍿 🍕 🍫 🥘 🦴 ☕ 🥖 🍹 🌭 🍒'],
-  garden: ['Garden', '🌵 🌿 🎋 🍅 🌴 🌸 🌙 🐦 🌹 🌳 🐞 🌱 🧺 🌻 🍄 🍀'],
-  moods: ['Moods', '😬 🤒 💪 😋 😎 🥳 🤩 🕺 😍 🤗 🥹 🤓 🫡 😜 🤠 🙃'],
-  winter: ['Snow day', '🧊 🍵 ⛷️ 🍲 🚠 🎂 🌌 🎻 ❤️‍🔥 🧤 🐧 📓 🧦 🎆 ⛄ ❄️'],
-  hearts: ['Hearts', '🍭 ❤️‍🩹 💓 🍫 💌 💝 🎟️ 💃 💘 🫶 🐩 ✍️ 💐 🥂 🦢 💗'],
-  bloom: ['In bloom', '🐰 🌿 🚴 🥕 🦋 🌷 🌈 🐦 💐 🐣 🐑 🐝 🧺 🌸 🌱 ☔'],
-  summer: ['Summer', '🦈 🧴 🏄 🍉 🏝️ 🍦 🎡 📻 🌅 🏖️ 🦀 🕶️ 👒 🍹 ⛺ ☀️'],
-  harvest: ['Harvest', '🌰 🫖 🪓 🦃 🍂 🥧 🌽 🪕 🍁 🧡 🐿️ 🍎 🧺 🍷 🌾 🍄'],
-  spooky: ['Spooky', '🧛 🧟 🦴 🍬 🧹 🎃 👻 🐺 🖤 🧙 🐈‍⬛ 🕸️ 🕯️ 🦇 🌕 🕷️'],
-  festive: ['Festive', '🍬 🧣 ⛸️ 🍪 🛷 🎁 🩰 🔔 ❤️ 🏠 🦌 🧝 🛍️ 🎅 🎄 ⭐'],
+  critters: ['Critters', '🐊 🐨 🦍 🐹 🦋 🐻 🦉 🦗 🐧 🦆 🐶 🐝 🐿️ 🐸 🐐 🦊 | 🐙 🦔 🐢 🦩 🦥 🐳 🦒 🐼'],
+  real: ['What it is', '🦷 🩺 🏋️ 🍝 ✈️ 🎂 🎬 🎵 💘 🏡 🐾 📋 🛒 🎉 🏕️ 📌 | 🗓️ 🔑 📍 🔖 🧩 🎯 🧭 💡'],
+  snacks: ['Snacks', '🍭 🍎 🍌 🍜 🥥 🧁 🍿 🍕 🍫 🥘 🌭 ☕ 🥖 🍹 🍔 🍒 | 🍋 🥨 🥝 🌮 🍩 🥑 🍇 🧀'],
+  garden: ['Garden', '🌵 🌿 🎋 🍅 🌴 🌸 🌙 🐦 🌹 🌳 🐞 🌱 🧺 🌻 🍄 🍀 | 🪴 🐛 🌼 🍃 🐌 🪨 🌲 🌺'],
+  moods: ['Moods', '😬 🤒 💪 😋 😎 🥳 🤩 🕺 😍 🤗 😻 🤓 🫡 😜 🤠 🙃 | 🤔 😴 🥰 😇 🤯 😏 🫠 🥸'],
+  winter: ['Snow day', '🧊 🍵 ⛷️ 🍲 🚠 🕯️ 🌌 🎻 ❤️‍🔥 🧤 🐕 📓 🧦 🎆 ⛄ ❄️ | 🏂 🥌 🏔️ 🎿 🥶 🌨️ 🐻‍❄️ 🫕'],
+  hearts: ['Hearts', '💋 ❤️‍🩹 💓 🍓 💌 💝 🎟️ 💃 💞 🫶 🐩 ✍️ 💐 🥂 🦢 💗 | 💖 💕 💜 💙 💚 💛 💟 💍'],
+  bloom: ['In bloom', '🐰 🤧 🚴 🥕 🕊️ 🌷 🌈 🐤 💒 🐣 🐑 ✏️ 🧽 🪅 🪁 ☔ | 🥚 🌦️ 🪺 🌂 🫧 🧃 🦎 🐄'],
+  summer: ['Summer', '🦈 🧴 🏄 🍉 🏝️ 🍦 🎡 📻 🌅 🏖️ 🦀 🕶️ 👒 🎇 ⛺ ☀️ | 🐚 🌊 🍍 🩴 ⛱️ 🎢 🐠 ⛵'],
+  harvest: ['Harvest', '🌰 🫖 🪓 🦃 🍂 🥧 🌽 🪕 🍁 🧡 🐓 🎒 🚜 🍷 🥾 🌾 | 🥔 🧅 🍠 🥜 🐖 🍐 🥮 🥯'],
+  spooky: ['Spooky', '🧛 🧟 🦴 🍬 🧹 🎃 👻 🐺 🖤 🧙 🐈‍⬛ 🕸️ 🧪 🦇 🌕 🕷️ | 💀 👽 🔮 ⚰️ 👁️ 🩸 🧿 🪦'],
+  festive: ['Festive', '🍯 🧣 ⛸️ 🍪 🛷 🎁 🩰 🔔 ❤️ 👨‍👩‍👧 🦌 🧝 🛍️ 🎅 🎄 ⭐ | 🤶 🥛 👼 🧸 🪵 🚂 🎀 🕎'],
 } as const;
 type EmojiTheme = keyof typeof THEMES;
 /** An emoji theme; 'season' changes with the month; 'lines' is the coloured dashes. */
@@ -71,16 +76,46 @@ export const ownEmoji = (title: string | undefined): string | undefined =>
   (title ?? '').match(/(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)(?:\p{Emoji_Modifier}|\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0];
 
 /** A theme's emoji in the order of PLAN_KINDS. */
-export const themeEmoji = (theme: EmojiTheme): string[] => THEMES[theme][1].split(' ');
+export const themeEmoji = (theme: EmojiTheme): string[] => THEMES[theme][1].split(' | ')[0].split(' ');
+/** Its spares, for a second plan of the same kind. */
+export const spareEmoji = (theme: EmojiTheme): string[] => THEMES[theme][1].split(' | ')[1].split(' ');
 
 /** Which theme a day is drawn in: the season's own, by the day's month. */
 const themeOn = (theme: Exclude<PlanTheme, 'lines'>, date: string): EmojiTheme =>
   (theme === 'season' ? BY_MONTH[Number(/^\d{4}-(\d\d)/.exec(date ?? '')?.[1]) - 1] ?? 'critters' : theme);
 
-/** The emoji a plan is marked with, or nothing when plans are coloured lines. */
-export function planEmoji(plan: { title?: string; date?: string }, theme: PlanTheme): string | undefined {
-  if (theme === 'lines') return undefined;
-  return ownEmoji(plan.title) ?? themeEmoji(themeOn(theme, plan.date ?? ''))[PLAN_KINDS.indexOf(planKind(plan.title))];
+/**
+ * The emoji each plan in view is marked with, by its name; nothing when plans
+ * are coloured lines. No two different plans get the same one: the first added
+ * keeps its kind's emoji, the next of that kind takes a spare. A plan by the
+ * same name (a weekly gym) is one plan. Seasonal goes by the month in view.
+ */
+export function planEmojis(
+  plans: { title?: string; createdAt?: string }[],
+  theme: PlanTheme,
+  inView: string,
+): (title: string | undefined) => string | undefined {
+  if (theme === 'lines') return () => undefined;
+  const id = (title: string | undefined) => employerId(title ?? '');
+  const set = themeEmoji(themeOn(theme, inView));
+  const kindOf = (title: string | undefined) => set[PLAN_KINDS.indexOf(planKind(title))];
+  const titles = [...plans].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '')).map(p => p.title);
+  const given = new Map<string, string>();
+  // Typed in the name comes first: that one can't be moved.
+  const taken = new Set<string>();
+  for (const t of titles) { const own = ownEmoji(t); if (own) { given.set(id(t), own); taken.add(own); } }
+  const waiting: string[] = [];
+  const give = (key: string, emoji: string) => { given.set(key, emoji); taken.add(emoji); };
+  for (const t of titles) {
+    const key = id(t);
+    if (given.has(key) || waiting.includes(key)) continue;
+    if (taken.has(kindOf(t))) waiting.push(key); else give(key, kindOf(t));
+  }
+  // Spares first, then this theme's emoji for kinds nobody here is using.
+  const free = [...spareEmoji(themeOn(theme, inView)), ...set].filter(e => !taken.has(e));
+  // Past two dozen different plans at once there are none left to give.
+  waiting.forEach((key, i) => give(key, free[i] ?? set[set.length - 1]));
+  return title => given.get(id(title)) ?? ownEmoji(title) ?? kindOf(title);
 }
 
 /** Three to show what a theme looks like. */
