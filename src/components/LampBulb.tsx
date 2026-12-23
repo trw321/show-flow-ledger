@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { getLampColor, getLampFilamentColor, lampFade } from '@/lib/lampVisuals';
 
 interface Props {
@@ -12,50 +12,53 @@ interface Props {
   ambient?: boolean;
   /** Something needs you: the glass and filament run red hot. */
   hot?: boolean;
-  /** A pulse heats the coil until an S and an F glow out of it, and the F sparks. For the loading screen only: left running, it would keep the page redrawing. */
+  /** A pulse heats the coil and its wires slowly bend, with a hint of an S and an F in them. For the loading screen only: left running, it would keep the page redrawing. */
   current?: boolean;
 }
 
 const LEADS = 'M55 120 L60 75 M85 120 L80 75';
 const OUTER = 'M60 75 C58 65 62 58 60 50 C58 42 64 36 62 30 C60 24 66 20 70 18 C74 20 80 24 78 30 C76 36 82 42 80 50 C78 58 82 65 80 75';
 const INNER = 'M64 70 C63 62 66 56 64 48 C63 42 68 38 66 32 C65 27 70 23 70 22 C70 23 75 27 74 32 C72 38 77 42 76 48 C74 56 77 62 76 70';
-/** The letters that glow out of the coil once it's hot, on the loading screen: S from its left side, F from its right. */
-const LETTERS = 'M66 29 C63 19 51 23 53 35 C55 47 67 49 66 62 C65 75 53 77 50 67 M80 75 C79 60 80 42 79 25 C84 22 88 26 93 23 M79.5 48 C83 46 87 48.500 90 46.500';
+/**
+ * The coil's own two sides, foot to top, and where each bends to on the loading
+ * screen: a hint of an S on the left and an F on the right, never clear
+ * letters (owner, 2026-12-22: "keep it smooth and even more abstract"). Each
+ * pair has the same points, so one can flow into the other.
+ */
+const SIDES = [
+  ['M60 75 C58 65 62 58 60 50 C58 42 64 36 62 30 C60 24 66 20 70 18', 'M60 75 C65 70 67 64 65 57 C63 49 57 45 57 37 C57 29 63 21 70 18'],
+  ['M80 75 C82 65 78 58 80 50 C82 42 76 36 78 30 C80 24 74 20 70 18', 'M80 75 C80 66 79.5 58 80 50 C80.5 42 80 35 79.5 29 C79 22 75 18.5 70 18'],
+];
+/** Two wisps drifting off the right side, where an F's arms would be. */
+const WISPS = [['M79.5 30 C83 26 87 28 92 24', 0.45], ['M80 50 C83 48 86 50 89 48', 0.7]] as const;
 /** Up each side of the coil, from the foot of the lamp to the top. */
 const CLIMBS = ['M55 120 L60 75 C58 65 62 58 60 50 C58 42 64 36 62 30 C60 24 66 20 70 18', 'M85 120 L80 75 C82 65 78 58 80 50 C82 42 76 36 78 30 C80 24 74 20 70 18'];
-/** How warm the lamp is when the pulse sets off, the letters glow out, and the F sparks. */
+/** How warm the lamp is when the pulse sets off, and when the wires start to bend. */
 const PULSE_AT = 22;
-const LETTERS_AT = 50;
-const SPARK_AT = 64;
-/** Sparks flying off an arm's end, from its tip. */
-const SPARKS = ['M3 -1 L14 -6', 'M3 1 L16 3', 'M2 -3 L7 -14', 'M2 3 L9 12', 'M3 0 L20 -2'];
+const BEND_AT = 34;
+const SLOW = [0.45, 0, 0.35, 1] as const;
 
-/**
- * On the loading screen a pulse climbs both sides of the plain coil, the wire
- * heats until an S and an F glow out of it, and the F's arms spark (owner,
- * 2026-12-22). See lamp-current in index.css.
- */
-function Current({ progress, colour }: { progress: number; colour: string }) {
-  const lit = progress >= LETTERS_AT;
+/** The loading screen's coil: a pulse climbs it, then its wires drift, in one slow move with nothing swapped in. */
+function LiveCoil({ progress, colour }: { progress: number; colour: string }) {
+  const bent = !useReducedMotion() && progress >= BEND_AT;
   return (
     <g data-testid="lamp-current">
+      {/* See-through as one, or a bright dot shows where the two sides meet. */}
+      <g opacity={0.5 + progress * 0.005}>{SIDES.map(([straight, bend]) => (
+        <motion.path key={straight} stroke={colour} strokeWidth={2.5 + progress * 0.02}
+          initial={false} animate={{ d: bent ? bend : straight }} transition={{ duration: 1.7, ease: SLOW }} />
+      ))}</g>
+      <motion.g initial={false} animate={{ opacity: bent ? 0.3 : 1 }} transition={{ duration: 1.7, ease: SLOW }}>
+        <path d={INNER} stroke={colour} strokeWidth={1.5 + progress * 0.015} opacity={0.3 + progress * 0.007} />
+      </motion.g>
+      {bent && WISPS.map(([d, delay]) => (
+        <motion.path key={d} d={d} stroke={colour} strokeWidth="1.6"
+          initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 0.45 }} transition={{ duration: 1.2, delay, ease: SLOW }} />
+      ))}
       {progress >= PULSE_AT && CLIMBS.map(d => (
         <g key={d} className="motion-reduce:hidden">
-          <path d={d} className="lamp-current" stroke={colour} strokeWidth="7" opacity="0.4" />
-          <path d={d} className="lamp-current" stroke="#fff" strokeWidth="2.6" />
-        </g>
-      ))}
-      <g className={`lamp-letters${lit ? ' lamp-letters-lit' : ''}`} data-testid="lamp-letters">
-        <path d={LETTERS} stroke={colour} strokeWidth="7" opacity="0.22" />
-        <path d={LETTERS} stroke={colour} strokeWidth="3" />
-        <path d={LETTERS} stroke="#fff" strokeWidth="1.2" opacity="0.6" />
-      </g>
-      {progress >= SPARK_AT && ([[93, 23, 'lamp-spark-top'], [90, 46.5, 'lamp-spark-middle']] as const).map(([x, y, when]) => (
-        <g key={when} transform={`translate(${x} ${y}) scale(0.8)`} className="motion-reduce:hidden">
-          <circle r="4.5" fill="#fff" className={`lamp-flash ${when}`} />
-          {SPARKS.map((d, n) => (
-            <path key={d} d={d} pathLength={1} className={`lamp-spark ${when}`} stroke={n % 2 ? '#fff' : '#ffe27a'} strokeWidth="1.8" />
-          ))}
+          <path d={d} className="lamp-current" stroke={colour} strokeWidth="7" opacity="0.35" />
+          <path d={d} className="lamp-current" stroke="#fff" strokeWidth="2" opacity="0.8" />
         </g>
       ))}
     </g>
@@ -126,12 +129,10 @@ export default function LampBulb({ progress, size = 140, ambient = true, hot = f
 
         <svg viewBox="0 0 140 140" className="absolute inset-0 w-full h-full overflow-visible" fill="none" strokeLinecap="round" strokeLinejoin="round">
           <path d={LEADS} stroke={filColor} strokeWidth="1.5" opacity={0.3 + progress * 0.004} />
-          {/* The coil dims behind the letters while they're lit. */}
-          <g style={{ opacity: current && progress >= LETTERS_AT ? 0.22 : 1, transition: 'opacity 250ms ease-out' }}>
-          <path d={OUTER} stroke={filColor} strokeWidth={2.5 + progress * 0.02} opacity={0.5 + progress * 0.005} />
-          <path d={INNER} stroke={filColor} strokeWidth={1.5 + progress * 0.015} opacity={0.3 + progress * 0.007} />
-          </g>
-          {current && <Current progress={progress} colour={filColor} />}
+          {current ? <LiveCoil progress={progress} colour={filColor} /> : <>
+            <path d={OUTER} stroke={filColor} strokeWidth={2.5 + progress * 0.02} opacity={0.5 + progress * 0.005} />
+            <path d={INNER} stroke={filColor} strokeWidth={1.5 + progress * 0.015} opacity={0.3 + progress * 0.007} />
+          </>}
         </svg>
 
         {/* Base / screw cap */}

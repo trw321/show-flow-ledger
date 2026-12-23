@@ -12,7 +12,7 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
       setProgress(p => {
         if (p >= 100) {
           clearInterval(interval);
-          // Long enough to see the F spark.
+          // Long enough for the wires to finish bending.
           setTimeout(onComplete, 800);
           return 100;
         }
