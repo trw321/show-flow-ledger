@@ -12,7 +12,7 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
       setProgress(p => {
         if (p >= 100) {
           clearInterval(interval);
-          // Long enough for the wires to finish bending.
+          // Long enough for the light to finish gathering.
           setTimeout(onComplete, 800);
           return 100;
         }

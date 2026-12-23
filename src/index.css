@@ -931,9 +931,12 @@
 .soft-grid .day-worked { background-color: hsl(var(--sc-head) / 0.13); }
 
 /* The loading lamp (owner, 2026-12-22): one pulse up both sides of the coil
-   (about 105 long on its 140-unit grid). The bend after it is in LampBulb. */
+   (about 105 long on its 140-unit grid). Then parts of the
+   same wire brighten, slowly, without the coil moving. */
 .lamp-current { stroke-dasharray: 18 400; stroke-dashoffset: 20; animation: lamp-current 0.9s ease-in-out both; }
 @keyframes lamp-current { from { stroke-dashoffset: 20; } to { stroke-dashoffset: -112; } }
+.lamp-highlight { opacity: 0; transition: opacity 1.7s ease-in-out; }
+.lamp-highlight-lit { opacity: 1; }
 
 /* ───────────────────────────────────────────────────────────────────────
    My look: what Settings can change beyond colours (owner, 2026-12-22).
