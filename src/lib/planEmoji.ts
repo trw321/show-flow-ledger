@@ -13,20 +13,21 @@ export type PlanKind = typeof PLAN_KINDS[number];
 
 // After the bar, spares for when two plans in view are the same kind. No emoji
 // is in two themes, or is one of the calendar's own marks (owner, 2026-12-22:
-// "you can't reuse symbols"); the tests hold it to that.
+// "you can't reuse symbols"); the tests hold it to that. Nor may two in a theme
+// look alike at 18px: one paper thing, few round yellow faces (2026-12-24).
 const THEMES = {
-  critters: ['Critters', '🐊 🐨 🦍 🐹 🦋 🐻 🦉 🦗 🐧 🦆 🐶 🐝 🐿️ 🐸 🐐 🦊 | 🐙 🦔 🐢 🦩 🦥 🐳 🦒 🐼'],
-  real: ['What it is', '🦷 🩺 🏋️ 🍝 ✈️ 🎂 🎬 🎵 💘 🏡 🐾 📋 🛒 🎉 🏕️ 📌 | 🗓️ 🔑 📍 🔖 🧩 🎯 🧭 💡'],
-  snacks: ['Snacks', '🍭 🍎 🍌 🍜 🥥 🧁 🍿 🍕 🍫 🥘 🌭 ☕ 🥖 🍹 🍔 🍒 | 🍋 🥨 🥝 🌮 🍩 🥑 🍇 🧀'],
-  garden: ['Garden', '🌵 🌿 🎋 🍅 🌴 🌸 🌙 🐦 🌹 🌳 🐞 🌱 🧺 🌻 🍄 🍀 | 🪴 🐛 🌼 🍃 🐌 🪨 🌲 🌺'],
-  moods: ['Moods', '😬 🤒 💪 😋 😎 🥳 🤩 🕺 😍 🤗 😻 🤓 🫡 😜 🤠 🙃 | 🤔 😴 🥰 😇 🤯 😏 🫠 🥸'],
-  winter: ['Snow day', '🧊 🍵 ⛷️ 🍲 🚠 🕯️ 🌌 🎻 ❤️‍🔥 🧤 🐕 📓 🧦 🎆 ⛄ ❄️ | 🏂 🥌 🏔️ 🎿 🥶 🌨️ 🐻‍❄️ 🫕'],
-  hearts: ['Hearts', '💋 ❤️‍🩹 💓 🍓 💌 💝 🎟️ 💃 💞 🫶 🐩 ✍️ 💐 🥂 🦢 💗 | 💖 💕 💜 💙 💚 💛 💟 💍'],
-  bloom: ['In bloom', '🐰 🤧 🚴 🥕 🕊️ 🌷 🌈 🐤 💒 🐣 🐑 ✏️ 🧽 🪅 🪁 ☔ | 🥚 🌦️ 🪺 🌂 🫧 🧃 🦎 🐄'],
-  summer: ['Summer', '🦈 🧴 🏄 🍉 🏝️ 🍦 🎡 📻 🌅 🏖️ 🦀 🕶️ 👒 🎇 ⛺ ☀️ | 🐚 🌊 🍍 🩴 ⛱️ 🎢 🐠 ⛵'],
-  harvest: ['Harvest', '🌰 🫖 🪓 🦃 🍂 🥧 🌽 🪕 🍁 🧡 🐓 🎒 🚜 🍷 🥾 🌾 | 🥔 🧅 🍠 🥜 🐖 🍐 🥮 🥯'],
-  spooky: ['Spooky', '🧛 🧟 🦴 🍬 🧹 🎃 👻 🐺 🖤 🧙 🐈‍⬛ 🕸️ 🧪 🦇 🌕 🕷️ | 💀 👽 🔮 ⚰️ 👁️ 🩸 🧿 🪦'],
-  festive: ['Festive', '🍯 🧣 ⛸️ 🍪 🛷 🎁 🩰 🔔 ❤️ 👨‍👩‍👧 🦌 🧝 🛍️ 🎅 🎄 ⭐ | 🤶 🥛 👼 🧸 🪵 🚂 🎀 🕎'],
+  critters: ['Critters', '🐊 🐨 🦍 🐷 🦋 🦄 🦉 🐳 🐧 🦆 🐶 🐝 🦘 🐸 🐐 🦊 | 🐙 🦔 🐢 🦩 🦜 🦞 🦒 🐼'],
+  real: ['What it is', '🦷 🩺 🏋️ 🍝 ✈️ 🎂 🎬 🎵 💘 🏡 🐾 💼 🛒 🎉 🏕️ 📌 | 🔑 🎲 🧩 🎯 🧭 💡 ☂️ 🔋'],
+  snacks: ['Snacks', '🍭 🍎 🍌 🍜 🥥 🧁 🍿 🍕 🍫 🥞 🌭 ☕ 🥡 🍹 🍔 🫐 | 🍋 🥨 🌶️ 🌮 🍩 🥑 🍇 🍤'],
+  garden: ['Garden', '🌵 🌿 🦗 🍆 🌴 🌸 🌙 🐦 🌹 🌳 🐞 🐜 🧺 🌻 🍄 🍀 | 🪣 🐛 💧 🐌 🪨 🐿️ 🐇 🦝'],
+  moods: ['Moods', '😱 🤢 💪 👅 😎 👑 👀 🕺 😍 🫂 🙈 🤖 ✅ 🤡 👣 👾 | 😡 💩 🧠 💤 🌀 💥 🦸 🧘'],
+  winter: ['Snow day', '🧊 🍵 ⛷️ 🫕 🚠 🕯️ 🌌 🎻 ❤️‍🔥 🧤 🐕 📓 🧦 🍾 ⛄ ❄️ | 🥌 🏔️ 🥶 🐻‍❄️ 🦭 🔦 🏒 🥃'],
+  hearts: ['Hearts', '💋 ❤️‍🩹 🏹 🍓 💌 🍰 🎟️ 💃 💖 🫶 🐩 ✍️ 💐 🥂 🦢 💜 | 💍 👠 💄 🪞 👗 🪩 💙 💛'],
+  bloom: ['In bloom', '🐰 🤧 🚴 🥕 🕊️ 🌷 🌈 🎺 💒 🐣 🐑 ✏️ 🧽 🪅 🪁 ☔ | 🥚 🌦️ 🧢 👟 🫧 🧃 🦎 🐄'],
+  summer: ['Summer', '🦈 🧴 🏄 🍉 🚐 🍦 🎡 📻 🌅 🏖️ 🦀 🕶️ 👒 🎇 ⛺ ☀️ | 🐚 🦑 🍍 🩴 🥽 🏐 🐠 ⛵'],
+  harvest: ['Harvest', '🌰 🫖 🪓 🦃 🐎 🥧 🌽 🪕 🍁 🧡 🐓 🎒 🚜 🍷 🥾 🌾 | 🧅 🐖 🍐 🐂 🪶 🧶 🛢️ 🥯'],
+  spooky: ['Spooky', '🧛 🧟 🦴 🍬 🧹 🎃 👻 🐺 🖤 🧙 🐈‍⬛ 🪄 🧪 🦇 🌕 🕷️ | 💀 👽 🔮 ⚰️ 🗝️ 🩸 🧿 🐍'],
+  festive: ['Festive', '🍯 🧣 ⛸️ 🍪 🛷 🎁 🩰 🔔 ❤️ 👨‍👩‍👧 🦌 🧝 🛍️ 🎅 🎄 ⭐ | 🧨 🥛 🪆 🧸 🪵 🚂 🎀 🕎'],
 } as const;
 type EmojiTheme = keyof typeof THEMES;
 /** An emoji theme; 'season' changes with the month; 'lines' is the coloured dashes. */

@@ -101,7 +101,7 @@ import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, certifyText, reminderOn } from '@/lib/reminders';
 import { planColours } from '@/lib/planColours';
-import { nextPlanTheme, ownEmoji, planEmojis, planThemeName, themeSample } from '@/lib/planEmoji';
+import { nextPlanTheme, ownEmoji, planEmojis, planThemeName } from '@/lib/planEmoji';
 import { EMPLOYER_COLOURS, employerColours, employerId, employerInk, faded } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
 import { aiFetch } from '@/lib/aiSwitch';
@@ -3534,6 +3534,8 @@ export default function CalendarPage() {
     }
     return [...days].map(([title, on]) => ({ title, color: planColor(title), emoji: prefs.planTheme !== 'lines' && ownEmoji(title) ? '' : emojiOf(title), days: [...on].sort((a, b) => a - b) }));
   }, [data.events, currentDate, planColor, emojiOf, prefs.planTheme]);
+  // The button under the month wears the emoji on it, not samples (owner, 2026-12-24).
+  const buttonEmoji = [...new Set([...monthPlans].sort((a, b) => a.days[0] - b.days[0]).map(p => emojiOf(p.title)))].filter(Boolean).slice(0, 3);
 
   const [employerForCard, setEmployerForCard] = useState<{ client: string } | null>(null);
 
@@ -4077,14 +4079,6 @@ export default function CalendarPage() {
           onMonth={setCurrentDate}
         />
       ) : (<>
-      {/* What the colours mean, over the calendar (owner, 2026-12-22). The year has its own key. */}
-      {viewMode !== 'year' && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1" data-testid="money-key">
-          {SHIFT_STATES.map(({ text, label }) => (
-            <span key={label} className={cn('text-[10px] text-mono font-semibold uppercase tracking-wider', text)}>{label}</span>
-          ))}
-        </div>
-      )}
       <div className="flex items-center gap-1.5 mb-3" data-testid="calendar-buttons">
         <div className="flex flex-1 bg-secondary/30 rounded-lg p-0.5">
           <button onClick={() => {
@@ -4109,7 +4103,7 @@ export default function CalendarPage() {
             </button>
           ))}
         </div>
-        {viewMode === 'month' && <CalendarKey month={format(currentDate, 'MMMM')} employers={monthEmployers} plans={monthPlans} />}
+        {viewMode !== 'year' && <CalendarKey money={SHIFT_STATES} month={format(currentDate, 'MMMM')} employers={monthEmployers} plans={monthPlans} />}
       </div>
 
       <div className="flex items-stretch justify-between mb-3 gap-2">
@@ -4382,7 +4376,7 @@ export default function CalendarPage() {
             <button type="button" onClick={() => setPlanTheme(nextPlanTheme(prefs.planTheme))} data-testid="plan-theme-next"
               aria-label={`Plan emoji: ${planThemeName(prefs.planTheme)}. Tap for the next set`}
               className="ml-auto mt-2 flex min-h-[44px] items-center gap-2 rounded-full bg-secondary px-4 text-[13px] font-bold transition-transform active:scale-95">
-              <span aria-hidden className="text-base">{themeSample(prefs.planTheme, format(currentDate, 'yyyy-MM-dd')).join('')}</span>
+              <span aria-hidden className="text-base">{buttonEmoji.join('')}</span>
               {planThemeName(prefs.planTheme)}
               <ChevronRight size={14} aria-hidden />
             </button>

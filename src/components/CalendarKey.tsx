@@ -15,8 +15,10 @@ export interface KeyPlan {
  * tap anywhere to send it away. Plans get a colour from their name, so the
  * marks on the calendar need somewhere to say whose they are.
  */
-export default function CalendarKey({ month, employers, plans }: {
+export default function CalendarKey({ month, money, employers, plans }: {
   month: string;
+  /** What each colour of the money and call times means, with a sample. */
+  money: readonly { text: string; sample: string; label: string }[];
   /** The month's employers: each one's colour on the grid, and its days. */
   employers: KeyPlan[];
   plans: KeyPlan[];
@@ -27,8 +29,19 @@ export default function CalendarKey({ month, employers, plans }: {
       <PopoverTrigger asChild>
         <button type="button" aria-label="Calendar key" className="pixel-button pick-off font-8bit min-h-[48px] shrink-0 px-3 text-[10px]">KEY</button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={10} className="key-8bit w-64 rounded-none border-0 p-3" onClick={() => setOpen(false)}>
+      <PopoverContent align="end" sideOffset={10} className="key-8bit w-64 max-h-[min(70vh,var(--radix-popover-content-available-height))] overflow-y-auto rounded-none border-0 p-3" onClick={() => setOpen(false)}>
         <p className="font-8bit text-[9px] text-[#ffe600]">★ KEY ★</p>
+
+        {/* Owner, 2026-12-24: in here, not over the calendar. */}
+        <p className="font-8bit mt-3 text-[7px] uppercase text-white/60">Money</p>
+        <ul className="mt-1.5 space-y-1 text-[12px] text-mono text-white" data-testid="key-money">
+          {money.map(({ text, sample, label }) => (
+            <li key={label} className="flex items-center gap-2">
+              <span className={`w-10 shrink-0 text-[13px] font-bold ${text}`} aria-hidden>{sample}</span>
+              <span className="first-letter:uppercase">{label}</span>
+            </li>
+          ))}
+        </ul>
 
         <p className="font-8bit mt-3 text-[7px] uppercase text-white/60">Employers · {month}</p>
         {employers.length === 0 ? (
