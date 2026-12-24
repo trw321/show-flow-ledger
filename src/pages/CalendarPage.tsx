@@ -2040,6 +2040,13 @@ function JobDetailView({ job, onBack, onSave, onDuplicated, onDelete, openStubOn
                           </button>
                         </>
                       )}
+                      {/* Lit once it's in; a tap again says it isn't. */}
+                      {i.status === 'paid' && (
+                        <button type="button" aria-pressed data-testid="money-in" className="pixel-button pick-on px-1.5 py-0.5 text-[10px] font-bold"
+                          onClick={() => { void updateIncome(i.id, { status: 'pending' }); for (const r of repeats) void updateIncome(r.id, { status: 'pending' }); }}>
+                          ✓ Money in
+                        </button>
+                      )}
                       {repeats.length > 0 && (
                         <button type="button" className="pixel-button pick-off px-1.5 py-0.5 text-[10px] font-bold text-warning"
                           title="The same payment recorded more than once"
@@ -4667,7 +4674,7 @@ export default function CalendarPage() {
                       {[...new Map(calls.flatMap(c => { const v = invoiceOf.get(c.id); return v ? [[v.id, v] as const] : []; })).values()].map(v => (
                         <p key={v.id} className="border-t border-current/20 pt-1 text-[11px] text-mono" data-testid="card-invoice">
                           <button type="button" onClick={e => { e.stopPropagation(); navigate(`/invoices/${v.id}/print`); }} className="underline underline-offset-2">
-                            🧾 On invoice {v.number} · {v.status === 'paid' ? 'paid' : v.status === 'sent' ? 'sent' : 'draft'}
+                            🧾 On invoice {v.number} · {v.status === 'paid' ? 'paid' : v.status === 'sent' ? 'sent' : 'not sent'}
                           </button>
                         </p>
                       ))}
@@ -4861,7 +4868,15 @@ export default function CalendarPage() {
               onBack={() => (returnTo.current || fromProject.current ? closeDialog() : setSelectedJobId(null))}
               onOpenCall={id => setSelectedJobId(id)}
               onLeaveOffClaim={fromClaim ? leaveOffClaim : undefined}
-              onSave={(updates) => { updateJob(selectedJob.id, updates); setSelectedJobId(null); toast.success('Job updated'); }}
+              onSave={(updates) => {
+                const was = selectedJob;
+                updateJob(was.id, updates);
+                setSelectedJobId(null);
+                // "Confirm 8h worked" closes the shift, so its way back is here.
+                const confirming = Object.keys(updates).every(k => k === 'hoursPlanned' || k === 'status');
+                if (confirming && was.hoursPlanned) toast.success('Hours confirmed', { duration: 8000, action: { label: 'Undo', onClick: () => updateJob(was.id, { hoursPlanned: was.hoursPlanned, status: was.status }) } });
+                else toast.success('Job updated');
+              }}
               onDuplicated={(count) => { closeDialog(); toast.success(`Created ${count} shift${count !== 1 ? 's' : ''}`); }}
               onDelete={async () => {
                 const gone = selectedJob;
@@ -5217,7 +5232,7 @@ export default function CalendarPage() {
                                     ) : due ? (
                                       <>
                                         <p className={cn('min-w-0 truncate text-[11px] text-mono', late > 0 ? 'text-dot-late' : 'text-dot-pending')}>
-                                          {invoice ? `${invoice.status === 'draft' ? 'Draft' : 'Invoiced'} ${invoice.number}` : p.firstCheck ? 'Waiting on first check' : 'Waiting on pay'} · {late > 0 ? `${late}d late` : `due ${format(parseISO(due), 'MMM d')}`}
+                                          {invoice ? `${invoice.status === 'draft' ? 'Not sent:' : 'Invoiced'} ${invoice.number}` : p.firstCheck ? 'Waiting on first check' : 'Waiting on pay'} · {late > 0 ? `${late}d late` : `due ${format(parseISO(due), 'MMM d')}`}
                                         </p>
                                         <button type="button" onClick={e => { e.stopPropagation(); void markProjectPaid(lead); }} className={rowButton}><Wallet size={12} /> Mark paid</button>
                                       </>
@@ -5333,7 +5348,7 @@ export default function CalendarPage() {
                         return (
                           <div className="mt-2 flex items-center justify-between gap-2">
                             <p className={cn('text-[11px] text-mono', late > 0 ? 'text-dot-late' : 'text-dot-pending')}>
-                              {invoice ? `${invoice.status === 'draft' ? 'Draft' : 'Invoiced'} ${invoice.number}` : split.periods[0]?.firstCheck ? 'Waiting on first check' : 'Waiting on pay'} · {late > 0 ? `${late}d late` : `due ${format(parseISO(due), 'MMM d')}`}
+                              {invoice ? `${invoice.status === 'draft' ? 'Not sent:' : 'Invoiced'} ${invoice.number}` : split.periods[0]?.firstCheck ? 'Waiting on first check' : 'Waiting on pay'} · {late > 0 ? `${late}d late` : `due ${format(parseISO(due), 'MMM d')}`}
                             </p>
                             <button
                               type="button"

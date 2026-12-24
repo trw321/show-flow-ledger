@@ -42,7 +42,7 @@ function statusOf(v: Invoice, today: string): { label: string; tone: string } {
   if (v.status === 'paid') return { label: 'Paid', tone: 'border-dot-paid/50 text-dot-paid' };
   if (invoiceOverdue(v, today)) return { label: 'Overdue', tone: 'border-dot-late/60 text-dot-late' };
   if (v.status === 'sent') return { label: 'Sent', tone: 'border-dot-pending/50 text-dot-pending' };
-  return { label: 'Draft', tone: 'border-border text-muted-foreground' };
+  return { label: 'Not sent', tone: 'border-border text-muted-foreground' };
 }
 
 /**
@@ -325,6 +325,19 @@ export default function InvoicesPage() {
     dueDate: format(addDays(parseISO(today), 30), 'yyyy-MM-dd'), lines: [], status: 'draft',
   });
 
+  /**
+   * Mark sent, and tap again for not sent (owner, 2026-12-24). Not sent, its
+   * lines follow the shifts again, so Undo puts back the ones that were sent.
+   */
+  const toggleSent = (v: Invoice) => {
+    if (v.status === 'draft') { void updateInvoice(v.id, { status: 'sent', lines: v.lines }); return; }
+    void updateInvoice(v.id, { status: 'draft' });
+    toast(`${v.number} is marked not sent`, {
+      duration: 8000,
+      action: { label: 'Undo', onClick: () => void updateInvoice(v.id, { status: 'sent', lines: v.lines }) },
+    });
+  };
+
   /** Back to sent: the payments Mark paid recorded come off again. */
   const unmarkPaid = async (v: Invoice) => {
     for (const id of v.paidIncomeIds ?? []) await deleteIncome(id);
@@ -429,8 +442,11 @@ export default function InvoicesPage() {
                     {v.status !== 'paid' && (
                       <button type="button" onClick={() => setEditing({ ...v })} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Pencil size={12} /> Edit</button>
                     )}
-                    {v.status === 'draft' && (
-                      <button type="button" onClick={() => void updateInvoice(v.id, { status: 'sent', lines: v.lines })} className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Send size={12} /> Mark sent</button>
+                    {v.status !== 'paid' && (
+                      <button type="button" onClick={() => toggleSent(v)} aria-pressed={v.status === 'sent'} data-testid="invoice-sent"
+                        className={cn('pixel-button inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold', v.status === 'sent' ? 'pick-on' : 'pick-off')}>
+                        {v.status === 'sent' ? <><Check size={12} /> Sent</> : <><Send size={12} /> Mark sent</>}
+                      </button>
                     )}
                     {v.status !== 'paid' ? (
                       <button type="button" onClick={() => setPaidAsk(v)} data-testid="invoice-mark-paid" className="pixel-button pick-off inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold"><Check size={12} /> Mark paid</button>

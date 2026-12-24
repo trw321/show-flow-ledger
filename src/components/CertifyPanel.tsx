@@ -103,6 +103,12 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
     if (codeFor === last) setCodeFor(null);
   };
   const undo = () => (schedule?.codes?.[last] ? setAskUndo(true) : undoNow());
+  /** The lit "Certified" button, tapped again. */
+  const uncertify = () => {
+    const before = schedule;
+    undo();
+    if (before && !before.codes?.[last]) toast(`${dayName(last)} is marked not certified`, { duration: 8000, action: { label: 'Undo', onClick: () => setCertify(before) } });
+  };
   // The message outlives the render it came from: its Undo works on the
   // schedule as it is when tapped (a number may have been added since), does
   // nothing once that one is already undone, and goes when you leave the page.
@@ -193,9 +199,9 @@ const CertifyPanel = forwardRef<HTMLElement, { weekEnd: WeekEnd }>(function Cert
             <button type="button" onClick={() => void copy()} className="pixel-button pick-off flex flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold">
               <Copy size={13} aria-hidden /> Copy these weeks
             </button>
-            <button type="button" onClick={certified} disabled={already} data-testid="certify-done"
+            <button type="button" onClick={already ? uncertify : certified} disabled={already && done.length === 0} aria-pressed={already && done.length > 0} data-testid="certify-done"
               className="pixel-button pick-on flex flex-1 items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold disabled:opacity-50">
-              <Check size={13} aria-hidden /> {!already ? 'I certified' : done.length > 0 ? 'Done for now' : 'Not open yet'}
+              <Check size={13} aria-hidden /> {!already ? 'I certified' : done.length > 0 ? 'Certified' : 'Not open yet'}
             </button>
           </div>
           {codeFor && done.includes(codeFor) && (

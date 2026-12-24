@@ -241,12 +241,16 @@ export default function GearPage() {
       number: nextInvoiceNumber(data.invoices ?? []), client: r.client, issueDate: today,
       dueDate: format(addDays(parseISO(today), 30), 'yyyy-MM-dd'), lines: [lineForRental(r)], status: 'draft',
     });
-    toast.success(`${invoice.number} started for ${r.client}. It's a draft on Invoices.`, {
+    toast.success(`${invoice.number} started for ${r.client}. It's on Invoices, not sent yet.`, {
       duration: 8000, action: { label: 'Undo', onClick: () => void deleteInvoice(invoice.id) },
     });
   };
 
   const btn = 'pixel-button pick-off min-h-[44px] flex-1 px-2 text-xs font-bold';
+  /** A step on a rental: lit once it's done, and a tap again takes it back. */
+  const step = (on: boolean, label: string, onTap: () => void) => (
+    <button type="button" aria-pressed={on} onClick={onTap} className={cn('pixel-button min-h-[44px] flex-1 px-2 text-xs font-bold', on ? 'pick-on' : 'pick-off')}>{label}</button>
+  );
   const card = (r: GearRental) => {
     const state = rentalState(r, today);
     const days = state === 'late' ? differenceInCalendarDays(parseISO(today), parseISO(r.endDate)) : 0;
@@ -267,11 +271,17 @@ export default function GearPage() {
         </button>
         {short.length > 0 && <p className="text-[11px] text-warning">⚠️ Overbooked: {short.map(s => `${s.name} (${s.short} short)`).join(', ')}</p>}
         <div className="flex flex-wrap items-center gap-1.5">
-          {!r.outOn && !r.backOn && <button type="button" className={btn} onClick={() => change(r, { outOn: today }, `${r.client} has it`)}>🚚 Picked up</button>}
-          {r.outOn && !r.backOn && <button type="button" className={btn} onClick={() => change(r, { backOn: today }, `Back from ${r.client}`)}>✅ It's back</button>}
-          {r.backOn && !!r.deposit && !r.depositBack && <button type="button" className={btn} onClick={() => change(r, { depositBack: true }, `${money(r.deposit)} deposit given back`)}>💵 Gave deposit back</button>}
+          {!r.backOn && step(!!r.outOn, '🚚 Picked up', () => (r.outOn
+            ? change(r, { outOn: undefined }, `${r.client} hasn't picked it up`)
+            : change(r, { outOn: today }, `${r.client} has it`)))}
+          {(r.outOn || r.backOn) && step(!!r.backOn, r.backOn ? "✅ It's back" : "📦 It's back", () => (r.backOn
+            ? change(r, { backOn: undefined }, `Not back from ${r.client} yet`)
+            : change(r, { backOn: today }, `Back from ${r.client}`)))}
+          {(r.backOn || r.depositBack) && !!r.deposit && step(!!r.depositBack, '💵 Gave deposit back', () => (r.depositBack
+            ? change(r, { depositBack: undefined }, `Still holding the ${money(r.deposit ?? 0)} deposit`)
+            : change(r, { depositBack: true }, `${money(r.deposit ?? 0)} deposit given back`)))}
           {number
-            ? <Link to="/invoices" className={cn(btn, 'inline-flex items-center justify-center')}>🧾 {number} · {invoice?.status ?? 'draft'}</Link>
+            ? <Link to="/invoices" className={cn(btn, 'inline-flex items-center justify-center')}>🧾 {number} · {!invoice || invoice.status === 'draft' ? 'not sent' : invoice.status}</Link>
             : rentalPrice(r) > 0 && <button type="button" className={btn} onClick={() => void bill(r)}>🧾 Bill it</button>}
           {r.phone && <a href={`tel:${r.phone}`} aria-label={`Call ${r.client}`} className="flex h-11 w-11 items-center justify-center text-muted-foreground"><Phone size={15} /></a>}
         </div>
