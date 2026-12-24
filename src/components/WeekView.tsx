@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import { Phone, Star } from 'lucide-react';
 import type { Job } from '@/lib/store';
+import PlanEmoji from '@/components/PlanEmoji';
 import { barGlow } from '@/lib/employerColours';
 import { dayTrack } from '@/lib/dayTrack';
 import { roundHours } from '@/lib/hoursFormat';
@@ -118,7 +119,7 @@ export default function WeekView({ days, todayKey, summary, shiftsOn, marksOn, p
                         className="flex max-w-full items-center gap-1.5 py-0.5 text-left text-[11px] text-muted-foreground">
                         {m.emoji === undefined
                           ? <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: m.colour }} aria-hidden />
-                          : m.emoji && <span className="shrink-0 text-base leading-none" aria-hidden>{m.emoji}</span>}
+                          : m.emoji && <span className="shrink-0 text-base leading-none" aria-hidden><PlanEmoji emoji={m.emoji} /></span>}
                         <span className="truncate">{m.title}</span>
                       </button>
                     ))}

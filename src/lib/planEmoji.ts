@@ -17,6 +17,8 @@ export type PlanKind = typeof PLAN_KINDS[number];
 // look alike at 18px: one paper thing, few round yellow faces (2026-12-24).
 const THEMES = {
   critters: ['Critters', '🐊 🐨 🦍 🐷 🦋 🦄 🦉 🐳 🐧 🦆 🐶 🐝 🦘 🐸 🐐 🦊 | 🐙 🦔 🐢 🦩 🦜 🦞 🦒 🐼'],
+  // Drawn for this app: see crewEmoji.ts. Seventeen so far, so one spare.
+  crew: ['Stagehand', 'crew:multitool crew:coffee crew:motor crew:hotdog crew:truck crew:case crew:light crew:headset crew:cable crew:truss crew:tape crew:hat crew:forklift crew:moon crew:boot crew:marker | crew:wrench'],
   real: ['What it is', '🦷 🩺 🏋️ 🍝 ✈️ 🎂 🎬 🎵 💘 🏡 🐾 💼 🛒 🎉 🏕️ 📌 | 🔑 🎲 🧩 🎯 🧭 💡 ☂️ 🔋'],
   snacks: ['Snacks', '🍭 🍎 🍌 🍜 🥥 🧁 🍿 🍕 🍫 🥞 🌭 ☕ 🥡 🍹 🍔 🫐 | 🍋 🥨 🌶️ 🌮 🍩 🥑 🍇 🍤'],
   garden: ['Garden', '🌵 🌿 🦗 🍆 🌴 🌸 🌙 🐦 🌹 🌳 🐞 🐜 🧺 🌻 🍄 🍀 | 🪣 🐛 💧 🐌 🪨 🐿️ 🐇 🦝'],
@@ -35,7 +37,7 @@ export type PlanTheme = EmojiTheme | 'season' | 'lines';
 
 export const DEFAULT_PLAN_THEME: PlanTheme = 'critters';
 /** What tapping the button on the calendar goes through. Any one season can be kept on in Settings. */
-export const CYCLE: PlanTheme[] = ['critters', 'real', 'snacks', 'garden', 'moods', 'season', 'lines'];
+export const CYCLE: PlanTheme[] = ['critters', 'crew', 'real', 'snacks', 'garden', 'moods', 'season', 'lines'];
 export const SEASONS: PlanTheme[] = ['winter', 'hearts', 'bloom', 'summer', 'harvest', 'spooky', 'festive'];
 
 const BY_MONTH: EmojiTheme[] = ['winter', 'hearts', 'bloom', 'bloom', 'bloom', 'summer', 'summer', 'summer', 'harvest', 'spooky', 'harvest', 'festive'];

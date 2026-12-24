@@ -1,3 +1,4 @@
+import PlanEmoji from '@/components/PlanEmoji';
 import { cn } from '@/lib/utils';
 import { useUserPrefs } from '@/lib/UserPrefsContext';
 import { CYCLE, SEASONS, planThemeName, themeSample, type PlanTheme } from '@/lib/planEmoji';
@@ -13,7 +14,7 @@ export default function PlanThemePicker() {
       <span className="min-w-0 truncate">{planThemeName(t)}</span>
       {t === 'lines'
         ? <span className="flex gap-1" aria-hidden>{[1, 2, 3].map(n => <span key={n} className="h-1 w-3.5 rounded-full" style={{ background: `hsl(var(--plan-${n}))` }} />)}</span>
-        : <span className="shrink-0 text-base" aria-hidden>{themeSample(t, localToday()).join('')}</span>}
+        : <span className="shrink-0 text-base" aria-hidden>{themeSample(t, localToday()).map(e => <PlanEmoji key={e} emoji={e} />)}</span>}
     </button>
   );
   return (

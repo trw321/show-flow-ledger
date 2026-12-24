@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PlanEmoji from '@/components/PlanEmoji';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 export interface KeyPlan {
@@ -70,7 +71,7 @@ export default function CalendarKey({ month, money, employers, plans }: {
           <ul className="mt-1.5 space-y-1.5">
             {plans.map(p => (
               <li key={p.title} className="flex items-center gap-2 text-[11px] text-mono text-white">
-                {p.emoji !== undefined ? p.emoji && <span className="w-6 shrink-0 text-center text-base leading-none" aria-hidden>{p.emoji}</span> : <span className="mx-1 h-[3px] w-4 shrink-0 rounded-full" style={{ background: p.color, boxShadow: `0 0 6px ${p.color}` }} aria-hidden />}
+                {p.emoji !== undefined ? p.emoji && <span className="w-6 shrink-0 text-center text-base leading-none" aria-hidden><PlanEmoji emoji={p.emoji} /></span> : <span className="mx-1 h-[3px] w-4 shrink-0 rounded-full" style={{ background: p.color, boxShadow: `0 0 6px ${p.color}` }} aria-hidden />}
                 <span className="min-w-0 flex-1 truncate">{p.title}</span>
               </li>
             ))}

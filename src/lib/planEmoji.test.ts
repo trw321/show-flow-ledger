@@ -15,7 +15,7 @@ describe('plan emoji', () => {
     const twice: string[] = [];
     for (const t of themes) {
       expect(themeEmoji(t), t).toHaveLength(PLAN_KINDS.length);
-      expect(spareEmoji(t), t).toHaveLength(8);
+      expect(spareEmoji(t), t).toHaveLength(t === 'crew' ? 1 : 8);
       for (const e of [...themeEmoji(t), ...spareEmoji(t)]) { if (seen.has(e)) twice.push(`${e} ${seen.get(e)} + ${t}`); seen.set(e, t); }
     }
     expect(twice).toEqual([]);

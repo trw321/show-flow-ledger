@@ -101,6 +101,7 @@ import { shortCall } from '@/lib/shortCall';
 import { weekSpans, type DayProject } from '@/lib/projectSpans';
 import { certifyPeriod, certifyStatus, certifyText, reminderOn } from '@/lib/reminders';
 import { planColours } from '@/lib/planColours';
+import PlanEmoji from '@/components/PlanEmoji';
 import { nextPlanTheme, ownEmoji, planEmojis, planThemeName } from '@/lib/planEmoji';
 import { EMPLOYER_COLOURS, employerColours, employerId, employerInk, faded } from '@/lib/employerColours';
 import { ptoBalance } from '@/lib/pto';
@@ -4355,7 +4356,7 @@ export default function CalendarPage() {
                       {hasEvents && emojiPlans && (
                         <span aria-hidden="true" data-testid="plan-marks"
                           className={cn('absolute inset-x-0 bottom-[3px] flex justify-center overflow-hidden whitespace-nowrap leading-[20px]', dayEvents.length > 2 ? 'text-[12px]' : dayEvents.length > 1 ? 'text-[15px]' : 'text-[18px]')}>
-                          {dayEvents.slice(0, 3).map((ev, j) => <span key={j}>{emojiOf(ev.title)}</span>)}
+                          {dayEvents.slice(0, 3).map((ev, j) => <span key={j}><PlanEmoji emoji={emojiOf(ev.title)} /></span>)}
                         </span>
                       )}
                       {hasEvents && !emojiPlans && (
@@ -4376,7 +4377,7 @@ export default function CalendarPage() {
             <button type="button" onClick={() => setPlanTheme(nextPlanTheme(prefs.planTheme))} data-testid="plan-theme-next"
               aria-label={`Plan emoji: ${planThemeName(prefs.planTheme)}. Tap for the next set`}
               className="ml-auto mt-2 flex min-h-[44px] items-center gap-2 rounded-full bg-secondary px-4 text-[13px] font-bold transition-transform active:scale-95">
-              <span aria-hidden className="text-base">{buttonEmoji.join('')}</span>
+              <span aria-hidden className="text-base">{buttonEmoji.map(e => <PlanEmoji key={e} emoji={e} />)}</span>
               {planThemeName(prefs.planTheme)}
               <ChevronRight size={14} aria-hidden />
             </button>
@@ -4815,7 +4816,7 @@ export default function CalendarPage() {
                       ) : (
                         <div key={ev.id} className="rounded-md border border-info/30 bg-info/5 p-3 space-y-1">
                           <div className="flex items-start justify-between gap-2">
-                            <p className="font-medium text-sm">{besideName(ev.title) ? `${besideName(ev.title)} ` : ''}{ev.title}</p>
+                            <p className="font-medium text-sm">{besideName(ev.title) && <><PlanEmoji emoji={besideName(ev.title)} />{' '}</>}{ev.title}</p>
                             <div className="flex items-center gap-1 shrink-0">
                               <button onClick={() => setEditingEventId(ev.id)} className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors" aria-label="Edit event">
                                 <Pencil size={12} />
